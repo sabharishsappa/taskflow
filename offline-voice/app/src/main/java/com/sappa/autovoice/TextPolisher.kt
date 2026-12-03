@@ -78,6 +78,9 @@ object TextPolisher {
     return target
   }
 
+  private fun words(text: String): List<String> =
+    text.lowercase().split(Regex("[^\\p{L}\\p{N}']+")).filter { it.isNotEmpty() }
+
   /** Returns the cleaned text, or null to keep what was typed. Call off the main thread. */
   @Synchronized
   fun polish(raw: String): String? {
@@ -90,6 +93,13 @@ object TextPolisher {
     if (out.isEmpty() || out.contains("<|") || out.contains('\n')) return null
     if (out.length > raw.length * 1.4 + 20) return null
     if (raw.length > 30 && out.length < raw.length * 0.35) return null
+    // A question must stay a question (the model must not answer it).
+    if (raw.trimEnd().endsWith("?") && !out.endsWith("?")) return null
+    // Clean-up mostly deletes words; too many new words means it answered or rewrote.
+    val rawWords = words(raw).toSet()
+    val outWords = words(out)
+    val newWords = outWords.count { it !in rawWords && it.any { c -> c.isLetter() } }
+    if (newWords > 2 && newWords > outWords.size * 0.2) return null
     return out
   }
 }
