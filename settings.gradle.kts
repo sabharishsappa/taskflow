@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "PrismTask"
+rootProject.name = "VoiceScribe"
 
 include(":app")

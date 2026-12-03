@@ -16,12 +16,10 @@
 local.properties
 .env
 debug.keystore
-*-debug.log
 
-# Firebase client config (kept out of the public repo; add it locally from the Firebase console)
+# Firebase client config (kept out of the public repo; CI writes it from the GOOGLE_SERVICES_JSON secret)
 app/google-services.json
 *.jks
 *.keystore
-
 # AI Studio reference images (personal screenshots, not used by the app)
 public/

@@ -1,6 +1,6 @@
 {
-  "name": "PrismTask",
-  "description": "A simple, colourful, high-performance task manager with reminders, due dates, subtasks, and repetition.",
+  "name": "VoiceScribe",
+  "description": "Native Android voice-to-text dictation app with Firebase AI Logic",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
