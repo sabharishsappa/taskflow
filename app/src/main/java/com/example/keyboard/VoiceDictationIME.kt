@@ -30,7 +30,7 @@ class VoiceDictationIME : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
-        transcriptionRepository = TranscriptionRepository()
+        transcriptionRepository = TranscriptionRepository(this)
     }
 
     override fun onCreateInputView(): View {

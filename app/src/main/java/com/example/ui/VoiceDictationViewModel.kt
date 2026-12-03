@@ -1,9 +1,10 @@
 package com.example.ui
 
+import android.app.Application
 import android.content.Context
 import android.media.MediaRecorder
 import android.util.Log
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.TranscriptionRepository
 import kotlinx.coroutines.Job
@@ -23,16 +24,8 @@ sealed interface DictationState {
     data class Error(val message: String) : DictationState
 }
 
-class VoiceDictationViewModel : ViewModel {
-    private val repository: TranscriptionRepository
-
-    constructor() {
-        this.repository = TranscriptionRepository()
-    }
-
-    constructor(repository: TranscriptionRepository) {
-        this.repository = repository
-    }
+class VoiceDictationViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository: TranscriptionRepository = TranscriptionRepository(application)
 
     private val _dictationState = MutableStateFlow<DictationState>(DictationState.Ready)
     val dictationState: StateFlow<DictationState> = _dictationState.asStateFlow()

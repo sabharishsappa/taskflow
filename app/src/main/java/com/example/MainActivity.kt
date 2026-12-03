@@ -20,14 +20,19 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,12 +44,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.DictationState
 import com.example.ui.VoiceDictationViewModel
+import com.example.utils.ApiKeyManager
 import com.example.utils.configureAppCheck
 
 class MainActivity : ComponentActivity() {
@@ -79,6 +87,9 @@ fun TinyVoiceLauncherScreen(viewModel: VoiceDictationViewModel = viewModel()) {
     val dictationState by viewModel.dictationState.collectAsState()
     val transcribedText by viewModel.transcribedText.collectAsState()
     val timerSeconds by viewModel.recordingTimerSeconds.collectAsState()
+
+    var apiKeyInput by remember { mutableStateOf(ApiKeyManager.getSavedApiKey(context)) }
+    var apiKeyVisible by remember { mutableStateOf(false) }
 
     var hasPermission by remember {
         mutableStateOf(
@@ -115,10 +126,10 @@ fun TinyVoiceLauncherScreen(viewModel: VoiceDictationViewModel = viewModel()) {
             .padding(16.dp),
         contentAlignment = Alignment.Center
     ) {
-        // Tiny Floating Launcher Card Widget
+        // Tiny Floating Launcher Card Widget with scroll for settings
         Card(
             modifier = Modifier
-                .widthIn(max = 420.dp)
+                .widthIn(max = 440.dp)
                 .fillMaxWidth()
                 .wrapContentHeight()
                 .testTag("launcher_card"),
@@ -129,6 +140,7 @@ fun TinyVoiceLauncherScreen(viewModel: VoiceDictationViewModel = viewModel()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -159,16 +171,80 @@ fun TinyVoiceLauncherScreen(viewModel: VoiceDictationViewModel = viewModel()) {
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5)),
                         shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         modifier = Modifier.testTag("setup_keyboard_button")
                     ) {
                         Icon(Icons.Default.Keyboard, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Enable IME", fontSize = 12.sp)
+                        Text("IME", fontSize = 12.sp)
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Gemini API Key Settings Section
+                OutlinedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.outlinedCardColors(containerColor = Color(0xFFF1F8E9))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Default.Key, contentDescription = null, tint = Color(0xFF33691E), modifier = Modifier.size(16.dp))
+                            Text(
+                                text = "Gemini API Key Configuration",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF33691E)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = apiKeyInput,
+                            onValueChange = { apiKeyInput = it },
+                            placeholder = { Text("Enter Gemini API Key...") },
+                            singleLine = true,
+                            visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
+                                    Icon(
+                                        imageVector = if (apiKeyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = "Toggle Key Visibility",
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("api_key_input"),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                ApiKeyManager.saveApiKey(context, apiKeyInput)
+                                Toast.makeText(context, "API Key saved successfully!", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier
+                                .align(Alignment.End)
+                                .testTag("save_api_key_button"),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF558B2F)),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+                        ) {
+                            Text("Save API Key", fontSize = 12.sp)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Status & Live Timer
                 val statusText = when (dictationState) {
@@ -202,7 +278,7 @@ fun TinyVoiceLauncherScreen(viewModel: VoiceDictationViewModel = viewModel()) {
                     )
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Mic Pulsing Button (Launcher Trigger)
                 Box(contentAlignment = Alignment.Center) {
@@ -219,7 +295,7 @@ fun TinyVoiceLauncherScreen(viewModel: VoiceDictationViewModel = viewModel()) {
                         )
                         Box(
                             modifier = Modifier
-                                .size(110.dp)
+                                .size(100.dp)
                                 .scale(scale)
                                 .clip(CircleShape)
                                 .background(Color(0xFFD32F2F).copy(alpha = 0.25f))
@@ -244,7 +320,7 @@ fun TinyVoiceLauncherScreen(viewModel: VoiceDictationViewModel = viewModel()) {
                             }
                         },
                         modifier = Modifier
-                            .size(84.dp)
+                            .size(76.dp)
                             .testTag("mic_fab"),
                         containerColor = if (isListening) Color(0xFFD32F2F) else Color(0xFF1E88E5),
                         contentColor = Color.White,
@@ -253,12 +329,12 @@ fun TinyVoiceLauncherScreen(viewModel: VoiceDictationViewModel = viewModel()) {
                         Icon(
                             imageVector = if (isListening) Icons.Default.Stop else Icons.Default.Mic,
                             contentDescription = "Trigger Voice Dictation",
-                            modifier = Modifier.size(38.dp)
+                            modifier = Modifier.size(34.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Transcribed Output Box
                 OutlinedTextField(
@@ -268,12 +344,12 @@ fun TinyVoiceLauncherScreen(viewModel: VoiceDictationViewModel = viewModel()) {
                     placeholder = { Text("Click mic or use keyboard in any app input field...") },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(130.dp)
+                        .height(120.dp)
                         .testTag("transcription_input"),
                     shape = RoundedCornerShape(14.dp)
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 // Copy & Clear Actions
                 Row(
