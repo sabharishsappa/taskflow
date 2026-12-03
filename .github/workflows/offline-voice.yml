@@ -1,0 +1,67 @@
+name: Build Offline Voice APK
+
+# Separate from android.yml (VoiceScribe). Publishes to its own "offline-voice-latest" release.
+on:
+  push:
+    branches: [main, offline-voice-keyboard]
+    paths:
+      - "offline-voice/**"
+      - ".github/workflows/offline-voice.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  MODEL: vosk-model-small-en-us-0.15
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: offline-voice
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Bundle the offline speech model
+        run: |
+          curl -fsSL -o /tmp/model.zip "https://alphacephei.com/vosk/models/${MODEL}.zip"
+          unzip -q /tmp/model.zip -d /tmp/model
+          mkdir -p app/src/main/assets
+          mv "/tmp/model/${MODEL}" app/src/main/assets/model-en-us
+          echo "${MODEL}" > app/src/main/assets/model-en-us/uuid
+          du -sh app/src/main/assets/model-en-us
+
+      - name: Build APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk offline-voice.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-voice-apk
+          path: offline-voice/offline-voice.apk
+
+      - name: Publish "offline-voice-latest" release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: offline-voice-latest
+          target_commitish: ${{ github.sha }}
+          name: Offline Voice (latest build)
+          prerelease: true
+          make_latest: false
+          body: |
+            Offline voice typing for Android. The English speech model (Vosk small, about 40 MB) is inside the APK, so no internet, API key or Firebase is needed.
+            Download offline-voice.apk on your phone, install it (allow installs from unknown sources), open it and follow the 3 setup steps.
+          files: offline-voice/offline-voice.apk
