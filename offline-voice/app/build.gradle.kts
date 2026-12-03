@@ -12,6 +12,8 @@ android {
     targetSdk = 35
     versionCode = 1
     versionName = "1.0"
+    // Phones only; drops the emulator (x86) libraries to keep the APK small.
+    ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
   }
 
   compileOptions {
