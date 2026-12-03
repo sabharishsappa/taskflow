@@ -48,7 +48,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: voicescribe-debug-apk
+          name: voice-dictate-debug-apk
           path: app/build/outputs/apk/debug/*.apk
 
       - name: Publish "latest" release
