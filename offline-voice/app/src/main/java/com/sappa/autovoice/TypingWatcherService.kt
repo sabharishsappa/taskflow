@@ -98,11 +98,21 @@ class TypingWatcherService : AccessibilityService() {
     return node
   }
 
-  /** Puts recognised text at the cursor of the focused text box. */
-  fun insert(text: String) {
-    val node = focusedTextBox() ?: return
+  private fun textOf(node: AccessibilityNodeInfo): String {
     val showingHint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && node.isShowingHintText
-    val current = if (showingHint) "" else node.text?.toString() ?: ""
+    return if (showingHint) "" else node.text?.toString() ?: ""
+  }
+
+  /** Current contents of the focused text box, or null if there is none. */
+  fun currentText(): String? = focusedTextBox()?.let { textOf(it) }
+
+  /**
+   * Puts recognised text at the cursor of the focused text box.
+   * Returns the space that was put before it ("" or " "), or null if nothing was inserted.
+   */
+  fun insert(text: String): String? {
+    val node = focusedTextBox() ?: return null
+    val current = textOf(node)
     var start = node.textSelectionStart
     var end = node.textSelectionEnd
     if (start < 0 || start > current.length) start = current.length
@@ -125,12 +135,40 @@ class TypingWatcherService : AccessibilityService() {
         putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, cursor)
       }
       node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selection)
-    } else {
-      // Some apps (often web pages) refuse direct text changes; paste instead.
-      val clipboard = getSystemService(ClipboardManager::class.java)
-      clipboard.setPrimaryClip(ClipData.newPlainText("Voice typing", spaceBefore + text))
-      node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+      return spaceBefore
     }
+    // Some apps (often web pages) refuse direct text changes; paste instead.
+    val clipboard = getSystemService(ClipboardManager::class.java)
+    clipboard.setPrimaryClip(ClipData.newPlainText("Voice typing", spaceBefore + text))
+    return if (node.performAction(AccessibilityNodeInfo.ACTION_PASTE)) spaceBefore else null
+  }
+
+  /** Swaps the last occurrence of [old] in the focused text box for [new]. Keeps the cursor in place. */
+  fun replaceLast(old: String, new: String): Boolean {
+    val node = focusedTextBox() ?: return false
+    val current = textOf(node)
+    val at = current.lastIndexOf(old)
+    if (at < 0) return false
+    val newText = current.substring(0, at) + new + current.substring(at + old.length)
+    var cursor = node.textSelectionEnd
+    if (cursor < 0 || cursor > current.length) cursor = current.length
+    cursor = when {
+      cursor >= at + old.length -> cursor + new.length - old.length
+      cursor > at -> at + new.length
+      else -> cursor
+    }
+    lastInsertAt = SystemClock.uptimeMillis()
+    expectedText = newText
+    val args = Bundle().apply {
+      putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, newText)
+    }
+    if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
+    val selection = Bundle().apply {
+      putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, cursor)
+      putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, cursor)
+    }
+    node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selection)
+    return true
   }
 
   /**

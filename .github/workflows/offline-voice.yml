@@ -15,8 +15,37 @@ permissions:
 env:
   SHERPA_ONNX_VERSION: "2.0.3"
   MODEL: sherpa-onnx-moonshine-base-en-quantized-2026-02-27
+  LLAMA_CPP_COMMIT: d4adfb478e8f217a971686ed37a8cedd7c9cc7dd
+  LLM_URL: https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf
 
 jobs:
+  # Runs the AI clean-up (same C++ code and prompt as the app) on a few sample phrases.
+  polish-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: offline-voice
+    steps:
+      - uses: actions/checkout@v5
+      - name: Get llama.cpp
+        run: |
+          git init -q app/llama.cpp
+          git -C app/llama.cpp fetch -q --depth 1 https://github.com/ggml-org/llama.cpp "$LLAMA_CPP_COMMIT"
+          git -C app/llama.cpp checkout -q FETCH_HEAD
+      - name: Build llama.cpp and the test
+        run: |
+          cmake -S app/llama.cpp -B /tmp/llama -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF \
+            -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_CURL=OFF
+          cmake --build /tmp/llama -j4 --target llama
+          g++ -std=c++17 -O2 -Iapp/llama.cpp/include -Iapp/llama.cpp/ggml/include polish-test/host_test.cpp \
+            -L/tmp/llama/bin -lllama -lggml -lggml-base -o /tmp/host_test
+      - name: Clean up sample phrases
+        run: |
+          curl -fsSL -o /tmp/model.gguf "$LLM_URL"
+          LD_LIBRARY_PATH=/tmp/llama/bin /tmp/host_test /tmp/model.gguf \
+            app/src/main/assets/polish/prefix.txt app/src/main/assets/polish/turn.txt polish-test/phrases.txt
+
   build:
     runs-on: ubuntu-latest
     defaults:
@@ -50,6 +79,18 @@ jobs:
             https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx
           du -sh app/src/main/assets/*
 
+      - name: Get llama.cpp (offline AI clean-up engine)
+        run: |
+          git init -q app/llama.cpp
+          git -C app/llama.cpp fetch -q --depth 1 https://github.com/ggml-org/llama.cpp "$LLAMA_CPP_COMMIT"
+          git -C app/llama.cpp checkout -q FETCH_HEAD
+
+      - name: Bundle the AI clean-up model (Qwen 2.5 1.5B Instruct, Q4_K_M)
+        run: |
+          mkdir -p app/src/main/assets/llm
+          curl -fsSL -o app/src/main/assets/llm/model.gguf "$LLM_URL"
+          du -sh app/src/main/assets/llm/model.gguf
+
       - name: Build APK
         run: gradle assembleDebug --stacktrace
 
@@ -70,7 +111,7 @@ jobs:
           prerelease: true
           make_latest: false
           body: |
-            Offline auto voice typing for Android. Works with your own keyboard: tap a text box and speak, typing pauses listening, it resumes 2 seconds after you stop typing.
-            Speech model: Moonshine base English (with punctuation and capitals), bundled in the APK. No internet, API key or Firebase needed.
+            Offline auto voice typing for Android (64-bit phones). Works with your own keyboard: tap a text box and speak, typing pauses listening, it resumes 2 seconds after you stop typing.
+            Speech model: Moonshine base English. AI clean-up: Qwen 2.5 1.5B Instruct running on the phone (removes fillers, fixes grammar). Both are bundled in the APK. No internet, API key or Firebase needed.
             Install auto-voice-typing.apk, open it and follow the setup steps on screen.
           files: offline-voice/auto-voice-typing.apk

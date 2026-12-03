@@ -1,7 +1,11 @@
 .gradle/
 build/
 app/build/
+app/.cxx/
 local.properties
 # Downloaded by CI (see .github/workflows/offline-voice.yml)
-app/src/main/assets/
+app/src/main/assets/moonshine/
+app/src/main/assets/silero_vad.onnx
+app/src/main/assets/llm/
 app/libs/
+app/llama.cpp/

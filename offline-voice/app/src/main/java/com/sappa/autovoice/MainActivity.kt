@@ -19,6 +19,7 @@ class MainActivity : Activity() {
 
   private lateinit var status: TextView
   private lateinit var enabled: Switch
+  private lateinit var polish: Switch
   private val main = Handler(Looper.getMainLooper())
   private val ticker = object : Runnable {
     override fun run() {
@@ -35,6 +36,9 @@ class MainActivity : Activity() {
 
     enabled.isChecked = VoiceTyping.isEnabled(this)
     enabled.setOnCheckedChangeListener { _, on -> VoiceTyping.setEnabled(this, on) }
+    polish = findViewById(R.id.polish)
+    polish.isChecked = VoiceTyping.isPolishOn(this)
+    polish.setOnCheckedChangeListener { _, on -> VoiceTyping.setPolishOn(this, on) }
 
     findViewById<View>(R.id.permissions).setOnClickListener { askPermissions() }
     findViewById<View>(R.id.restricted).setOnClickListener {

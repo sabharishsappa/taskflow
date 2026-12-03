@@ -16,7 +16,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
+import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
 
 /**
  * Foreground service that owns the microphone and the speech model.
@@ -49,7 +52,7 @@ class VoiceService : Service() {
     registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
     Thread {
       try {
-        val loaded = SpeechEngine(this) { text -> main.post { VoiceTyping.watcher?.insert(text) } }
+        val loaded = SpeechEngine(this) { text -> main.post { onPhrase(text) } }
         main.post {
           engine = loaded
           VoiceTyping.watcher?.evaluate()
@@ -62,7 +65,49 @@ class VoiceService : Service() {
           apply()
         }
       }
+      // Then get the AI clean-up model ready (slower, so speech works first).
+      TextPolisher.prepare(this) { main.post { apply() } }
     }.start()
+  }
+
+  private val polishQueue = Executors.newSingleThreadExecutor()
+  private var lastChunk: String? = null
+  private var lastChunkAt = 0L
+
+  /** A phrase was recognised: type it now, then swap in the cleaned-up version when ready. */
+  private fun onPhrase(raw: String) {
+    val watcher = VoiceTyping.watcher ?: return
+    if (watcher.insert(raw) == null) return
+    if (!VoiceTyping.isPolishOn(this) || !TextPolisher.isReady) return
+    polishQueue.execute {
+      // If you paused mid-sentence a moment ago, clean the previous phrase together with
+      // this one so they can be joined back into one sentence.
+      val target = runOnMain {
+        val text = VoiceTyping.watcher?.currentText() ?: return@runOnMain null
+        val previous = lastChunk
+        val recent = SystemClock.uptimeMillis() - lastChunkAt < JOIN_WINDOW_MS
+        val joined = previous?.let { if (it.endsWith(" ")) it + raw else "$it $raw" }
+        when {
+          previous != null && joined != null && recent && previous.length < 300 && text.contains(joined) -> joined
+          text.contains(raw) -> raw
+          else -> null
+        }
+      } ?: return@execute
+      val cleaned = TextPolisher.polish(target)
+      main.post {
+        val result = if (cleaned != null && cleaned != target &&
+          VoiceTyping.watcher?.replaceLast(target, cleaned) == true
+        ) cleaned else target
+        lastChunk = result
+        lastChunkAt = SystemClock.uptimeMillis()
+      }
+    }
+  }
+
+  private fun <T> runOnMain(block: () -> T): T {
+    val task = FutureTask(block)
+    main.post(task)
+    return task.get()
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -83,6 +128,7 @@ class VoiceService : Service() {
     unregisterReceiver(screenOff)
     engine?.release()
     engine = null
+    polishQueue.shutdown()
     super.onDestroy()
   }
 
@@ -104,7 +150,7 @@ class VoiceService : Service() {
       listen -> "Listening… speak now"
       VoiceTyping.watcher?.isTypingPaused == true -> "Paused while you type"
       else -> "Ready. Tap any text box and start speaking."
-    }
+    } + if (VoiceTyping.isPolishOn(this)) "\n" + TextPolisher.state else ""
     refreshNotification()
   }
 
@@ -138,6 +184,7 @@ class VoiceService : Service() {
       .setSmallIcon(R.drawable.ic_notify)
       .setContentTitle(if (enabled) "Auto voice typing is on" else "Auto voice typing is off")
       .setContentText(status)
+      .setStyle(Notification.BigTextStyle().bigText(status))
       .setContentIntent(open)
       .setOngoing(true)
       .addAction(Notification.Action.Builder(null, if (enabled) "Turn off" else "Turn on", toggle).build())
@@ -152,6 +199,8 @@ class VoiceService : Service() {
     const val ACTION_TOGGLE = "toggle"
     const val ACTION_QUIT = "quit"
     const val ACTION_START = "start"
+    /** Phrases closer together than this may be cleaned up together. */
+    private const val JOIN_WINDOW_MS = 4000L
 
     fun createChannel(context: Context) {
       val channel = NotificationChannel(CHANNEL_ID, "Voice typing", NotificationManager.IMPORTANCE_LOW)
