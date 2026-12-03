@@ -1,18 +1,19 @@
 plugins {
   id("com.android.application")
+  id("org.jetbrains.kotlin.android")
 }
 
 android {
-  namespace = "com.sappa.offlinevoice"
+  namespace = "com.sappa.autovoice"
   compileSdk = 35
 
   defaultConfig {
-    applicationId = "com.sappa.offlinevoice"
+    applicationId = "com.sappa.autovoice"
     minSdk = 26
     targetSdk = 35
-    versionCode = 1
-    versionName = "1.0"
-    // Phones only; drops the emulator (x86) libraries to keep the APK small.
+    versionCode = 2
+    versionName = "2.0"
+    // Phones only; drops the emulator (x86) libraries to keep the APK smaller.
     ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
   }
 
@@ -20,14 +21,15 @@ android {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
   }
+  kotlinOptions { jvmTarget = "17" }
 
   androidResources {
-    // The speech model is already compressed on disk; keep it as-is in the APK.
-    noCompress += listOf("mdl", "fst", "int", "conf", "txt", "mat", "uuid")
+    // onnxruntime memory-maps the models straight from the APK; keep them uncompressed.
+    noCompress += listOf("ort", "onnx")
   }
 }
 
 dependencies {
-  implementation("com.alphacephei:vosk-android:0.3.75")
-  implementation("net.java.dev.jna:jna:5.18.1@aar")
+  // sherpa-onnx prebuilt AAR (speech recognition + voice activity detection), downloaded by CI.
+  implementation(files("libs/sherpa-onnx.aar"))
 }

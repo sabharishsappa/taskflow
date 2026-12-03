@@ -1,6 +1,6 @@
-name: Build Offline Voice APK
+name: Build Auto Voice Typing APK
 
-# Separate from android.yml (VoiceScribe). Publishes to its own "offline-voice-latest" release.
+# Separate from android.yml (VoiceScribe). Publishes to its own "auto-voice-typing-latest" release.
 on:
   push:
     branches: [main, offline-voice-keyboard]
@@ -13,7 +13,8 @@ permissions:
   contents: write
 
 env:
-  MODEL: vosk-model-small-en-us-0.15
+  SHERPA_ONNX_VERSION: "2.0.3"
+  MODEL: sherpa-onnx-moonshine-base-en-quantized-2026-02-27
 
 jobs:
   build:
@@ -33,35 +34,43 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Bundle the offline speech model
+      - name: Download sherpa-onnx (speech engine)
         run: |
-          curl -fsSL -o /tmp/model.zip "https://alphacephei.com/vosk/models/${MODEL}.zip"
-          unzip -q /tmp/model.zip -d /tmp/model
-          mkdir -p app/src/main/assets
-          mv "/tmp/model/${MODEL}" app/src/main/assets/model-en-us
-          echo "${MODEL}" > app/src/main/assets/model-en-us/uuid
-          du -sh app/src/main/assets/model-en-us
+          mkdir -p app/libs
+          curl -fsSL -o app/libs/sherpa-onnx.aar \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_ONNX_VERSION}/sherpa-onnx-${SHERPA_ONNX_VERSION}.aar"
+
+      - name: Bundle the offline models (Moonshine base English + Silero VAD)
+        run: |
+          mkdir -p app/src/main/assets/moonshine /tmp/model
+          curl -fsSL "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/${MODEL}.tar.bz2" | tar xj -C /tmp/model
+          cp /tmp/model/${MODEL}/encoder_model.ort /tmp/model/${MODEL}/decoder_model_merged.ort \
+             /tmp/model/${MODEL}/tokens.txt app/src/main/assets/moonshine/
+          curl -fsSL -o app/src/main/assets/silero_vad.onnx \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx
+          du -sh app/src/main/assets/*
 
       - name: Build APK
         run: gradle assembleDebug --stacktrace
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk offline-voice.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk auto-voice-typing.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: offline-voice-apk
-          path: offline-voice/offline-voice.apk
+          name: auto-voice-typing-apk
+          path: offline-voice/auto-voice-typing.apk
 
-      - name: Publish "offline-voice-latest" release
+      - name: Publish "auto-voice-typing-latest" release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: offline-voice-latest
+          tag_name: auto-voice-typing-latest
           target_commitish: ${{ github.sha }}
-          name: Offline Voice (latest build)
+          name: Auto Voice Typing (latest build)
           prerelease: true
           make_latest: false
           body: |
-            Offline voice typing for Android. The English speech model (Vosk small, about 40 MB) is inside the APK, so no internet, API key or Firebase is needed.
-            Download offline-voice.apk on your phone, install it (allow installs from unknown sources), open it and follow the 3 setup steps.
-          files: offline-voice/offline-voice.apk
+            Offline auto voice typing for Android. Works with your own keyboard: tap a text box and speak, typing pauses listening, it resumes 2 seconds after you stop typing.
+            Speech model: Moonshine base English (with punctuation and capitals), bundled in the APK. No internet, API key or Firebase needed.
+            Install auto-voice-typing.apk, open it and follow the setup steps on screen.
+          files: offline-voice/auto-voice-typing.apk

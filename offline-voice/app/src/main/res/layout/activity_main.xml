@@ -12,92 +12,79 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Offline voice typing. Speech is recognised on this phone; nothing is sent to the internet."
-        android:textSize="16sp" />
+        android:text="Tap any text box and just speak. Your words are typed with punctuation. Start typing on your own keyboard and listening pauses; stop typing for 2 seconds and it listens again. Speech is recognised on this phone, nothing is sent to the internet."
+        android:textSize="15sp" />
+
+    <TextView
+        android:id="@+id/status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="16dp"
+        android:paddingBottom="8dp"
+        android:textSize="15sp" />
+
+    <Switch
+        android:id="@+id/enabled"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:text="Listen automatically in text boxes"
+        android:textSize="17sp" />
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingTop="20dp"
-        android:text="Set up the voice keyboard"
+        android:paddingTop="16dp"
+        android:text="One-time setup"
         android:textSize="20sp"
         android:textStyle="bold" />
 
     <Button
-        android:id="@+id/grant_mic"
+        android:id="@+id/permissions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="1. Allow microphone" />
+        android:text="1. Allow microphone and notifications" />
 
     <Button
-        android:id="@+id/enable_keyboard"
+        android:id="@+id/restricted"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="2. Turn on Offline Voice Keyboard" />
-
-    <Button
-        android:id="@+id/choose_keyboard"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="3. Make it the current keyboard" />
+        android:text="2. Allow restricted settings (Android 13+)" />
 
     <TextView
-        android:id="@+id/setup_status"
+        android:id="@+id/restricted_help"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingTop="8dp"
-        android:textSize="14sp" />
+        android:text="On the App info screen, tap the ⋮ menu at the top right, then Allow restricted settings. If you don't see it, skip this step."
+        android:textSize="13sp" />
+
+    <Button
+        android:id="@+id/accessibility"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="3. Turn on Auto Voice Typing in Accessibility" />
+
+    <Button
+        android:id="@+id/start"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="4. Start voice typing" />
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingTop="24dp"
-        android:text="Or dictate here and copy"
+        android:text="Try it here"
         android:textSize="20sp"
         android:textStyle="bold" />
 
-    <TextView
-        android:id="@+id/partial"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingTop="4dp"
-        android:textColor="#607D8B"
-        android:textSize="14sp" />
-
     <EditText
-        android:id="@+id/transcript"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="top"
-        android:hint="Your words appear here"
+        android:hint="Tap here and speak"
         android:inputType="textMultiLine|textCapSentences"
-        android:minLines="6" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal">
-
-      <Button
-          android:id="@+id/record"
-          android:layout_width="0dp"
-          android:layout_height="wrap_content"
-          android:layout_weight="2"
-          android:text="🎤 Start" />
-
-      <Button
-          android:id="@+id/copy"
-          android:layout_width="0dp"
-          android:layout_height="wrap_content"
-          android:layout_weight="1"
-          android:text="Copy" />
-
-      <Button
-          android:id="@+id/clear"
-          android:layout_width="0dp"
-          android:layout_height="wrap_content"
-          android:layout_weight="1"
-          android:text="Clear" />
-    </LinearLayout>
+        android:minLines="5" />
   </LinearLayout>
 </ScrollView>

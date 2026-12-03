@@ -4,3 +4,4 @@ app/build/
 local.properties
 # Downloaded by CI (see .github/workflows/offline-voice.yml)
 app/src/main/assets/
+app/libs/

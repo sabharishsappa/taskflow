@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="app_name">Offline Voice</string>
-  <string name="keyboard_name">Offline Voice Keyboard</string>
-  <string name="subtype_en">English (offline voice)</string>
+  <string name="app_name">Auto Voice Typing</string>
+  <string name="accessibility_label">Auto Voice Typing</string>
+  <string name="accessibility_description">Starts listening when you tap a text box and types what you say, using a speech model on this phone. It pauses while you type and never listens in password fields. Nothing is sent over the internet.</string>
 </resources>
