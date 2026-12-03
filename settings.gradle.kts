@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Voice Dictate"
+rootProject.name = "VoiceScribe"
 
 include(":app")

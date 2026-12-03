@@ -2,9 +2,9 @@
 <img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
 </div>
 
-# Voice Dictate
+# VoiceScribe
 
-AI-powered Android voice dictation app (with a voice keyboard) built on Firebase AI Logic.
+Native Android voice-to-text dictation app (with a voice keyboard) powered by Firebase AI Logic.
 
 ## Download
 
@@ -20,7 +20,7 @@ Transcription needs your Firebase project config. `app/google-services.json` is 
 
 This contains everything you need to run your app locally.
 
-View your app in AI Studio: https://ai.studio/apps/1c2e62e9-73c2-484c-87d8-fc22abc6e49d
+View your app in AI Studio: https://ai.studio/apps/38cd8ced-bb43-4e85-b8e0-8753c233bfae
 
 ## Run Locally
 
