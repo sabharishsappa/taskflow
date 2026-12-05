@@ -16,6 +16,7 @@ def adb(*args, check=True):
 
 def shot(name):
     time.sleep(1.2)
+    dismiss_system_dialogs(nodes())
     with open(os.path.join(OUT, name + ".png"), "wb") as f:
         f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
     print("shot", name)
@@ -32,10 +33,22 @@ def center(node):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
     return (x1 + x2) // 2, (y1 + y2) // 2
 
+def dismiss_system_dialogs(ns):
+    # The CI emulator's launcher sometimes shows an ANR dialog that has nothing to do with the app.
+    if any("isn't responding" in n.get("text", "") for n in ns):
+        for n in ns:
+            if n.get("text") == "Wait":
+                x, y = center(n); adb("shell", "input", "tap", str(x), str(y)); time.sleep(1)
+                return True
+    return False
+
 def tap(text=None, desc=None, contains=False, required=True, index=0):
-    for _ in range(3):
+    for _ in range(4):
+        ns = nodes()
+        if dismiss_system_dialogs(ns):
+            ns = nodes()
         matches = []
-        for n in nodes():
+        for n in ns:
             t, d = n.get("text", ""), n.get("content-desc", "")
             if text is not None and ((text in t) if contains else (t == text)):
                 matches.append(n)
