@@ -160,7 +160,7 @@ fun EditorSheet(existing: Activity?, categories: List<Category>, viewModel: Main
 
                 Section(Icons.Rounded.Event, "Due date")
                 val today = DateUtils.today()
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = dueDate == today, onClick = { dueDate = if (dueDate == today) null else today }, label = { Text("Today") })
                     FilterChip(selected = dueDate == today + 1, onClick = { dueDate = if (dueDate == today + 1) null else today + 1 }, label = { Text("Tomorrow") })
                     val custom = dueDate != null && dueDate != today && dueDate != today + 1
@@ -197,7 +197,7 @@ fun EditorSheet(existing: Activity?, categories: List<Category>, viewModel: Main
                 }
 
                 Section(Icons.Rounded.Repeat, "Repeat")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Recurrence.entries.forEach { r ->
                         FilterChip(selected = recurrence == r, onClick = { recurrence = r }, label = { Text(if (r == Recurrence.NONE) "None" else r.label) })
                     }

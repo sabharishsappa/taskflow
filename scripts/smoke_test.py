@@ -165,6 +165,7 @@ tap(desc="More options"); tap(text="Settings"); shot("20_settings")
 tap(text="Dark"); back(); shot("21_main_dark")
 tap(text="By category"); shot("22_by_category_dark")
 tap(desc="Add activity"); back(); shot("23_quick_add_dark"); back()
+if any(n.get("text") == "New activity" for n in nodes()): back()
 tap(desc="Filters"); tap(text="Completed"); tap(text="Done"); shot("24_completed_filter_dark")
 
 if crashed():

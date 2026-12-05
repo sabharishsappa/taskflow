@@ -162,7 +162,6 @@ fun MainScreen(
                         SegmentedButton(
                             selected = state.grouping == g, onClick = { viewModel.setGrouping(g) },
                             shape = SegmentedButtonDefaults.itemShape(i, Grouping.entries.size),
-                            icon = {},
                         ) { Text("By ${g.label.lowercase()}") }
                     }
                 }
