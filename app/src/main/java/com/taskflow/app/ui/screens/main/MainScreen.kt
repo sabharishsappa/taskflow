@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -89,6 +90,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taskflow.app.domain.Activity
@@ -133,7 +135,6 @@ fun MainScreen(
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val completing = remember { mutableStateMapOf<Long, Boolean>() }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val listState = rememberLazyListState()
 
     fun haptic() {
@@ -165,7 +166,6 @@ fun MainScreen(
     NotificationPermissionOnce()
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
@@ -178,9 +178,12 @@ fun MainScreen(
             ) { Icon(Icons.Rounded.Add, "Add activity", Modifier.size(28.dp)) }
         },
         topBar = {
-            LargeTopAppBar(
-                title = { Text("Activities", maxLines = 1) },
-                actions = {
+            Column(Modifier.background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Activities", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp, lineHeight = 36.sp))
+                        Text(summary(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     FilterButton(state.filter.activeCount) { showFilters = true }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreHoriz, "More options") }
@@ -189,32 +192,22 @@ fun MainScreen(
                             DropdownMenuItem(text = { Text("Settings") }, onClick = { menu = false; onOpenSettings() })
                         }
                     }
-                },
-                colors = TopAppBarDefaults.largeTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                ),
-                scrollBehavior = scrollBehavior,
-            )
+                }
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
+                    GroupingToggle(state.grouping) { viewModel.setGrouping(it) }
+                    if (!state.filter.isDefault) ActiveFilters(state, viewModel, onEdit = { showFilters = true })
+                }
+                // Hairline appears once the list scrolls under the header.
+                val scrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+                HorizontalDivider(thickness = 0.5.dp, color = if (scrolled) MaterialTheme.colorScheme.outlineVariant else Color.Transparent)
+            }
         },
     ) { pad ->
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().padding(pad),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
         ) {
-            item(key = "intro", contentType = "intro") {
-                Column(Modifier.padding(bottom = 14.dp)) {
-                    Text(
-                        summary(state), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp).offset(y = (-6).dp),
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    GroupingToggle(state.grouping) { viewModel.setGrouping(it) }
-                    if (!state.filter.isDefault) ActiveFilters(state, viewModel, onEdit = { showFilters = true })
-                }
-            }
             if (state.loaded && state.groups.isEmpty()) {
                 item(key = "empty", contentType = "empty") {
                     if (state.filter.isDefault) {
@@ -326,7 +319,8 @@ private fun GroupingToggle(selected: Grouping, onSelect: (Grouping) -> Unit) {
             options.forEach { g ->
                 val on = g == selected
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).clickable { onSelect(g) },
+                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).clickable { onSelect(g) }
+                        .semantics { contentDescription = "By ${g.label.lowercase()}" },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

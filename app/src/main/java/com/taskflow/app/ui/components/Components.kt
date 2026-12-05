@@ -89,7 +89,7 @@ fun CompletionCheck(
     modifier: Modifier = Modifier,
 ) {
     val fill by animateColorAsState(if (checked) color else Color.Transparent, tween(180), label = "fill")
-    val ring by animateColorAsState(if (checked) color else color.copy(alpha = 0.55f), tween(180), label = "ring")
+    val ring by animateColorAsState(if (checked) color else color.copy(alpha = 0.85f), tween(180), label = "ring")
     val scale by animateFloatAsState(if (checked) 1f else 0.4f, spring(dampingRatio = 0.5f, stiffness = 600f), label = "scale")
     Box(
         modifier

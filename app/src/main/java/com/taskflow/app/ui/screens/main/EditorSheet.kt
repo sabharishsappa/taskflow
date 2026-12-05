@@ -66,6 +66,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -432,7 +434,8 @@ private fun CategoryChip(c: Category, selected: Boolean, onClick: () -> Unit) {
         Modifier.height(34.dp).clip(RoundedCornerShape(10.dp))
             .background(if (selected) col.copy(alpha = 0.16f) else Color.Transparent)
             .border(1.dp, if (selected) col.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick).padding(horizontal = 11.dp),
+            .clickable(onClick = onClick).padding(horizontal = 11.dp)
+            .semantics { contentDescription = c.name + if (selected) ", selected" else "" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selected) Icon(Icons.Rounded.Check, null, tint = col, modifier = Modifier.size(15.dp))
