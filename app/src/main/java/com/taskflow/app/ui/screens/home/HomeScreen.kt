@@ -126,7 +126,7 @@ fun HomeScreen(
                             } else {
                                 list.take(5).forEach { t -> CompactTaskRow(t, onClick = { onOpenTask(t.id) }, onToggle = { viewModel.toggleComplete(t) }) }
                             }
-                            if (list.size > (if (current == FocusTab.TODAY) 8 else 5) || list.isNotEmpty()) {
+                            if (list.isNotEmpty()) {
                                 Text(
                                     "View all in Tasks", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(start = 12.dp, top = 6.dp).clip(RoundedCornerShape(8.dp))
@@ -140,10 +140,12 @@ fun HomeScreen(
         }
         if (state.upcoming.isNotEmpty()) {
             item {
-                SectionHeader("Upcoming deadlines", count = state.upcoming.size, action = "Calendar", onAction = onOpenCalendar)
-                Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(state.upcoming.take(10), key = { it.id }) { t -> DeadlineCard(t) { onOpenTask(t.id) } }
+                Column {
+                    SectionHeader("Upcoming deadlines", count = state.upcoming.size, action = "Calendar", onAction = onOpenCalendar)
+                    Spacer(Modifier.height(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(state.upcoming.take(10), key = { it.id }) { t -> DeadlineCard(t) { onOpenTask(t.id) } }
+                    }
                 }
             }
         }

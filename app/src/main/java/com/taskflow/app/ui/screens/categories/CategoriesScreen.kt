@@ -90,6 +90,7 @@ fun CategoriesScreen(viewModel: MainViewModel, onOpenCategory: (Long) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
+            Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Categories", style = MaterialTheme.typography.headlineMedium)
@@ -103,6 +104,7 @@ fun CategoriesScreen(viewModel: MainViewModel, onOpenCategory: (Long) -> Unit) {
                 }
             }
             Spacer(Modifier.height(6.dp))
+            }
         }
         items(summaries, key = { it.category.id }) { s ->
             var menu by remember { mutableStateOf(false) }

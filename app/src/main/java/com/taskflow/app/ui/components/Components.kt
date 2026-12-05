@@ -54,6 +54,7 @@ import com.taskflow.app.ui.theme.TaskflowColors
 fun Long.asColor(): Color = Color(this.toInt())
 
 /** Hairline-bordered card used across the app. Avoids heavy shadows. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun TfCard(
     modifier: Modifier = Modifier,
