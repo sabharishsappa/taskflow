@@ -22,6 +22,14 @@ android {
     // Release signing comes from environment variables (set by CI from repository secrets).
     val releaseStore = System.getenv("TASKFLOW_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
     signingConfigs {
+        // Shared, non-secret key so sideloaded builds can update each other. Use a private
+        // upload key (TASKFLOW_KEYSTORE) for store releases.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         if (releaseStore != null) {
             create("release") {
                 storeFile = releaseStore
