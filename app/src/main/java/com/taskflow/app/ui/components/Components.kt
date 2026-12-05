@@ -46,9 +46,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Canvas
-import com.taskflow.app.domain.Category
-import com.taskflow.app.domain.Priority
-import com.taskflow.app.domain.TaskStatus
 import com.taskflow.app.ui.theme.TaskflowColors
 
 fun Long.asColor(): Color = Color(this.toInt())
@@ -138,98 +135,6 @@ fun Pill(
             text, style = MaterialTheme.typography.labelSmall, color = if (filled) Color.White else color,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-@Composable
-fun PriorityPill(priority: Priority, modifier: Modifier = Modifier) {
-    Pill(priority.label, TaskflowColors.priority(priority), modifier)
-}
-
-@Composable
-fun StatusPill(status: TaskStatus, modifier: Modifier = Modifier) {
-    val c = TaskflowColors.status(status)
-    Row(
-        modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(c.copy(alpha = 0.12f))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(c))
-        Spacer(Modifier.width(5.dp))
-        Text(status.label, style = MaterialTheme.typography.labelSmall, color = c)
-    }
-}
-
-@Composable
-fun CategoryBadge(category: Category, modifier: Modifier = Modifier, size: Dp = 32.dp) {
-    val c = category.color.asColor()
-    Box(
-        modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(c.copy(alpha = 0.14f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(CategoryIcons.get(category.icon), null, tint = c, modifier = Modifier.size(size * 0.55f))
-    }
-}
-
-@Composable
-fun CategoryLabel(category: Category, modifier: Modifier = Modifier) {
-    val c = category.color.asColor()
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Icon(CategoryIcons.get(category.icon), null, tint = c, modifier = Modifier.size(13.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(category.name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-    }
-}
-
-@Composable
-fun PriorityFlag(priority: Priority, modifier: Modifier = Modifier) {
-    // Compact priority marker: 1-4 small bars.
-    val c = TaskflowColors.priority(priority)
-    Row(modifier.semantics { contentDescription = "${priority.label} priority" }, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
-        for (i in 0..3) {
-            Box(
-                Modifier
-                    .width(3.dp)
-                    .height((5 + i * 3).dp)
-                    .clip(RoundedCornerShape(1.dp))
-                    .background(if (i <= priority.level) c else c.copy(alpha = 0.18f))
-            )
-        }
-    }
-}
-
-@Composable
-fun ProgressRing(
-    progress: Float,
-    modifier: Modifier = Modifier,
-    size: Dp = 44.dp,
-    stroke: Dp = 5.dp,
-    color: Color = MaterialTheme.colorScheme.primary,
-    track: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    content: @Composable () -> Unit = {},
-) {
-    val animated by animateFloatAsState(progress.coerceIn(0f, 1f), tween(600), label = "ring")
-    Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(size)) {
-            val s = stroke.toPx()
-            val d = this.size.minDimension - s
-            val tl = Offset(s / 2, s / 2)
-            drawArc(track, 0f, 360f, false, tl, Size(d, d), style = Stroke(s))
-            drawArc(color, -90f, 360f * animated, false, tl, Size(d, d), style = Stroke(s, cap = StrokeCap.Round))
-        }
-        content()
-    }
-}
-
-@Composable
-fun ThinProgress(progress: Float, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, height: Dp = 4.dp) {
-    val animated by animateFloatAsState(progress.coerceIn(0f, 1f), tween(500), label = "bar")
-    Box(
-        modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(height)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-    ) {
-        Box(Modifier.fillMaxWidth(animated).height(height).clip(RoundedCornerShape(height)).background(color))
     }
 }
 

@@ -7,25 +7,16 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import com.taskflow.app.data.db.AppDatabase
-import com.taskflow.app.data.repo.SettingsRepository
-import com.taskflow.app.domain.DateUtils
-import java.time.Duration
-import java.time.LocalDateTime
-import java.time.LocalTime
-import java.util.concurrent.TimeUnit
+import com.taskflow.app.domain.TaskStatus
 
 /**
- * Schedules exact alarms for reminders and due times. Alarms survive Doze via
- * setExactAndAllowWhileIdle and are re-created after reboot, app update and clock changes.
+ * Schedules one exact alarm per future reminder. No background work runs otherwise: alarms
+ * survive Doze via setExactAndAllowWhileIdle and are re-created after reboot, app update and clock changes.
  */
 class ReminderScheduler(
     private val context: Context,
     private val db: AppDatabase,
-    private val settings: SettingsRepository,
 ) {
     private val alarmManager = context.getSystemService(AlarmManager::class.java)
 
@@ -58,7 +49,7 @@ class ReminderScheduler(
     fun cancelReminder(reminderId: Long) = cancel(KIND_REMINDER, reminderId)
 
     suspend fun cancelTaskAlarms(taskId: Long) {
-        cancel(KIND_DUE, taskId)
+        cancel(KIND_DUE, taskId) // legacy v1 due alerts
         cancel(KIND_SNOOZE, taskId)
         db.reminderDao().getFor(taskId).forEach { cancel(KIND_REMINDER, it.id) }
     }
@@ -70,42 +61,19 @@ class ReminderScheduler(
     suspend fun rescheduleTask(taskId: Long) {
         cancelTaskAlarms(taskId)
         val task = db.taskDao().get(taskId) ?: return
-        val prefs = settings.current()
-        if (!prefs.notificationsEnabled || task.archived || task.status.isClosed) return
+        if (task.status == TaskStatus.COMPLETED) return
         val now = System.currentTimeMillis()
         db.reminderDao().getFor(taskId).filter { it.triggerAt > now }.forEach { r ->
             pending(KIND_REMINDER, r.id, taskId)?.let { setAlarm(r.triggerAt, it) }
-        }
-        if (prefs.dueNotifications && task.dueDate != null) {
-            val at = DateUtils.dueNotifyInstant(task.dueDate, task.dueTime, prefs.digestMinutes)
-            if (at > now) pending(KIND_DUE, taskId, taskId)?.let { setAlarm(at, it) }
         }
     }
 
     suspend fun rescheduleAll() {
         db.taskDao().getAll().forEach { rescheduleTask(it.id) }
-        scheduleDigest()
     }
 
     fun scheduleSnooze(taskId: Long, at: Long) {
         pending(KIND_SNOOZE, taskId, taskId)?.let { setAlarm(at, it) }
-    }
-
-    suspend fun scheduleDigest() {
-        val prefs = settings.current()
-        val wm = WorkManager.getInstance(context)
-        if (!prefs.notificationsEnabled || !prefs.digestEnabled) {
-            wm.cancelUniqueWork(DigestWorker.NAME)
-            return
-        }
-        val now = LocalDateTime.now()
-        var next = now.toLocalDate().atTime(LocalTime.of(prefs.digestMinutes / 60, prefs.digestMinutes % 60))
-        if (!next.isAfter(now)) next = next.plusDays(1)
-        val delay = Duration.between(now, next).toMillis()
-        val request = PeriodicWorkRequestBuilder<DigestWorker>(24, TimeUnit.HOURS)
-            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-            .build()
-        wm.enqueueUniquePeriodicWork(DigestWorker.NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
     companion object {

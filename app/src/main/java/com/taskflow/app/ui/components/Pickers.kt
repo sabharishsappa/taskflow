@@ -17,6 +17,8 @@ import androidx.compose.material.icons.rounded.Weekend
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -86,39 +88,28 @@ fun DateTimePickerFlow(initialMillis: Long?, is24Hour: Boolean, onDismiss: () ->
     }
 }
 
+/** Picks an inclusive date range (epoch days). Either end may be left open. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RescheduleSheet(currentDate: Long?, onDismiss: () -> Unit, onPick: (Long?) -> Unit) {
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var custom by remember { mutableStateOf(false) }
-    val today = LocalDate.now()
-    val fmt = DateTimeFormatter.ofPattern("EEE, MMM d")
-    val saturday = today.with(TemporalAdjusters.next(DayOfWeek.SATURDAY))
-    val monday = today.with(TemporalAdjusters.next(DayOfWeek.MONDAY))
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
-            Text("Reschedule", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-            SheetOption(Icons.Rounded.Today, "Today", today.format(fmt)) { onPick(today.toEpochDay()); onDismiss() }
-            SheetOption(Icons.Rounded.WbTwilight, "Tomorrow", today.plusDays(1).format(fmt)) { onPick(today.plusDays(1).toEpochDay()); onDismiss() }
-            SheetOption(Icons.Rounded.Weekend, "This weekend", saturday.format(fmt)) { onPick(saturday.toEpochDay()); onDismiss() }
-            SheetOption(Icons.Rounded.NextWeek, "Next week", monday.format(fmt)) { onPick(monday.toEpochDay()); onDismiss() }
-            if (currentDate != null) {
-                val plus = LocalDate.ofEpochDay(currentDate).plusDays(1)
-                SheetOption(Icons.Rounded.CalendarMonth, "Push by one day", plus.format(fmt)) { onPick(plus.toEpochDay()); onDismiss() }
-            }
-            SheetOption(Icons.Rounded.CalendarMonth, "Pick a date…", null) { custom = true }
-            if (currentDate != null) SheetOption(Icons.Rounded.EventBusy, "Remove due date", null) { onPick(null); onDismiss() }
-        }
-    }
-    if (custom) DatePickerModal(currentDate, onDismiss = { custom = false }) { onPick(it); onDismiss() }
-}
-
-@Composable
-private fun SheetOption(icon: ImageVector, title: String, value: String?, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(16.dp))
-        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        if (value != null) Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun DateRangePickerModal(from: Long?, to: Long?, onDismiss: () -> Unit, onPick: (Long?, Long?) -> Unit) {
+    val state = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = from?.let { dayToUtc(it) },
+        initialSelectedEndDateMillis = to?.let { dayToUtc(it) },
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                enabled = state.selectedStartDateMillis != null,
+                onClick = {
+                    val s = state.selectedStartDateMillis?.let { utcToDay(it) }
+                    val e = state.selectedEndDateMillis?.let { utcToDay(it) } ?: s
+                    onPick(s, e); onDismiss()
+                },
+            ) { Text("Apply") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    ) {
+        DateRangePicker(state, modifier = Modifier.weight(1f), title = { Text("Due between", modifier = Modifier.padding(start = 24.dp, top = 16.dp)) })
     }
 }

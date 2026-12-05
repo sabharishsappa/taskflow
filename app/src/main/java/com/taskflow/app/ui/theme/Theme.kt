@@ -22,8 +22,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import com.taskflow.app.domain.Priority
-import com.taskflow.app.domain.TaskStatus
 import com.taskflow.app.domain.ThemeMode
 
 /** Design tokens: refined indigo accent on neutral, low-chroma surfaces. */
@@ -168,29 +166,6 @@ fun TaskflowTheme(mode: ThemeMode, content: @Composable () -> Unit) {
 
 object TaskflowColors {
     val extended: ExtendedColors @Composable get() = LocalExtendedColors.current
-
-    @Composable
-    fun priority(p: Priority): Color {
-        val dark = LocalExtendedColors.current.isDark
-        return when (p) {
-            Priority.LOW -> if (dark) Color(0xFF94A3B8) else Color(0xFF8A94A6)
-            Priority.MEDIUM -> if (dark) Color(0xFF60A5FA) else Color(0xFF3B82F6)
-            Priority.HIGH -> if (dark) Color(0xFFFBBF24) else Color(0xFFF59E0B)
-            Priority.URGENT -> if (dark) Color(0xFFF87171) else Color(0xFFEF4444)
-        }
-    }
-
-    @Composable
-    fun status(s: TaskStatus): Color {
-        val dark = LocalExtendedColors.current.isDark
-        return when (s) {
-            TaskStatus.NOT_STARTED -> if (dark) Color(0xFF94A3B8) else Color(0xFF7C8596)
-            TaskStatus.IN_PROGRESS -> MaterialTheme.colorScheme.primary
-            TaskStatus.ON_HOLD -> if (dark) Color(0xFFFBBF24) else Color(0xFFE19A0B)
-            TaskStatus.COMPLETED -> if (dark) Color(0xFF34D399) else Color(0xFF10B981)
-            TaskStatus.CANCELLED -> if (dark) Color(0xFF6B7280) else Color(0xFFA0A6B2)
-        }
-    }
 
     val palette = listOf(
         0xFF4F5BD5, 0xFF8B5CF6, 0xFFEC4899, 0xFFEF4444, 0xFFF97316, 0xFFF59E0B,

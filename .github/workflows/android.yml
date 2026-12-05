@@ -76,8 +76,15 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Build debug APK and tests
         run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
-      - name: Instrumented tests and UI smoke test
+      - name: Download release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: taskflow-release-apk
+          path: release-apk
+      - name: Instrumented tests, upgrade check and UI smoke test
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          NEW_RELEASE_APK: release-apk/app-release.apk
         with:
           api-level: 34
           target: google_apis
@@ -101,12 +108,6 @@ jobs:
         with:
           name: androidTest-reports
           path: app/build/reports/androidTests/
-      - name: Download release APK
-        if: always()
-        uses: actions/download-artifact@v4
-        with:
-          name: taskflow-release-apk
-          path: release-apk
       - name: Publish build outputs to the ci-output branch
         if: always()
         run: |

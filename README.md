@@ -1,18 +1,21 @@
 # Taskflow
 
-A premium, offline-first personal task manager for Android, built with Kotlin and Jetpack Compose.
+A lightweight, offline-first activity manager for Android, built with Kotlin and Jetpack Compose.
 
 ## Features
 
-- **Tasks** with title, notes, category, due date and optional time, priority (Low, Medium, High, Urgent), status (Not started, In progress, On hold, Completed, Cancelled), multiple reminders, attachments, created and modified dates, and a full activity history.
-- **Subtasks** at any depth, each with its own status, due date and reminders. Progress (for example 4/7) is calculated automatically, subtasks can be reordered by drag, and the parent's status follows its subtasks.
-- **Actions**: one-tap complete (with undo), swipe to complete or delete, edit, duplicate (deep copy), archive, delete (with undo), and quick reschedule.
-- **Dashboard** with summary cards (active, done today, pending, overdue, overall completion), focus lists (today's timeline, upcoming, overdue, in progress, high priority, completed), upcoming deadlines, weekly completion chart and category distribution.
-- **Views**: list (expandable cards), Kanban board with drag-and-drop between statuses, timeline, and month or week calendar.
-- **Search, filters and sorting** shared by every view: text search over title and notes; filters for date range, category, priority, status, pending or completed, overdue, today, upcoming or undated, has reminders and has subtasks; sorting by due date, priority, creation date, last update or title, ascending or descending; saved filter combinations as custom views.
-- **Categories** with custom colours and icons, per-category summaries, and the 8 default categories.
-- **Reminders and notifications**: exact alarms that survive Doze, reboot, app updates and time-zone changes; due-time alerts; a daily summary of overdue, today and tomorrow; Complete and Snooze actions right in the notification.
-- **Settings**: light, dark or system theme; default view and sorting; week start; date and time format; default reminder and snooze length; notification controls; JSON backup and restore; CSV export (opens in Excel); archive; sample data.
+- **One main screen** listing pending activities in compact rows: title, due date, categories, reminder and repeat markers. Overdue activities are highlighted in red. One tap on the circle completes an activity (with undo); swipe left to delete (with undo); tap a row to edit.
+- **Grouping toggle**: by date (Overdue, Today, Tomorrow, Upcoming, Later, No date) or by category. An activity with several categories appears under each of them.
+- **Filters**: any combination of categories, a due-date range (presets or a custom range), and status (Pending, Completed, All). Active filters show as removable tags, with Clear all.
+- **Quick add / edit sheet**: title (required), optional description, due date with Today/Tomorrow shortcuts, optional time, reminder (date and time), repeat (None, Daily, Weekly, Monthly, Yearly, Custom every N days/weeks/months/years), multiple categories, and Pending/Completed status.
+- **Repeating activities**: completing one schedules the next occurrence, carrying its categories and reminder forward.
+- **Categories**: create, rename, recolour and delete. Deleting a category keeps its activities.
+- **Reminders**: one exact alarm per reminder, re-created after reboot, app updates and time changes, with Complete and Snooze actions in the notification. No other background work.
+- **Settings**: light, dark or system theme and 24-hour time.
+
+## Upgrading from 1.0
+
+Installing 2.0 over 1.0 keeps every task, category and reminder (Room migration 1 to 2). Each task's category becomes a category link, subtasks become standalone activities, archived tasks return to the list, In progress and On hold become Pending, and Cancelled becomes Completed. Attachments, activity history and saved views are removed with the features that used them. The migration is covered by an instrumented test built from 1.0's exact schema, and CI installs the real 1.0.0 APK, upgrades it to the new build and checks the data.
 
 ## Architecture
 
@@ -20,23 +23,17 @@ A premium, offline-first personal task manager for Android, built with Kotlin an
 app/src/main/java/com/taskflow/app
 ├── TaskflowApp.kt          Application + AppContainer (manual DI)
 ├── MainActivity.kt         Single activity, edge-to-edge Compose host
-├── domain/                 Pure Kotlin models, filter/sort engine (unit tested), date helpers
-├── data/db/                Room entities, DAOs, database
-├── data/repo/              TaskRepository (all writes, activity log, subtask sync), SettingsRepository (DataStore), sample data
-├── notifications/          AlarmManager scheduler, receivers (reminder, actions, boot), daily summary worker
-├── backup/                 JSON backup/restore and CSV export through the Storage Access Framework
+├── domain/                 Models, filtering, grouping and recurrence rules (unit tested), date helpers
+├── data/db/                Room entities, DAOs, database and migration
+├── data/repo/              TaskRepository (single write path), SettingsRepository (DataStore), first-run sample data
+├── notifications/          AlarmManager scheduler and receivers (reminder, actions, boot)
 └── ui/
-    ├── theme/              Design tokens: colour schemes, typography, shapes, spacing
-    ├── components/         Cards, pills, progress, charts, pickers, reorderable list
-    ├── state/              MainViewModel (shared filter/sort/view state, dashboard)
-    ├── navigation/         Bottom navigation + NavHost
-    └── screens/            home, tasks (list/board/timeline/filters), calendar, categories, settings, editor, detail
+    ├── theme/              Colour schemes, typography, shapes
+    ├── components/         Small shared pieces and pickers
+    ├── state/              MainViewModel
+    ├── navigation/         Three-destination NavHost
+    └── screens/            main (list, editor sheet, filter sheet), categories, settings
 ```
-
-- **MVVM + unidirectional data flow.** Room exposes `Flow`s; the repository combines them into `TaskItem`s; ViewModels expose `StateFlow`s; Compose renders state.
-- **One filter engine** (`domain/TaskQuery`) powers list, board, timeline and calendar, so filters behave identically everywhere.
-- **Database**: `categories`, `tasks` (self-referencing `parentId` for unlimited subtask depth, cascade delete), `reminders`, `attachments`, `activity`, `saved_views`. The schema is exported to `app/schemas` for future migrations.
-- **Ready to scale**: the repository is the single write path, so cloud sync, recurring tasks, sharing or analytics can be layered on without touching the UI.
 
 ## Build
 

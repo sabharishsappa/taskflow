@@ -73,62 +73,99 @@ def swipe_up():
 
 def crashed():
     log = adb("logcat", "-d", "-b", "crash", check=False)
-    return PKG in log and "FATAL EXCEPTION" in log
+    return "FATAL EXCEPTION" in log and ("com.taskflow.app" in log)
+
+def swipe_left_on(desc):
+    for n in nodes():
+        if desc in n.get("content-desc", ""):
+            x, y = center(n)
+            adb("shell", "input", "swipe", "980", str(y), "120", str(y), "250"); time.sleep(1.5)
+            return True
+    failures.append(f"not found for swipe: {desc}")
+    return False
+
+def find_text(text, scrolls=4):
+    for i in range(scrolls + 1):
+        for n in nodes():
+            if text in n.get("text", "") or text in n.get("content-desc", ""):
+                return True
+        swipe_up()
+    return False
+
+def launch(pkg):
+    adb("shell", "am", "start", "-W", "-n", f"{pkg}/com.taskflow.app.MainActivity")
 
 adb("logcat", "-c", check=False)
+
+# ---- Part 1: upgrade a real 1.0.0 install to this build and check the data survives ----
+OLD_APK = "releases/Taskflow-1.0.0.apk"
+NEW_APK = os.environ.get("NEW_RELEASE_APK", "")
+REL = "com.taskflow.app"
+if os.path.exists(OLD_APK) and NEW_APK and os.path.exists(NEW_APK):
+    adb("uninstall", REL, check=False)
+    print(adb("install", OLD_APK))
+    adb("shell", "pm", "grant", REL, "android.permission.POST_NOTIFICATIONS", check=False)
+    launch(REL); time.sleep(10)  # 1.0.0 seeds its sample tasks on first launch
+    shot("u1_version1_before_upgrade")
+    adb("shell", "am", "force-stop", REL)
+    out = adb("install", "-r", NEW_APK)
+    print("upgrade install:", out)
+    if "Success" not in out:
+        failures.append("upgrade install failed: " + out.strip())
+    launch(REL); time.sleep(6)
+    shot("u2_version2_after_upgrade")
+    if not find_text("Finalize Q1 product roadmap"):
+        failures.append("upgrade lost a 1.0.0 task")
+    shot("u3_version2_after_upgrade_scrolled")
+    adb("shell", "am", "force-stop", REL)
+else:
+    print("skipping upgrade check", OLD_APK, NEW_APK)
+
+# ---- Part 2: fresh install walkthrough ----
 adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS", check=False)
 adb("shell", "appops", "set", PKG, "SCHEDULE_EXACT_ALARM", "allow", check=False)
-adb("shell", "am", "start", "-W", "-n", f"{PKG}/com.taskflow.app.MainActivity")
+launch(PKG)
 time.sleep(8)  # first launch seeds sample data
-shot("01_home")
-swipe_up(); shot("02_home_scrolled")
-swipe_up(); shot("03_home_bottom")
+shot("01_main_by_date")
+swipe_up(); shot("02_main_scrolled")
+tap(text="By category"); shot("03_by_category")
+swipe_up(); shot("04_by_category_scrolled")
+tap(text="By date")
 
-tap(text="Tasks"); shot("04_tasks_list")
-tap(desc="Expand"); shot("05_tasks_expanded")
-tap(desc="Board view"); shot("06_board")
-adb("shell", "input", "draganddrop", "405", "690", "960", "900", "2500"); time.sleep(2); shot("06b_board_after_drag")
-adb("shell", "input", "swipe", "900", "1200", "200", "1200", "300"); shot("07_board_scrolled")
-tap(desc="Timeline view"); shot("08_timeline")
-tap(desc="List view")
-tap(desc="Filters"); shot("09_filters")
-tap(text="Urgent"); tap(text="Apply"); shot("10_filtered")
-tap(text="Clear filters")
-tap(desc="Sort"); shot("11_sort_menu"); tap(text="Priority")
-tap(text="Calendar"); shot("12_calendar_month")
-tap(text="Week"); shot("13_calendar_week")
-tap(text="Categories"); shot("14_categories")
-tap(text="New"); shot("15_new_category"); back()
-tap(text="Settings"); shot("16_settings")
-swipe_up(); shot("17_settings_bottom")
+tap(desc="Filters"); shot("05_filter_sheet")
+tap(text="Work"); tap(text="Finance"); tap(text="Next 7 days"); shot("06_filter_selected")
+tap(text="Done"); shot("07_filtered_list")
+tap(text="Clear all"); shot("08_filters_cleared")
 
-tap(text="Home")
-tap(desc="New task"); shot("18_editor_empty")
+tap(desc="Add activity"); shot("09_quick_add")
 adb("shell", "input", "text", "Prepare%sweekly%sreview"); time.sleep(0.5)
 back()  # hide keyboard
-tap(text="Tomorrow"); tap(text="High")
-shot("19a_editor_title")
-swipe_up()
-shot("19b_editor_scrolled")
-tap(desc="Add a subtask", required=False) or tap(text="Add a subtask", required=False)
-adb("shell", "input", "text", "Collect%snotes"); adb("shell", "input", "keyevent", "66"); time.sleep(0.5)
-back()
-shot("19_editor_filled")
-tap(text="Create"); shot("20_after_create")
+tap(text="Tomorrow"); tap(text="Weekly"); tap(text="Work"); tap(text="Learning")
+shot("10_quick_add_filled")
+tap(text="Add activity"); shot("11_after_add")
 
-tap(text="Tasks")
-tap(text="Finalize Q1 product roadmap"); shot("21_detail")
-swipe_up(); shot("22_detail_bottom")
-back()
-tap(desc="Mark as completed", contains=False, required=False); shot("23_completed_snackbar")
+tap(desc="Mark as completed"); shot("12_completed_with_undo")
+tap(text="Undo", required=False); time.sleep(1); shot("13_after_undo")
 
-tap(text="Settings")
-for _ in range(3):
-    adb("shell", "input", "swipe", "540", "700", "540", "1900", "250"); time.sleep(0.4)
-tap(text="Dark"); tap(text="Home"); shot("24_home_dark")
-tap(text="Tasks"); shot("25_tasks_dark")
-tap(text="Calendar"); shot("26_calendar_dark")
-tap(text="Tasks"); tap(text="Finalize Q1 product roadmap"); shot("27_detail_dark")
+tap(desc="Activity Client presentation", contains=True); shot("14_edit_activity")
+swipe_up(); shot("15_edit_activity_bottom")
+back(); time.sleep(1)
+
+tap(desc="Add activity")
+adb("shell", "input", "text", "Back%sup%sphotos"); back()
+tap(text="Custom"); shot("16_custom_repeat")
+tap(text="Add activity")
+
+swipe_left_on("Activity Call the plumber"); shot("17_swipe_delete_undo")
+tap(text="Undo", required=False)
+
+tap(desc="More options"); tap(text="Categories"); shot("18_categories")
+tap(desc="New category"); shot("19_new_category"); back(); back()
+tap(desc="More options"); tap(text="Settings"); shot("20_settings")
+tap(text="Dark"); back(); shot("21_main_dark")
+tap(text="By category"); shot("22_by_category_dark")
+tap(desc="Add activity"); back(); shot("23_quick_add_dark"); back()
+tap(desc="Filters"); tap(text="Completed"); tap(text="Done"); shot("24_completed_filter_dark")
 
 if crashed():
     failures.append("app crashed")
@@ -136,4 +173,4 @@ if crashed():
 with open(os.path.join(OUT, "logcat.txt"), "w") as f:
     f.write(adb("logcat", "-d", check=False))
 print("FAILURES:", failures)
-sys.exit(1 if "app crashed" in failures else 0)
+sys.exit(1 if any(f == "app crashed" or f.startswith("upgrade") for f in failures) else 0)

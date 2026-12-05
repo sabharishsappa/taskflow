@@ -42,13 +42,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val prefs = settings ?: return@setContent
-            val formats = remember(prefs.datePattern, prefs.use24Hour) { Formats(prefs.datePattern, prefs.use24Hour) }
+            val formats = remember(prefs.use24Hour) { Formats("EEE, MMM d", prefs.use24Hour) }
             TaskflowTheme(mode = prefs.themeMode) {
                 CompositionLocalProvider(LocalFormats provides formats) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                         AppNavigation(
                             viewModel = viewModel,
-                            container = (application as TaskflowApp).container,
                             pendingTaskId = pendingTaskId.value,
                             onPendingTaskConsumed = { pendingTaskId.value = null },
                         )

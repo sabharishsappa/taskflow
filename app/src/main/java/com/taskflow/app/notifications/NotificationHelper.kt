@@ -20,22 +20,16 @@ import java.time.format.DateTimeFormatter
 
 object NotificationHelper {
     const val CHANNEL_REMINDERS = "reminders"
-    const val CHANNEL_DIGEST = "digest"
-    private const val DIGEST_ID = 1_000_000
 
     fun notificationId(taskId: Long): Int = (taskId % 900_000).toInt() + 1
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
+        nm.deleteNotificationChannel("digest")
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_REMINDERS, "Task reminders", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Reminders and due-time alerts for your tasks"
+            NotificationChannel(CHANNEL_REMINDERS, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Reminders for your activities"
                 enableVibration(true)
-            }
-        )
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_DIGEST, "Daily summary", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Morning summary of overdue and upcoming tasks"
             }
         )
     }
@@ -78,11 +72,7 @@ object NotificationHelper {
             val time = task.dueTime?.let { " at " + DateUtils.timeOf(it).format(timeFmt) } ?: ""
             if (overdue) "Overdue, was due $day$time" else "Due $day$time"
         }
-        val heading = when (kind) {
-            ReminderScheduler.KIND_DUE -> "Task due"
-            ReminderScheduler.KIND_SNOOZE -> "Snoozed reminder"
-            else -> "Reminder"
-        }
+        val heading = if (kind == ReminderScheduler.KIND_SNOOZE) "Snoozed reminder" else "Reminder"
         val body = listOfNotNull(dueText, task.description.takeIf { it.isNotBlank() }).joinToString(" · ")
         val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_notification)
@@ -100,28 +90,6 @@ object NotificationHelper {
             .build()
         try {
             NotificationManagerCompat.from(context).notify(notificationId(task.id), notification)
-        } catch (_: SecurityException) { }
-    }
-
-    fun showDigest(context: Context, title: String, lines: List<String>) {
-        if (!canNotify(context)) return
-        val style = NotificationCompat.InboxStyle()
-        lines.take(6).forEach { style.addLine(it) }
-        val open = PendingIntent.getActivity(
-            context, DIGEST_ID, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val n = NotificationCompat.Builder(context, CHANNEL_DIGEST)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setColor(0xFF4F5BD5.toInt())
-            .setContentTitle(title)
-            .setContentText(lines.firstOrNull() ?: "")
-            .setStyle(style)
-            .setAutoCancel(true)
-            .setContentIntent(open)
-            .build()
-        try {
-            NotificationManagerCompat.from(context).notify(DIGEST_ID, n)
         } catch (_: SecurityException) { }
     }
 }

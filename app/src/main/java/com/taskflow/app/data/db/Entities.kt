@@ -7,21 +7,24 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.TypeConverter
 import com.taskflow.app.domain.Priority
+import com.taskflow.app.domain.Recurrence
+import com.taskflow.app.domain.RecurrenceUnit
 import com.taskflow.app.domain.TaskStatus
-import kotlinx.serialization.Serializable
 
-@Serializable
 @Entity(tableName = "categories")
 data class CategoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val color: Long,
-    val icon: String,
+    val icon: String = "category",
     val position: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
 )
 
-@Serializable
+/**
+ * One activity. Columns from version 1 (parentId, categoryId, priority, archived, position) are kept so
+ * existing installs upgrade without rebuilding the table; categories now live in [TaskCategoryEntity].
+ */
 @Entity(
     tableName = "tasks",
     foreignKeys = [
@@ -45,9 +48,22 @@ data class TaskEntity(
     val completedAt: Long? = null,
     val archived: Boolean = false,
     val position: Int = 0,
+    @ColumnInfo(defaultValue = "'NONE'") val recurrence: Recurrence = Recurrence.NONE,
+    @ColumnInfo(defaultValue = "1") val recurrenceInterval: Int = 1,
+    @ColumnInfo(defaultValue = "'DAY'") val recurrenceUnit: RecurrenceUnit = RecurrenceUnit.DAY,
 )
 
-@Serializable
+@Entity(
+    tableName = "task_categories",
+    primaryKeys = ["taskId", "categoryId"],
+    foreignKeys = [
+        ForeignKey(entity = TaskEntity::class, parentColumns = ["id"], childColumns = ["taskId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["categoryId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("categoryId")],
+)
+data class TaskCategoryEntity(val taskId: Long, val categoryId: Long)
+
 @Entity(
     tableName = "reminders",
     foreignKeys = [ForeignKey(entity = TaskEntity::class, parentColumns = ["id"], childColumns = ["taskId"], onDelete = ForeignKey.CASCADE)],
@@ -59,48 +75,13 @@ data class ReminderEntity(
     val triggerAt: Long,
 )
 
-@Serializable
-@Entity(
-    tableName = "attachments",
-    foreignKeys = [ForeignKey(entity = TaskEntity::class, parentColumns = ["id"], childColumns = ["taskId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("taskId")],
-)
-data class AttachmentEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val taskId: Long,
-    val uri: String,
-    val name: String,
-    val mimeType: String? = null,
-    val size: Long = 0,
-    val addedAt: Long = System.currentTimeMillis(),
-)
-
-@Serializable
-@Entity(
-    tableName = "activity",
-    foreignKeys = [ForeignKey(entity = TaskEntity::class, parentColumns = ["id"], childColumns = ["taskId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("taskId")],
-)
-data class ActivityEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val taskId: Long,
-    val type: String,
-    val message: String,
-    @ColumnInfo(name = "timestamp") val timestamp: Long = System.currentTimeMillis(),
-)
-
-@Serializable
-@Entity(tableName = "saved_views")
-data class SavedViewEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val name: String,
-    val filterJson: String,
-    val createdAt: Long = System.currentTimeMillis(),
-)
-
 class Converters {
     @TypeConverter fun priorityToString(p: Priority): String = p.name
     @TypeConverter fun stringToPriority(s: String): Priority = runCatching { Priority.valueOf(s) }.getOrDefault(Priority.MEDIUM)
     @TypeConverter fun statusToString(s: TaskStatus): String = s.name
     @TypeConverter fun stringToStatus(s: String): TaskStatus = runCatching { TaskStatus.valueOf(s) }.getOrDefault(TaskStatus.NOT_STARTED)
+    @TypeConverter fun recurrenceToString(r: Recurrence): String = r.name
+    @TypeConverter fun stringToRecurrence(s: String): Recurrence = runCatching { Recurrence.valueOf(s) }.getOrDefault(Recurrence.NONE)
+    @TypeConverter fun unitToString(u: RecurrenceUnit): String = u.name
+    @TypeConverter fun stringToUnit(s: String): RecurrenceUnit = runCatching { RecurrenceUnit.valueOf(s) }.getOrDefault(RecurrenceUnit.DAY)
 }

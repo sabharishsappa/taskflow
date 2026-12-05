@@ -2,100 +2,56 @@ package com.taskflow.app.domain
 
 import kotlinx.serialization.Serializable
 
+/** Kept for database compatibility. The app only uses NOT_STARTED (pending) and COMPLETED. */
 @Serializable
-enum class Priority(val level: Int, val label: String) {
-    LOW(0, "Low"), MEDIUM(1, "Medium"), HIGH(2, "High"), URGENT(3, "Urgent");
+enum class TaskStatus { NOT_STARTED, IN_PROGRESS, ON_HOLD, COMPLETED, CANCELLED }
+
+/** Kept for database compatibility; priorities are no longer shown. */
+@Serializable
+enum class Priority { LOW, MEDIUM, HIGH, URGENT }
+
+enum class Recurrence(val label: String) {
+    NONE("Does not repeat"), DAILY("Daily"), WEEKLY("Weekly"), MONTHLY("Monthly"), YEARLY("Yearly"), CUSTOM("Custom")
 }
 
-@Serializable
-enum class TaskStatus(val label: String) {
-    NOT_STARTED("Not started"),
-    IN_PROGRESS("In progress"),
-    ON_HOLD("On hold"),
-    COMPLETED("Completed"),
-    CANCELLED("Cancelled");
-
-    val isClosed: Boolean get() = this == COMPLETED || this == CANCELLED
+enum class RecurrenceUnit(val singular: String, val plural: String) {
+    DAY("day", "days"), WEEK("week", "weeks"), MONTH("month", "months"), YEAR("year", "years")
 }
 
-enum class ThemeMode(val label: String) { SYSTEM("System default"), LIGHT("Light"), DARK("Dark") }
+enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
-enum class TaskViewMode(val label: String) { LIST("List"), BOARD("Board"), TIMELINE("Timeline") }
+enum class Grouping(val label: String) { DATE("Date"), CATEGORY("Category") }
 
-@Serializable
-enum class SortField(val label: String) {
-    DUE_DATE("Due date"), PRIORITY("Priority"), CREATED("Creation date"), UPDATED("Recently updated"), TITLE("Title")
-}
+enum class CompletionFilter(val label: String) { PENDING("Pending"), COMPLETED("Completed"), ALL("All") }
 
-@Serializable
-data class SortOption(val field: SortField = SortField.DUE_DATE, val ascending: Boolean = true)
-
-@Serializable
-enum class CompletionFilter(val label: String) { ALL("All"), PENDING("Pending"), COMPLETED("Completed") }
-
-@Serializable
-enum class TimingFilter(val label: String) { ANY("Any time"), OVERDUE("Overdue"), TODAY("Today"), UPCOMING("Upcoming"), NO_DATE("No date") }
-
-@Serializable
-data class TaskFilter(
-    val query: String = "",
+data class ActivityFilter(
     val categoryIds: Set<Long> = emptySet(),
-    val priorities: Set<Priority> = emptySet(),
-    val statuses: Set<TaskStatus> = emptySet(),
-    val completion: CompletionFilter = CompletionFilter.ALL,
-    val timing: TimingFilter = TimingFilter.ANY,
-    val dateFrom: Long? = null,
-    val dateTo: Long? = null,
-    val hasReminder: Boolean = false,
-    val hasSubtasks: Boolean = false,
+    val dateFrom: Long? = null,   // epoch day, inclusive
+    val dateTo: Long? = null,     // epoch day, inclusive
+    val completion: CompletionFilter = CompletionFilter.PENDING,
 ) {
-    /** Number of active criteria, excluding the free-text query. */
     val activeCount: Int
-        get() = listOf(
-            categoryIds.isNotEmpty(), priorities.isNotEmpty(), statuses.isNotEmpty(),
-            completion != CompletionFilter.ALL, timing != TimingFilter.ANY,
-            dateFrom != null || dateTo != null, hasReminder, hasSubtasks,
-        ).count { it }
-
-    val isEmpty: Boolean get() = activeCount == 0 && query.isBlank()
+        get() = listOf(categoryIds.isNotEmpty(), dateFrom != null || dateTo != null, completion != CompletionFilter.PENDING).count { it }
+    val isDefault: Boolean get() = activeCount == 0
 }
 
-/** A fully resolved task with its relations, used everywhere in the UI. */
-data class TaskItem(
+data class Category(val id: Long, val name: String, val color: Long, val position: Int)
+
+data class Activity(
     val id: Long,
-    val parentId: Long?,
-    val parentTitle: String?,
     val title: String,
     val description: String,
-    val category: Category?,
+    val categories: List<Category>,
     val dueDate: Long?,        // epoch day
     val dueTime: Int?,         // minutes of day
-    val priority: Priority,
-    val status: TaskStatus,
+    val completed: Boolean,
     val createdAt: Long,
     val updatedAt: Long,
     val completedAt: Long?,
-    val archived: Boolean,
-    val position: Int,
-    val subtaskTotal: Int,
-    val subtaskDone: Int,
-    val reminderCount: Int,
-    val attachmentCount: Int,
+    val reminderAt: Long?,     // epoch millis
+    val recurrence: Recurrence,
+    val interval: Int,
+    val unit: RecurrenceUnit,
 ) {
-    val isCompleted get() = status == TaskStatus.COMPLETED
-    val hasSubtasks get() = subtaskTotal > 0
-    val progress: Float
-        get() = when {
-            subtaskTotal > 0 -> subtaskDone.toFloat() / subtaskTotal
-            isCompleted -> 1f
-            else -> 0f
-        }
+    val repeats: Boolean get() = recurrence != Recurrence.NONE
 }
-
-data class Category(
-    val id: Long,
-    val name: String,
-    val color: Long,
-    val icon: String,
-    val position: Int,
-)
