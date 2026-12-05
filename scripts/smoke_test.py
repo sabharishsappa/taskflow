@@ -93,7 +93,9 @@ tap(desc="New task"); shot("18_editor_empty")
 adb("shell", "input", "text", "Prepare%sweekly%sreview"); time.sleep(0.5)
 back()  # hide keyboard
 tap(text="Tomorrow"); tap(text="High")
+shot("19a_editor_title")
 swipe_up()
+shot("19b_editor_scrolled")
 tap(text="Add a subtask")
 adb("shell", "input", "text", "Collect%snotes"); adb("shell", "input", "keyevent", "66"); time.sleep(0.5)
 back()
@@ -107,6 +109,8 @@ back()
 tap(desc="Mark as completed", contains=False, required=False); shot("23_completed_snackbar")
 
 tap(text="Settings")
+for _ in range(3):
+    adb("shell", "input", "swipe", "540", "700", "540", "1900", "250"); time.sleep(0.4)
 tap(text="Dark"); tap(text="Home"); shot("24_home_dark")
 tap(text="Tasks"); shot("25_tasks_dark")
 tap(text="Calendar"); shot("26_calendar_dark")
