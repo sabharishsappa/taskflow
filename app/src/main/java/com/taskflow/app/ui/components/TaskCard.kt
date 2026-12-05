@@ -103,11 +103,12 @@ fun TaskCard(
     onToggleSubtask: (TaskItem) -> Unit = {},
     onSubtaskClick: (TaskItem) -> Unit = {},
     showStatus: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val done = task.status == TaskStatus.COMPLETED
     val cancelled = task.status == TaskStatus.CANCELLED
     val priorityColor = TaskflowColors.priority(task.priority)
-    TfCard(modifier = modifier.fillMaxWidth().animateContentSize(), onClick = onClick, contentPadding = 0.dp) {
+    TfCard(modifier = modifier.fillMaxWidth().animateContentSize(), onClick = onClick, onLongClick = onLongClick, contentPadding = 0.dp) {
         Column(Modifier.padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 10.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 CompletionCheck(checked = done, onToggle = onToggleComplete, color = if (done) TaskflowColors.extended.success else priorityColor, size = 22.dp)
