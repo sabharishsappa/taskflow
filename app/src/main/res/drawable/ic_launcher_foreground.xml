@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Rounded card with a check mark and two lines -->
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.18"
+        android:pathData="M38,34h32a6,6 0 0 1 6,6v28a6,6 0 0 1 -6,6h-32a6,6 0 0 1 -6,-6v-28a6,6 0 0 1 6,-6z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M41,54l7,7l15,-15" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.85" android:pathData="M66,57h4a2,2 0 0 1 0,4h-4a2,2 0 0 1 0,-4z" />
+</vector>
