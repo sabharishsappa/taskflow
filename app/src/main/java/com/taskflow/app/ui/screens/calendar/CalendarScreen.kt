@@ -185,7 +185,7 @@ fun CalendarScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(dayTasks.sortedWith(compareBy<TaskItem>({ it.status.isClosed }, { it.dueTime ?: Int.MAX_VALUE })), key = { it.id }) { t ->
-                    TfCard(contentPadding = 2.dp, modifier = Modifier.animateItem()) {
+                    TfCard(contentPadding = 4.dp, modifier = Modifier.animateItem()) {
                         CompactTaskRow(t, onClick = { onOpenTask(t.id) }, onToggle = { viewModel.toggleComplete(t) })
                     }
                 }

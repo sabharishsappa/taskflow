@@ -45,7 +45,8 @@ fun TimelineView(tasks: List<TaskItem>, onOpenTask: (Long) -> Unit, onToggle: (T
         val today = DateUtils.today()
         val chrono = TaskQuery.comparator(SortOption())
         val overdue = tasks.filter { DateUtils.isOverdue(it) }.sortedWith(chrono)
-        val dated = tasks.filter { it.dueDate != null && !DateUtils.isOverdue(it) }.sortedWith(chrono)
+        // Finished tasks from previous days are history, not timeline.
+        val dated = tasks.filter { it.dueDate != null && !DateUtils.isOverdue(it) && !(it.status.isClosed && it.dueDate < today) }.sortedWith(chrono)
         val undated = tasks.filter { it.dueDate == null }
         buildList {
             if (overdue.isNotEmpty()) add(TimelineGroup("overdue", "Overdue", "${overdue.size} need attention", 2, overdue))

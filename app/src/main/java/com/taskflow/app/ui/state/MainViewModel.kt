@@ -84,7 +84,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         TaskQuery.apply(
             tasks.filter { it.parentId == null && !it.archived && (showCompleted || explicitClosed || !it.status.isClosed) },
             f, s,
-        )
+        ).sortedBy { it.status.isClosed } // open work first; stable, so the chosen order is kept within each group
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Tasks shown on the calendar: includes dated subtasks so independent subtask deadlines are visible. */
