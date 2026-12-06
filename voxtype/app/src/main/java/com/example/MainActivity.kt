@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
                 MainScreen(
                     uiState = uiState,
                     onTogglePolish = viewModel::setPolishEnabled,
+                    onDownloadCleanupModel = viewModel::downloadCleanupModel,
                     onRequestMicPermission = {
                         micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     },

@@ -65,12 +65,6 @@ jobs:
           git -C app/llama.cpp fetch -q --depth 1 https://github.com/ggml-org/llama.cpp "$LLAMA_CPP_COMMIT"
           git -C app/llama.cpp checkout -q FETCH_HEAD
 
-      - name: Bundle the AI clean-up model (Qwen 2.5 1.5B Instruct, Q4_K_M)
-        run: |
-          mkdir -p app/src/main/assets/llm
-          curl -fsSL -o app/src/main/assets/llm/model.gguf "$LLM_URL"
-          du -sh app/src/main/assets/llm/model.gguf
-
       - name: Build APK
         run: gradle assembleDebug --stacktrace
 
@@ -92,6 +86,6 @@ jobs:
           make_latest: false
           body: |
             VoxType, fully offline (64-bit Android phones). Tap a text box and speak; typing pauses listening and it resumes 2 seconds after you stop. Floating status pill included.
-            Speech model: Moonshine base English. AI clean-up: Qwen 2.5 1.5B Instruct on the phone (removes fillers, fixes grammar). Both bundled in the APK. No API key, no internet.
+            Speech model: Moonshine base English, bundled. AI clean-up: Qwen 2.5 1.5B Instruct on the phone (removes fillers, fixes grammar); tap Download in the app once (1.1 GB) and it runs offline from then on. No API key.
             Install voxtype-offline.apk, open it, grant microphone, overlay and accessibility (Android 13+: App info > menu > Allow restricted settings first), then start the voice service.
           files: voxtype/voxtype-offline.apk

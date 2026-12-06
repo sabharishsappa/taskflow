@@ -92,6 +92,7 @@ import com.example.ui.theme.LocalStatusPalette
 fun MainScreen(
     uiState: MainUiState,
     onTogglePolish: (Boolean) -> Unit,
+    onDownloadCleanupModel: () -> Unit,
     onRequestMicPermission: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
@@ -169,7 +170,9 @@ fun MainScreen(
                     engineStatus = uiState.engineStatus,
                     cleanupStatus = uiState.cleanupStatus,
                     polishEnabled = uiState.polishEnabled,
+                    needsDownload = uiState.cleanupNeedsDownload,
                     onTogglePolish = onTogglePolish,
+                    onDownload = onDownloadCleanupModel,
                 )
 
                 DictationSandboxCard(
@@ -644,7 +647,9 @@ private fun OfflineEngineCard(
     engineStatus: String,
     cleanupStatus: String,
     polishEnabled: Boolean,
+    needsDownload: Boolean,
     onTogglePolish: (Boolean) -> Unit,
+    onDownload: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -723,6 +728,27 @@ private fun OfflineEngineCard(
                 model = PrefsManager.CLEANUP_MODEL_LABEL,
                 status = if (polishEnabled) cleanupStatus else "Off",
             )
+
+            if (polishEnabled && needsDownload) {
+                Button(
+                    onClick = onDownload,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("download_cleanup_model"),
+                    shape = MaterialTheme.shapes.small,
+                ) {
+                    Text(
+                        text = stringResource(R.string.btn_download_cleanup),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.desc_download_cleanup),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

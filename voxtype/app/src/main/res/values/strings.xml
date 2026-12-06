@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">VoxType</string>
-    <string name="accessibility_service_description">Detects editable text fields to automatically trigger voice dictation, pauses while you type manually, and inserts transcribed text at the cursor. Never listens in password fields. Speech is recognised on the phone; nothing is sent over the internet.</string>
+    <string name="accessibility_service_description">Detects editable text fields to automatically trigger voice dictation, pauses while you type manually, and inserts transcribed text at the cursor. Never listens in password fields. Speech is recognised on the phone; your voice and text are never sent over the internet.</string>
     <string name="notification_channel_name">Voice Dictation Service</string>
     <string name="notification_channel_desc">Keeps background microphone dictation active with floating status control.</string>
     <string name="notification_title">VoxType Voice Dictation</string>
@@ -37,4 +37,6 @@
     <string name="label_speech_model">Speech to text</string>
     <string name="label_ai_cleanup">AI clean-up</string>
     <string name="desc_ai_cleanup">Removes um/uh, applies self-corrections and fixes grammar a moment after each phrase is typed.</string>
+    <string name="btn_download_cleanup">Download AI clean-up model (1.1 GB)</string>
+    <string name="desc_download_cleanup">One-time download over Wi-Fi. After that, clean-up runs fully offline. Speech to text works without it.</string>
 </resources>

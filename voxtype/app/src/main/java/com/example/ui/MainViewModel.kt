@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.DictationStateManager
 import com.example.DictationStatus
 import com.example.PrefsManager
+import com.example.TextPolisher
 import com.example.VoiceAccessibilityService
 import com.example.VoiceForegroundService
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,7 @@ data class MainUiState(
     val polishEnabled: Boolean = true,
     val engineStatus: String = "",
     val cleanupStatus: String = "",
+    val cleanupNeedsDownload: Boolean = false,
     val hasMicPermission: Boolean = false,
     val hasOverlayPermission: Boolean = false,
     val isAccessibilityEnabled: Boolean = false,
@@ -120,6 +122,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             polishEnabled = local.polishEnabled,
             engineStatus = telemetry.engineStatus,
             cleanupStatus = telemetry.cleanupStatus,
+            cleanupNeedsDownload = TextPolisher.needsDownload && !TextPolisher.isDownloading,
             hasMicPermission = local.hasMicPermission,
             hasOverlayPermission = local.hasOverlayPermission,
             isAccessibilityEnabled = local.isAccessibilityEnabled || telemetry.accessibilityConnected,
@@ -154,6 +157,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (DictationStateManager.isServiceRunning.value && mic && overlay) {
             VoiceForegroundService.start(appContext)
         }
+    }
+
+    /** One-time download of the AI clean-up model; everything is offline afterwards. */
+    fun downloadCleanupModel() {
+        DictationStateManager.updateCleanupStatus("Starting download…")
+        Thread {
+            TextPolisher.download(appContext) {
+                DictationStateManager.updateCleanupStatus(TextPolisher.state)
+            }
+        }.start()
     }
 
     fun setPolishEnabled(enabled: Boolean) {
