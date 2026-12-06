@@ -1,0 +1,24 @@
+*.iml
+.gradle
+.kotlin
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+.env
+debug.keystore
+# Downloaded by CI (see .github/workflows/voxtype.yml)
+app/src/main/assets/moonshine/
+app/src/main/assets/silero_vad.onnx
+app/src/main/assets/llm/
+app/libs/
+app/llama.cpp/

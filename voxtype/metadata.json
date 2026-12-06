@@ -1,0 +1,6 @@
+{
+  "name": "VoxType",
+  "description": "Personal automatic voice-to-text dictation using Accessibility Service and Gemini audio transcription.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

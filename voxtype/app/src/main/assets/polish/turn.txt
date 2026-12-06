@@ -1,0 +1,3 @@
+<|im_start|>user
+Dictated text: {TEXT}<|im_end|>
+<|im_start|>assistant
