@@ -31,6 +31,8 @@ data class SpeechModel(
     /** Files to keep from the archive, relative to its top folder ("dir/" keeps a folder). */
     val files: List<String>,
     val usesLanguage: Boolean = false,
+    /** Audio feature size the model expects (Qwen3-ASR uses 128, the others 80). */
+    val featureDim: Int = 80,
     /** Builds the recognizer config; [dir] is the model folder (or asset folder). */
     val config: (dir: String, language: String) -> OfflineModelConfig,
 ) {
@@ -127,6 +129,7 @@ object SpeechModels {
             downloadMb = 878,
             archive = "sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
             files = listOf("conv_frontend.onnx", "encoder.int8.onnx", "decoder.int8.onnx", "tokenizer/"),
+            featureDim = 128,
         ) { dir, _ ->
             OfflineModelConfig(
                 qwen3Asr = OfflineQwen3AsrModelConfig(

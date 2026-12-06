@@ -42,7 +42,7 @@ class SpeechEngine(
     recognizer = OfflineRecognizer(
       if (model.isBundled) assets else null,
       OfflineRecognizerConfig(
-        featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
+        featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = model.featureDim),
         modelConfig = model.config(SpeechModels.dir(context, model), language),
       ),
     )
