@@ -93,6 +93,9 @@ fun MainScreen(
     uiState: MainUiState,
     onTogglePolish: (Boolean) -> Unit,
     onDownloadCleanupModel: () -> Unit,
+    onSpeechModelTapped: (String) -> Unit,
+    onDeleteSpeechModel: (String) -> Unit,
+    onWhisperLanguage: (String) -> Unit,
     onRequestMicPermission: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
@@ -167,6 +170,12 @@ fun MainScreen(
                 )
 
                 OfflineEngineCard(
+                    models = uiState.speechModels,
+                    selectedModelId = uiState.selectedSpeechModelId,
+                    whisperLanguage = uiState.whisperLanguage,
+                    onModelTapped = onSpeechModelTapped,
+                    onDeleteModel = onDeleteSpeechModel,
+                    onWhisperLanguage = onWhisperLanguage,
                     engineStatus = uiState.engineStatus,
                     cleanupStatus = uiState.cleanupStatus,
                     polishEnabled = uiState.polishEnabled,
@@ -644,6 +653,12 @@ private fun PermissionActionRow(
 
 @Composable
 private fun OfflineEngineCard(
+    models: List<SpeechModelRow>,
+    selectedModelId: String,
+    whisperLanguage: String,
+    onModelTapped: (String) -> Unit,
+    onDeleteModel: (String) -> Unit,
+    onWhisperLanguage: (String) -> Unit,
     engineStatus: String,
     cleanupStatus: String,
     polishEnabled: Boolean,
@@ -691,11 +706,72 @@ private fun OfflineEngineCard(
                 )
             }
 
-            EngineRow(
-                title = stringResource(R.string.label_speech_model),
-                model = PrefsManager.SPEECH_MODEL_LABEL,
-                status = engineStatus,
+            Text(
+                text = stringResource(R.string.label_speech_model),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
             )
+            Text(
+                text = engineStatus,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.desc_speech_models),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("speech_model_picker"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                models.forEach { row ->
+                    SpeechModelOption(
+                        row = row,
+                        selected = row.id == selectedModelId,
+                        onTap = { onModelTapped(row.id) },
+                        onDelete = { onDeleteModel(row.id) },
+                    )
+                }
+            }
+            if (models.firstOrNull { it.id == selectedModelId }?.usesLanguage == true) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Whisper language",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    listOf("en" to "English", "hi" to "Hindi", "" to "Auto").forEach { (code, label) ->
+                        val chosen = code == whisperLanguage
+                        Surface(
+                            modifier = Modifier
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable { onWhisperLanguage(code) },
+                            shape = MaterialTheme.shapes.small,
+                            color = if (chosen) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (chosen) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                            ),
+                        ) {
+                            Text(
+                                text = label,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                }
+            }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -748,6 +824,84 @@ private fun OfflineEngineCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpeechModelOption(
+    row: SpeechModelRow,
+    selected: Boolean,
+    onTap: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val busy = row.progress != null
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(enabled = !busy && !selected) { onTap() }
+            .minimumInteractiveComponentSize()
+            .testTag("speech_model_${row.id}"),
+        shape = MaterialTheme.shapes.medium,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        },
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = row.name,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = row.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = when {
+                        busy -> row.progress.orEmpty()
+                        selected -> "In use"
+                        row.bundled -> "Built in · tap to use"
+                        row.installed -> "Downloaded · tap to use"
+                        else -> "Tap to download (${row.downloadMb} MB)"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = "In use",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            if (row.installed && !row.bundled && !busy) {
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = "Delete ${row.name}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

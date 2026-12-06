@@ -32,6 +32,8 @@ object DictationStateManager {
         fun onManualTypingDetected()
         fun onTypingDebounceElapsed()
         fun setAutoListenEnabled(enabled: Boolean)
+        /** The chosen speech model or language changed: load it. */
+        fun reloadSpeechModel()
     }
 
     interface AccessibilityBridge {
@@ -153,6 +155,10 @@ object DictationStateManager {
     fun notifyEditableFieldBlurred() {
         _isEditableFocused.value = false
         foregroundBridge?.onEditableFieldBlurred()
+    }
+
+    fun requestSpeechModelReload() {
+        foregroundBridge?.reloadSpeechModel()
     }
 
     fun notifyManualTypingDetected() {

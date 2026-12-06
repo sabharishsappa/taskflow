@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.DictationStateManager
 import com.example.DictationStatus
 import com.example.PrefsManager
+import com.example.SpeechModels
 import com.example.TextPolisher
 import com.example.VoiceAccessibilityService
 import com.example.VoiceForegroundService
@@ -23,7 +24,21 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
+data class SpeechModelRow(
+    val id: String,
+    val name: String,
+    val description: String,
+    val downloadMb: Int,
+    val bundled: Boolean,
+    val installed: Boolean,
+    val progress: String?,
+    val usesLanguage: Boolean,
+)
+
 data class MainUiState(
+    val speechModels: List<SpeechModelRow> = emptyList(),
+    val selectedSpeechModelId: String = SpeechModels.DEFAULT_ID,
+    val whisperLanguage: String = "en",
     val polishEnabled: Boolean = true,
     val engineStatus: String = "",
     val cleanupStatus: String = "",
@@ -47,6 +62,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private data class LocalFormState(
         val polishEnabled: Boolean = true,
+        val selectedSpeechModelId: String = SpeechModels.DEFAULT_ID,
+        val whisperLanguage: String = "en",
         val hasMicPermission: Boolean = false,
         val hasOverlayPermission: Boolean = false,
         val isAccessibilityEnabled: Boolean = false,
@@ -56,6 +73,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val localState = MutableStateFlow(
         LocalFormState(
             polishEnabled = prefsManager.isPolishEnabled(),
+            selectedSpeechModelId = prefsManager.getSpeechModelId(),
+            whisperLanguage = prefsManager.getWhisperLanguage(),
             hasMicPermission = checkMicPermission(),
             hasOverlayPermission = Settings.canDrawOverlays(appContext),
             isAccessibilityEnabled = checkAccessibilityEnabled(),
@@ -117,8 +136,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    val uiState: StateFlow<MainUiState> = combine(localState, telemetryFlow) { local, telemetry ->
+    val uiState: StateFlow<MainUiState> = combine(
+        localState,
+        telemetryFlow,
+        SpeechModels.progress,
+        SpeechModels.changes,
+    ) { local, telemetry, progress, _ ->
         MainUiState(
+            speechModels = SpeechModels.all.map { m ->
+                SpeechModelRow(
+                    id = m.id,
+                    name = m.name,
+                    description = m.description,
+                    downloadMb = m.downloadMb,
+                    bundled = m.isBundled,
+                    installed = SpeechModels.isInstalled(appContext, m),
+                    progress = progress[m.id],
+                    usesLanguage = m.usesLanguage,
+                )
+            },
+            selectedSpeechModelId = local.selectedSpeechModelId,
+            whisperLanguage = local.whisperLanguage,
             polishEnabled = local.polishEnabled,
             engineStatus = telemetry.engineStatus,
             cleanupStatus = telemetry.cleanupStatus,
@@ -156,6 +194,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // If service is already running and user just granted overlay permission, attach pill
         if (DictationStateManager.isServiceRunning.value && mic && overlay) {
             VoiceForegroundService.start(appContext)
+        }
+    }
+
+    /** Use an installed model, or download it first (then switch to it automatically). */
+    fun onSpeechModelTapped(id: String) {
+        val model = SpeechModels.byId(id)
+        if (SpeechModels.isInstalled(appContext, model)) {
+            useSpeechModel(id)
+            return
+        }
+        Thread {
+            SpeechModels.download(appContext, model)
+            if (SpeechModels.isInstalled(appContext, model)) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post { useSpeechModel(id) }
+            }
+        }.start()
+    }
+
+    private fun useSpeechModel(id: String) {
+        if (id == localState.value.selectedSpeechModelId) return
+        prefsManager.setSpeechModelId(id)
+        localState.update { it.copy(selectedSpeechModelId = id) }
+        DictationStateManager.requestSpeechModelReload()
+    }
+
+    fun deleteSpeechModel(id: String) {
+        if (id == localState.value.selectedSpeechModelId) useSpeechModel(SpeechModels.DEFAULT_ID)
+        Thread { SpeechModels.delete(appContext, SpeechModels.byId(id)) }.start()
+    }
+
+    fun setWhisperLanguage(language: String) {
+        prefsManager.setWhisperLanguage(language)
+        localState.update { it.copy(whisperLanguage = language) }
+        if (SpeechModels.byId(localState.value.selectedSpeechModelId).usesLanguage) {
+            DictationStateManager.requestSpeechModelReload()
         }
     }
 

@@ -12,8 +12,8 @@ android {
     applicationId = "com.sappa.voxtype"
     minSdk = 26
     targetSdk = 35
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 2
+    versionName = "1.1"
     // 64-bit ARM phones only (the offline AI model needs a 64-bit phone).
     ndk { abiFilters += listOf("arm64-v8a") }
     externalNativeBuild {
@@ -129,6 +129,8 @@ dependencies {
   // implementation(libs.moshi.kotlin)
   // Offline speech recognition (sherpa-onnx prebuilt AAR, downloaded by CI into app/libs).
   implementation(files("libs/sherpa-onnx.aar"))
+  // Unpacks downloaded speech models (.tar.bz2).
+  implementation("org.apache.commons:commons-compress:1.27.1")
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

@@ -50,6 +50,9 @@ class MainActivity : ComponentActivity() {
                     uiState = uiState,
                     onTogglePolish = viewModel::setPolishEnabled,
                     onDownloadCleanupModel = viewModel::downloadCleanupModel,
+                    onSpeechModelTapped = viewModel::onSpeechModelTapped,
+                    onDeleteSpeechModel = viewModel::deleteSpeechModel,
+                    onWhisperLanguage = viewModel::setWhisperLanguage,
                     onRequestMicPermission = {
                         micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     },

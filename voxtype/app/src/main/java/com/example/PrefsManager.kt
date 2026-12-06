@@ -25,12 +25,27 @@ class PrefsManager(context: Context) {
         prefs.edit().putBoolean(KEY_POLISH, enabled).apply()
     }
 
+    fun getSpeechModelId(): String =
+        prefs.getString(KEY_SPEECH_MODEL, SpeechModels.DEFAULT_ID) ?: SpeechModels.DEFAULT_ID
+
+    fun setSpeechModelId(id: String) {
+        prefs.edit().putString(KEY_SPEECH_MODEL, id).apply()
+    }
+
+    /** Language for Whisper models: "en", "hi", or "" to detect automatically. */
+    fun getWhisperLanguage(): String = prefs.getString(KEY_WHISPER_LANGUAGE, "en") ?: "en"
+
+    fun setWhisperLanguage(language: String) {
+        prefs.edit().putString(KEY_WHISPER_LANGUAGE, language).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "voxtype_prefs"
         private const val KEY_AUTO_LISTEN = "auto_listen_enabled"
         private const val KEY_POLISH = "ai_cleanup_enabled"
+        private const val KEY_SPEECH_MODEL = "speech_model_id"
+        private const val KEY_WHISPER_LANGUAGE = "whisper_language"
 
-        const val SPEECH_MODEL_LABEL = "Moonshine base (English)"
         const val CLEANUP_MODEL_LABEL = "Qwen 2.5 1.5B Instruct"
     }
 }

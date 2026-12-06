@@ -7,8 +7,6 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.util.Log
 import com.k2fsa.sherpa.onnx.FeatureConfig
-import com.k2fsa.sherpa.onnx.OfflineModelConfig
-import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
@@ -18,12 +16,14 @@ import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 /**
- * Microphone -> voice activity detection -> Moonshine speech recognition.
+ * Microphone -> voice activity detection -> offline speech recognition (model of your choice).
  * Each time you pause for about half a second, the phrase you just said is recognised
  * and handed to [onText]. Everything runs on the phone.
  */
 class SpeechEngine(
   context: Context,
+  model: SpeechModel,
+  language: String,
   private val onText: (String) -> Unit,
   private val onLevel: (Float) -> Unit = {},
 ) {
@@ -38,18 +38,12 @@ class SpeechEngine(
 
   init {
     val assets = context.assets
+    // The built-in model is read from the app's assets; downloaded ones from files.
     recognizer = OfflineRecognizer(
-      assets,
+      if (model.isBundled) assets else null,
       OfflineRecognizerConfig(
         featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
-        modelConfig = OfflineModelConfig(
-          moonshine = OfflineMoonshineModelConfig(
-            encoder = "moonshine/encoder_model.ort",
-            mergedDecoder = "moonshine/decoder_model_merged.ort",
-          ),
-          tokens = "moonshine/tokens.txt",
-          numThreads = 4,
-        ),
+        modelConfig = model.config(SpeechModels.dir(context, model), language),
       ),
     )
     vad = Vad(
@@ -131,7 +125,11 @@ class SpeechEngine(
     while (!vad.empty()) {
       val samples = vad.front().samples
       vad.pop()
-      decoder.execute { recognise(samples) }
+      try {
+        decoder.execute { recognise(samples) }
+      } catch (_: java.util.concurrent.RejectedExecutionException) {
+        // engine is being released
+      }
     }
   }
 
@@ -153,6 +151,8 @@ class SpeechEngine(
     stop()
     worker?.join(1000)
     decoder.shutdown()
+    // Let a phrase that is being recognised finish before freeing the model.
+    decoder.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)
     vad.release()
     recognizer.release()
   }

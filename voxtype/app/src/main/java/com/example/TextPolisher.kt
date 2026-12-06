@@ -167,6 +167,8 @@ object TextPolisher {
   @Synchronized
   fun polish(raw: String): String? {
     if (!isReady) return null
+    // The clean-up prompt is English-only; leave Hindi and other scripts as dictated.
+    if (raw.any { it.code > 0x024F && it.isLetter() }) return null
     val start = System.currentTimeMillis()
     val out = nativeComplete(turnTemplate.replace("{TEXT}", raw), raw.length / 2 + 48)
       ?.trim()?.trim('"')?.trim() ?: return null

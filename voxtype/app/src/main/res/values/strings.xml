@@ -39,4 +39,5 @@
     <string name="desc_ai_cleanup">Removes um/uh, applies self-corrections and fixes grammar a moment after each phrase is typed.</string>
     <string name="btn_download_cleanup">Download AI clean-up model (1.1 GB)</string>
     <string name="desc_download_cleanup">One-time download over Wi-Fi. After that, clean-up runs fully offline. Speech to text works without it.</string>
+    <string name="desc_speech_models">Try different models and keep the one that understands you best. Each downloads once, then works offline. For Indian English, try Parakeet and Whisper small; for Hindi, Whisper small (set language to Hindi) or Qwen3-ASR.</string>
 </resources>

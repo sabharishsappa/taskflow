@@ -89,19 +89,41 @@ class VoiceForegroundService : Service(), DictationStateManager.ForegroundServic
         createNotificationChannel()
     }
 
-    /** Loads the speech model, then the AI clean-up model, off the main thread. */
+    @Volatile
+    private var loadGeneration = 0
+
+    /** Loads the chosen speech model, then (first time only) the AI clean-up model. */
     private fun loadOfflineModels() {
-        DictationStateManager.updateEngineStatus("Loading offline speech model…")
+        loadSpeechModel {
+            TextPolisher.prepare(this) {
+                DictationStateManager.updateCleanupStatus(TextPolisher.state)
+            }
+        }
+    }
+
+    private fun loadSpeechModel(afterwards: () -> Unit = {}) {
+        val generation = ++loadGeneration
+        val model = SpeechModels.byId(prefsManager.getSpeechModelId()).let {
+            if (SpeechModels.isInstalled(this, it)) it else SpeechModels.byId(SpeechModels.DEFAULT_ID)
+        }
+        val language = prefsManager.getWhisperLanguage()
+        DictationStateManager.updateEngineStatus("Loading ${model.name}…")
         Thread {
             try {
                 val loaded = SpeechEngine(
                     this,
+                    model,
+                    language,
                     onText = { text -> serviceScope.launch { onPhrase(text) } },
                     onLevel = { level -> DictationStateManager.updateRmsLevel(level) },
                 )
                 serviceScope.launch {
+                    if (generation != loadGeneration) {
+                        Thread { loaded.release() }.start()
+                        return@launch
+                    }
                     engine = loaded
-                    DictationStateManager.updateEngineStatus("Ready")
+                    DictationStateManager.updateEngineStatus("${model.name} ready")
                     if (autoListenEnabled && !isPausedForTyping &&
                         DictationStateManager.isEditableNodeFocusedNow()
                     ) {
@@ -110,13 +132,22 @@ class VoiceForegroundService : Service(), DictationStateManager.ForegroundServic
                 }
             } catch (e: Throwable) {
                 Log.e(TAG, "Speech model failed to load", e)
-                DictationStateManager.updateEngineStatus("Speech model failed to load: ${e.message}")
-                DictationStateManager.recordError("Speech model failed to load: ${e.message}")
+                DictationStateManager.updateEngineStatus("${model.name} failed to load: ${e.message}")
+                DictationStateManager.recordError("${model.name} failed to load: ${e.message}")
             }
-            TextPolisher.prepare(this) {
-                DictationStateManager.updateCleanupStatus(TextPolisher.state)
-            }
+            afterwards()
         }.start()
+    }
+
+    override fun reloadSpeechModel() {
+        serviceScope.launch {
+            val old = engine
+            engine = null
+            old?.stop()
+            if (old != null) Thread { old.release() }.start()
+            if (autoListenEnabled) updateServiceStatus(DictationStatus.STANDBY)
+            loadSpeechModel()
+        }
     }
 
     /** A phrase was recognised: type it now, then swap in the cleaned-up version when ready. */
