@@ -126,7 +126,6 @@ dependencies {
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
-  // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // Offline speech recognition (sherpa-onnx prebuilt AAR, downloaded by CI into app/libs).
   implementation(files("libs/sherpa-onnx.aar"))

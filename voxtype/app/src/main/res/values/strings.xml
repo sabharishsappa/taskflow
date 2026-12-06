@@ -20,7 +20,7 @@
     <string name="perm_overlay_title">Display Over Other Apps</string>
     <string name="perm_overlay_desc">Show draggable floating listening status pill</string>
     <string name="perm_accessibility_title">Accessibility Service</string>
-    <string name="perm_accessibility_desc">Detect text focus, typing pauses, and paste transcripts</string>
+    <string name="perm_accessibility_desc">Detect text focus and typing pauses, and type transcripts at the cursor</string>
     <string name="status_granted">Granted</string>
     <string name="status_enabled">Enabled</string>
     <string name="status_required">Grant</string>

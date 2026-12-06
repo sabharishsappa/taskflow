@@ -1,6 +1,6 @@
 {
   "name": "VoxType",
-  "description": "Personal automatic voice-to-text dictation using Accessibility Service and Gemini audio transcription.",
+  "description": "Personal automatic voice-to-text dictation using an Accessibility Service and on-device speech recognition and AI clean-up. No cloud services.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

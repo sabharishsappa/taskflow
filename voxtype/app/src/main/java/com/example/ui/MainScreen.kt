@@ -203,7 +203,7 @@ private fun HeroStatusHeader(
         !uiState.isServiceRunning -> "SERVICE STOPPED"
         uiState.dictationStatus == DictationStatus.LISTENING -> "LISTENING"
         uiState.dictationStatus == DictationStatus.PAUSED_TYPING -> "PAUSED · TYPING"
-        uiState.dictationStatus == DictationStatus.PROCESSING -> "PAUSED · GEMINI"
+        uiState.dictationStatus == DictationStatus.PROCESSING -> "PAUSED · AI CLEAN-UP"
         uiState.dictationStatus == DictationStatus.STANDBY -> "READY · FOCUS INPUT"
         else -> "DEACTIVATED"
     }
@@ -685,7 +685,7 @@ private fun OfflineEngineCard(
                     )
                 }
                 Text(
-                    text = "NO INTERNET",
+                    text = "ON-DEVICE",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -857,7 +857,7 @@ private fun DictationSandboxCard(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "LAST GEMINI TRANSCRIPT",
+                            text = "LAST TRANSCRIPT",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
