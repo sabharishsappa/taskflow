@@ -87,7 +87,7 @@ class Dictionary private constructor(private val appContext: Context) {
             for ((cand, cost) in edits1(lower)) {
                 if (cand == lower) continue
                 if (freq.containsKey(cand) || learned.containsKey(cand)) {
-                    corrections += cand to (score(cand) - cost)
+                    corrections += cand to (score(cand) - 2 * cost)
                 }
             }
             corrections.sortByDescending { it.second }
@@ -163,7 +163,7 @@ class Dictionary private constructor(private val appContext: Context) {
         for (i in 0..w.length) for (l in letters) {
             // A missed letter is the most common typo; a missed double letter ("helo") even more so.
             val doubled = (i > 0 && w[i - 1] == l) || (i < w.length && w[i] == l)
-            res += (w.substring(0, i) + l + w.substring(i)) to (if (doubled) -2.5 else 1.0)
+            res += (w.substring(0, i) + l + w.substring(i)) to (if (doubled) -1.5 else 1.0)
         }
         return res
     }
