@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Installs the APK on the emulator, turns on Plume, and captures screenshots of each screen.
+set -x
+APK="$1"; OUT="$2"; TAPS="${3:-}"
+mkdir -p "$OUT"
+PKG=com.sappa.plume
+IME=$PKG/.ime.PlumeInputMethodService
+adb install -r "$APK"
+adb shell pm grant $PKG android.permission.RECORD_AUDIO
+adb shell ime enable $IME
+adb shell ime set $IME
+adb shell settings put system pointer_location 0
+adb logcat -c
+
+shot() { sleep "${2:-1.5}"; adb exec-out screencap -p > "$OUT/$1.png"; }
+
+# Tap the centre of the first UI element whose text/desc contains $1.
+tap_text() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > /tmp/ui.xml
+  b=$(grep -o "<node[^>]*\(text\|content-desc\)=\"[^\"]*$1[^\"]*\"[^>]*>" /tmp/ui.xml | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+  set -- $b
+  [ -n "$4" ] && adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+}
+
+adb shell am start -n $PKG/.settings.SettingsActivity
+shot 00_settings_home 3
+tap_text "Try your keyboard"
+shot 01_keyboard 2.5
+adb shell wm size; adb shell wm density
+adb shell dumpsys window windows | grep -E "Window #|mFrame|InputMethod" | grep -A2 -i inputmethod | head -20
+
+# Optional key taps: "x,y x,y ..." with a screenshot name after each group separated by ';'
+IFS=';' read -ra groups <<< "$TAPS"
+i=2
+for g in "${groups[@]}"; do
+  name=${g%%:*}; coords=${g#*:}
+  for c in $coords; do adb shell input tap ${c/,/ }; sleep 0.25; done
+  shot "$(printf '%02d' $i)_$name" 1.5
+  i=$((i+1))
+done
+
+adb logcat -d | grep -E "AndroidRuntime|FATAL|com.sappa.plume" | head -80 > "$OUT/logcat.txt"
+cat "$OUT/logcat.txt"
