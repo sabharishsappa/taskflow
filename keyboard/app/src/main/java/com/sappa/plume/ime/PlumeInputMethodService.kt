@@ -7,6 +7,8 @@ import android.content.SharedPreferences
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -21,6 +23,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.core.view.WindowCompat
+import java.util.concurrent.Executors
 import com.sappa.plume.R
 import com.sappa.plume.data.ClipStore
 import com.sappa.plume.data.Dictionary
@@ -29,11 +32,14 @@ import com.sappa.plume.data.Prefs
 import com.sappa.plume.settings.SettingsActivity
 import com.sappa.plume.voice.Languages
 import com.sappa.plume.voice.MicPermissionActivity
+import com.sappa.plume.voice.OfflineEngine
+import com.sappa.plume.voice.SpeechModel
+import com.sappa.plume.voice.SpeechModels
 import com.sappa.plume.voice.VoiceInput
 import com.sappa.plume.voice.VoiceText
 
 class PlumeInputMethodService : InputMethodService(),
-    KeyboardView.Listener, SuggestionStrip.Listener, VoicePanel.Listener, VoiceInput.Callback {
+    KeyboardView.Listener, SuggestionStrip.Listener, VoiceInput.Callback {
 
     private lateinit var prefs: Prefs
     private lateinit var dict: Dictionary
@@ -45,9 +51,8 @@ class PlumeInputMethodService : InputMethodService(),
     private lateinit var strip: SuggestionStrip
     private lateinit var kb: KeyboardView
     private lateinit var content: FrameLayout
-    private var voicePanel: VoicePanel? = null
 
-    private enum class Panel { KEYS, EMOJI, CLIPBOARD, TEXT_EDIT, VOICE }
+    private enum class Panel { KEYS, EMOJI, CLIPBOARD, TEXT_EDIT }
     private var panel = Panel.KEYS
 
     // Text field state
@@ -75,12 +80,16 @@ class PlumeInputMethodService : InputMethodService(),
 
     // Voice
     private var voiceLang = ""
-    private var voiceBefore: CharSequence? = null
-    private var hasVoiceComposing = false
+    private var listening = false
+    private var usingOffline = false
+    private var offline: OfflineEngine? = null
+    private val voiceWorker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
 
     private var viewDirty = true
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key != Prefs.ONE_HANDED && key != "emoji_recents") viewDirty = true
+        if (key != Prefs.ONE_HANDED && key != "emoji_recents" && key?.startsWith("voice") != true) viewDirty = true
+        if (key == Prefs.VOICE_ENABLED) viewDirty = true
     }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         if (!prefs.clipboardHistory) return@OnPrimaryClipChangedListener
@@ -108,6 +117,9 @@ class PlumeInputMethodService : InputMethodService(),
         prefs.sp.unregisterOnSharedPreferenceChangeListener(prefListener)
         runCatching { getSystemService(ClipboardManager::class.java).removePrimaryClipChangedListener(clipListener) }
         voice.destroy()
+        val engine = offline; offline = null
+        voiceWorker.execute { engine?.release() }
+        voiceWorker.shutdown()
         dict.saveIfNeeded()
         super.onDestroy()
     }
@@ -122,7 +134,7 @@ class PlumeInputMethodService : InputMethodService(),
         theme = KbTheme.resolve(this, prefs.theme)
         val r = KeyboardRoot(this, theme)
         r.setBackgroundColor(theme.bg)
-        strip = SuggestionStrip(this).also { it.theme = theme; it.listener = this; it.showMic = prefs.voiceEnabled }
+        strip = SuggestionStrip(this).also { it.theme = theme; it.listener = this; it.showMic = prefs.voiceEnabled; it.listening = listening }
         kb = KeyboardView(this, r).also {
             it.theme = theme
             it.listener = this
@@ -176,7 +188,7 @@ class PlumeInputMethodService : InputMethodService(),
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
-        if (voice.listening) voice.cancel()
+        stopVoice()
         if (::kb.isInitialized) kb.cancelAll()
         dict.saveIfNeeded()
     }
@@ -231,17 +243,12 @@ class PlumeInputMethodService : InputMethodService(),
     private fun showPanel(p: Panel) {
         if (!::content.isInitialized) return
         val keyHeight = kb.height.takeIf { it > 0 } ?: kb.measuredHeight
-        if (panel == Panel.VOICE && p != Panel.VOICE) {
-            if (voice.listening) voice.cancel()
-            finishVoiceComposing()
-        }
         panel = p
         // Remove previous panel views, keep the key view.
         for (i in content.childCount - 1 downTo 0) {
             val c = content.getChildAt(i)
             if (c !== kb) content.removeViewAt(i)
         }
-        voicePanel = null
         if (p == Panel.KEYS) {
             kb.visibility = View.VISIBLE
             updateSuggestions()
@@ -255,11 +262,6 @@ class PlumeInputMethodService : InputMethodService(),
             Panel.EMOJI -> { strip.showPanel("Emoji"); EmojiPanel(this, theme, { commitPlain(it) }, { deleteOne() }, { showPanel(Panel.KEYS) }) }
             Panel.CLIPBOARD -> { strip.showPanel("Clipboard"); ClipboardPanel(this, theme, prefs.clipboardHistory) { commitPlain(it) } }
             Panel.TEXT_EDIT -> { strip.showPanel("Text editing"); TextEditPanel(this, theme) { onEditAction(it) } }
-            Panel.VOICE -> VoicePanel(this, theme).also { vp ->
-                vp.listener = this; voicePanel = vp
-                vp.language = Languages.chip(voiceLang)
-                strip.showVoice("")
-            }
             Panel.KEYS -> error("unreachable")
         }
         content.addView(view, lp)
@@ -524,7 +526,7 @@ class PlumeInputMethodService : InputMethodService(),
                                    candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         selStart = newSelStart; selEnd = newSelEnd
-        if (swipeAnchor >= 0 || hasVoiceComposing) return
+        if (swipeAnchor >= 0) return
         if (composing.isNotEmpty() && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) {
             // The cursor moved away from the word being typed.
             composing.setLength(0)
@@ -647,107 +649,132 @@ class PlumeInputMethodService : InputMethodService(),
     }
 
     // ------------------------------------------------------------------------------------------
-    // Voice typing
+    // Voice typing. The keyboard stays usable; only the mic icon pulses while audio is captured.
     // ------------------------------------------------------------------------------------------
 
     override fun onMic() {
         feedback(null)
-        if (panel == Panel.VOICE) { onMicToggle(); return }
+        if (listening) { stopVoice(); return }
         if (!voice.hasPermission()) {
             startActivity(Intent(this, MicPermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
         }
-        if (!voice.isAvailable()) {
-            Toast.makeText(this, "No speech service found. Turn on Speech Recognition & Synthesis or the Google app.", Toast.LENGTH_LONG).show()
+        if (voiceLang.isEmpty() || (voiceLang != prefs.voiceLanguage && voiceLang != prefs.voiceLanguage2)) {
+            voiceLang = prefs.voiceLanguage
+        }
+        val model = SpeechModels.byId(prefs.voiceModel)
+        val wantOffline = prefs.voiceEngine == "offline"
+        usingOffline = when {
+            wantOffline && SpeechModels.isInstalled(this, model) -> true
+            wantOffline && voice.isAvailable() -> {
+                toast("Using online voice. Download ${model.name} in Voice typing settings to type offline")
+                false
+            }
+            wantOffline -> { toast("Download a speech model in Voice typing settings"); openSettings("voice"); return }
+            voice.isAvailable() -> false
+            SpeechModels.isInstalled(this, model) -> { toast("Online voice not available, using ${model.name}"); true }
+            else -> { toast("No speech service found. Download an offline model in Voice typing settings"); openSettings("voice"); return }
+        }
+        listening = true
+        strip.listening = true
+        if (prefs.voiceHaptics) feedback(null)
+        if (usingOffline) startOffline(model) else voice.start(voiceLang)
+    }
+
+    private fun offlineLanguage(model: SpeechModel) =
+        if (model.multilingual) voiceLang.substringBefore('-') else ""
+
+    private fun startOffline(model: SpeechModel) {
+        val lang = offlineLanguage(model)
+        val current = offline
+        if (current != null && current.model.id == model.id && current.language == lang) {
+            current.start { main.post { onMicFailure() } }
             return
         }
+        offline = null
+        main.postDelayed({ if (listening && offline == null) toast("Loading ${model.name}…") }, 700)
+        voiceWorker.execute {
+            current?.release()
+            val engine = try {
+                OfflineEngine(applicationContext, model, lang,
+                    onText = { t -> main.post { commitVoice(t) } },
+                    onLevel = { l -> main.post { if (::strip.isInitialized) strip.setLevel(l) } })
+            } catch (t: Throwable) {
+                main.post { toast("Couldn't load ${model.name}. Try downloading it again"); stopVoice() }
+                return@execute
+            }
+            main.post {
+                offline = engine
+                if (listening && usingOffline) engine.start { main.post { onMicFailure() } }
+            }
+        }
+    }
+
+    private fun onMicFailure() {
+        toast("The microphone is busy or unavailable")
+        stopVoice()
+    }
+
+    private fun stopVoice() {
+        if (!listening) return
+        listening = false
+        if (::strip.isInitialized) { strip.listening = false; if (strip.isVoice) updateSuggestions() }
+        offline?.stop()
+        if (voice.listening) voice.stop()
+        if (prefs.voiceHaptics) feedback(null)
+    }
+
+    /** Insert a recognised phrase at the cursor, even if the user is typing at the same time. */
+    private fun commitVoice(text: String) {
+        val ic = currentInputConnection ?: return
         commitComposing(false)
+        val out = VoiceText.process(text, ic.getTextBeforeCursor(64, 0), prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat)
+        if (out.isBlank()) return
+        ic.commitText(out, 1)
+        pickedSuggestion = false
+        updateShift()
         updateSuggestions()
-        voiceLang = prefs.voiceLanguage
-        showPanel(Panel.VOICE)
-        startListening()
     }
 
-    private fun startListening() {
-        voicePanel?.status = "Starting…"
-        voicePanel?.language = Languages.chip(voiceLang)
-        if (prefs.voiceHaptics) feedback(null)
-        voice.start(voiceLang)
-    }
-
-    private fun finishVoiceComposing() {
-        if (hasVoiceComposing) currentInputConnection?.finishComposingText()
-        hasVoiceComposing = false
-    }
-
-    override fun onMicToggle() {
-        if (voice.listening) {
-            voice.stop()
-            voicePanel?.status = "Paused"
-        } else startListening()
-        if (prefs.voiceHaptics) feedback(null)
-    }
-
-    override fun onVoiceBack() { feedback(null); showPanel(Panel.KEYS); updateShift() }
-
-    override fun onVoiceDelete() {
-        feedback(null)
-        finishVoiceComposing()
-        sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
-    }
-
-    override fun onLanguageChip() {
+    override fun onMicLongPress() {
         feedback(null)
         val l1 = prefs.voiceLanguage
         val l2 = prefs.voiceLanguage2
         if (l2.isEmpty() || l2 == l1) { openSettings("voice"); return }
-        voiceLang = if (voiceLang == l1) l2 else l1
-        voicePanel?.language = Languages.chip(voiceLang)
-        if (voice.listening) voice.cancel()
-        finishVoiceComposing()
-        startListening()
+        voiceLang = if (voiceLang == l2) l1 else l2
+        toast("Voice language: ${Languages.chip(voiceLang)}")
+        if (listening) {
+            if (usingOffline) {
+                offline?.stop()
+                startOffline(SpeechModels.byId(prefs.voiceModel))
+            } else { voice.cancel(); voice.start(voiceLang) }
+        }
     }
 
-    override fun onVoiceSettings() { feedback(null); openSettings("voice") }
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
-    override fun onReady() {
-        voiceBefore = currentInputConnection?.getTextBeforeCursor(64, 0)
-        voicePanel?.listening = true
-        voicePanel?.status = "Speak now"
-        strip.showVoice("")
-    }
-
-    override fun onSpeechStart() { voicePanel?.status = "Listening…" }
-
-    override fun onLevel(rmsDb: Float) { voicePanel?.setLevel(rmsDb) }
+    // Online (phone speech service) callbacks.
+    override fun onReady() {}
+    override fun onSpeechStart() {}
+    override fun onLevel(rmsDb: Float) { if (::strip.isInitialized) strip.setLevel(((rmsDb + 2f) / 12f)) }
 
     override fun onPartial(text: String) {
-        strip.showVoice(text)
-        if (!prefs.voiceLivePreview) return
-        val ic = currentInputConnection ?: return
-        val out = VoiceText.process(text, voiceBefore, prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat)
-        hasVoiceComposing = true
-        ic.setComposingText(out, 1)
+        if (prefs.voiceLivePreview && composing.isEmpty() && panel == Panel.KEYS) strip.showVoice(text)
     }
 
     override fun onFinal(text: String) {
-        val ic = currentInputConnection ?: return
-        val out = VoiceText.process(text, voiceBefore, prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat)
-        ic.commitText(out, 1)
-        hasVoiceComposing = false
-        voiceBefore = ic.getTextBeforeCursor(64, 0)
-        strip.showVoice(text)
-        if (prefs.voiceContinuous) voicePanel?.status = "Listening…"
+        commitVoice(text)
     }
 
     override fun onError(message: String, fatal: Boolean) {
-        finishVoiceComposing()
-        voicePanel?.status = message
+        if (fatal || !prefs.voiceContinuous) toast(message)
     }
 
     override fun onEnd() {
-        finishVoiceComposing()
-        voicePanel?.listening = false
-        voicePanel?.let { if (it.status == "Listening…" || it.status == "Speak now" || it.status == "Starting…") it.status = "Tap the mic to keep talking" }
+        if (listening && !usingOffline) {
+            listening = false
+            strip.listening = false
+            if (strip.isVoice) updateSuggestions()
+        }
     }
 }

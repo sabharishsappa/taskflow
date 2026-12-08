@@ -36,6 +36,14 @@ jobs:
             -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
             -validity 10000 -dname "CN=Plume Keyboard,O=Plume,C=IN"
 
+      - name: Download sherpa-onnx (offline speech engine) and the voice activity model
+        run: |
+          mkdir -p app/libs
+          curl -fsSL -o app/libs/sherpa-onnx.aar \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar
+          curl -fsSL -o app/src/main/assets/silero_vad.onnx \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx
+
       - name: Build release APK
         run: gradle assembleRelease --stacktrace
 

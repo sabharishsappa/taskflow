@@ -84,6 +84,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -105,6 +106,8 @@ import com.sappa.plume.data.Dictionary
 import com.sappa.plume.data.KbTheme
 import com.sappa.plume.data.Prefs
 import com.sappa.plume.voice.Languages
+import com.sappa.plume.voice.SpeechModel
+import com.sappa.plume.voice.SpeechModels
 
 class SettingsActivity : ComponentActivity() {
     private val resumeTick = mutableIntStateOf(0)
@@ -314,7 +317,7 @@ private fun HomePage(tick: Int, open: (String) -> Unit) {
         }
         item {
             Card(padding = 4.dp) {
-                NavRow(Icons.Rounded.Mic, "Voice typing", "Mic, language, offline, punctuation", highlight = true) { open("voice") }
+                NavRow(Icons.Rounded.Mic, "Voice typing", "On-phone model or online, language", highlight = true) { open("voice") }
                 NavRow(Icons.Rounded.Palette, "Theme", "7 themes, key borders") { open("themes") }
                 NavRow(Icons.Rounded.Keyboard, "Keys & layout", "Number row, height, one-handed") { open("prefs") }
                 NavRow(Icons.Rounded.Spellcheck, "Text correction", "Suggestions, autocorrect, capitals") { open("correction") }
@@ -461,49 +464,78 @@ private fun ChoiceRow(title: String, state: MutableState<String>, options: List<
 private fun VoicePage(prefs: Prefs, tick: Int) {
     val ctx = LocalContext.current
     val enabled = boolPref(prefs, Prefs.VOICE_ENABLED, true)
+    val engine = strPref(prefs, Prefs.VOICE_ENGINE, "offline")
+    val modelId = strPref(prefs, Prefs.VOICE_MODEL, SpeechModels.DEFAULT_ID)
     var mic by remember(tick) { mutableStateOf(hasMic(ctx)) }
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { mic = it }
-    val available = remember(tick) { SpeechRecognizer.isRecognitionAvailable(ctx) }
+    val online = remember(tick) { SpeechRecognizer.isRecognitionAvailable(ctx) }
+    val progress by SpeechModels.progress.collectAsState()
+    val changes by SpeechModels.changes.collectAsState()
+    val error by SpeechModels.error.collectAsState()
+    val selected = SpeechModels.byId(modelId.value)
+    val selectedReady = remember(changes, modelId.value) { SpeechModels.isInstalled(ctx, selected) }
 
-    // Status card
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Mic, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp))
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text("Tap the mic on the keyboard", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text("It sits at the right end of the row above the keys.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Tap the mic and keep typing", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text("The keyboard stays open. The mic pulses while it listens; tap it again to stop. Long-press it to switch language.",
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Spacer(Modifier.height(14.dp))
         StatusLine("Microphone", if (mic) "Allowed" else "Not allowed", mic)
-        StatusLine("Speech service", if (available) "Ready" else "Not found", available)
+        StatusLine("Speech model on phone", if (selectedReady) "${selected.name} ready" else "Not downloaded", selectedReady)
+        StatusLine("Online speech service", if (online) "Available" else "Not found", online)
         if (!mic) {
             Spacer(Modifier.height(8.dp))
             Button(onClick = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }, modifier = Modifier.fillMaxWidth()) { Text("Allow microphone") }
         }
-        if (!available) {
-            Spacer(Modifier.height(6.dp))
-            Text("Voice typing uses your phone's speech service. Install or turn on the Google app or Speech Recognition & Synthesis.",
-                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    Section("Voice engine") {
+        EngineOption("On-phone model", "Offline and private. An open-source model you download once runs on your phone.",
+            engine.value == "offline") { engine.value = "offline" }
+        EngineOption("Phone speech service", "Online. Uses your phone's speech service (for example Google). Needs internet unless you download its offline languages.",
+            engine.value == "online") { engine.value = "online" }
+        if (engine.value == "offline" && !selectedReady) {
+            Text("Download the model below. Until then Plume uses the online service.",
+                fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
         }
     }
 
-    Section("General") {
+    Section("On-phone models") {
+        error?.let {
+            Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+        }
+        SpeechModels.all.forEach { m ->
+            val installed = remember(changes) { SpeechModels.isInstalled(ctx, m) }
+            ModelRow(m, installed, progress[m.id], m.id == modelId.value,
+                onUse = { modelId.value = m.id; engine.value = "offline" },
+                onDownload = { SpeechModels.downloadAsync(ctx, m) },
+                onDelete = { SpeechModels.delete(ctx, m) })
+        }
+        Text("Downloads use Wi-Fi or mobile data once. Keep this screen open until it finishes; if it stops, tap Download again to resume.",
+            fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp))
+    }
+
+    Section("Language") {
         SwitchRow("Voice typing", "Show the mic icon on the keyboard", enabled)
         ChoiceRow("Language", strPref(prefs, Prefs.VOICE_LANG, ""), Languages.all)
-        ChoiceRow("Second language", strPref(prefs, Prefs.VOICE_LANG2, ""),
-            listOf("" to "None") + Languages.all.drop(1))
-        Text("With a second language, tap the language button on the voice screen to switch.",
+        ChoiceRow("Second language", strPref(prefs, Prefs.VOICE_LANG2, ""), listOf("" to "None") + Languages.all.drop(1))
+        Text("Long-press the mic to switch between your two languages. On-phone, only Whisper models use the language setting; English models always hear English.",
             fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp))
         Spacer(Modifier.height(8.dp))
     }
 
-    Section("Recognition") {
-        SwitchRow("Prefer offline recognition", "Uses downloaded languages on the phone when possible", boolPref(prefs, Prefs.VOICE_OFFLINE, false), enabled.value)
-        ActionRow("Offline languages & speech service", "Download languages for offline use") {
+    Section("Online service options") {
+        val isOnline = engine.value == "online"
+        SwitchRow("Prefer offline languages", "Uses languages downloaded in the phone's speech service when possible", boolPref(prefs, Prefs.VOICE_OFFLINE, false), isOnline)
+        ActionRow("Phone speech service settings", "Download its offline languages") {
             val intents = listOf(
                 Intent("com.google.android.speech.embedded.MANAGE_LANGUAGES"),
                 Intent(Settings.ACTION_VOICE_INPUT_SETTINGS),
@@ -513,19 +545,15 @@ private fun VoicePage(prefs: Prefs, tick: Int) {
                 try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); break } catch (_: Exception) {}
             }
         }
-        SwitchRow("Show words as you speak", "Live text appears in the field while you talk", boolPref(prefs, Prefs.VOICE_LIVE, true), enabled.value)
-        SwitchRow("Keep listening", "Continuous dictation until you tap pause", boolPref(prefs, Prefs.VOICE_CONTINUOUS, false), enabled.value)
-        SliderRow("Stop after silence", intPref(prefs, Prefs.VOICE_SILENCE, 2000), 1000..5000, 500,
-            { "%.1f s".format(it / 1000f) }, enabled.value)
+        SwitchRow("Preview words while speaking", "Shows what you're saying above the keys", boolPref(prefs, Prefs.VOICE_LIVE, true), isOnline)
+        SwitchRow("Keep listening", "Restart after each pause until you tap the mic (the on-phone model always does this)", boolPref(prefs, Prefs.VOICE_CONTINUOUS, true), isOnline)
+        SliderRow("Stop after silence", intPref(prefs, Prefs.VOICE_SILENCE, 2000), 1000..5000, 500, { "%.1f s".format(it / 1000f) }, isOnline)
+        SwitchRow("Hide offensive words", "Android 13 and later", boolPref(prefs, Prefs.VOICE_MASK, false), isOnline)
     }
 
     Section("Text formatting") {
         SwitchRow("Spoken punctuation", "Say \"comma\", \"period\", \"question mark\", \"new line\"", boolPref(prefs, Prefs.VOICE_PUNCT, true), enabled.value)
         SwitchRow("Auto capitals & spacing", "Capitalise sentences and add spaces between phrases", boolPref(prefs, Prefs.VOICE_FORMAT, true), enabled.value)
-        SwitchRow("Hide offensive words", "Masks offensive words (Android 13 and later)", boolPref(prefs, Prefs.VOICE_MASK, false), enabled.value)
-    }
-
-    Section("Feedback") {
         SwitchRow("Vibrate on start and stop", null, boolPref(prefs, Prefs.VOICE_HAPTIC, true), enabled.value)
     }
 
@@ -537,6 +565,58 @@ private fun VoicePage(prefs: Prefs, tick: Int) {
             placeholder = { Text("Tap here, then tap the mic on Plume") }, minLines = 3,
         )
     }
+}
+
+@Composable
+private fun EngineOption(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ModelRow(m: SpeechModel, installed: Boolean, progress: String?, selected: Boolean,
+                     onUse: () -> Unit, onDownload: () -> Unit, onDelete: () -> Unit) {
+    var confirmDelete by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(if (selected && installed) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else Color.Transparent)
+            .clickable(enabled = installed) { onUse() }.padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(m.name, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                if (selected && installed) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 6.dp).size(16.dp))
+            }
+            Text(m.description, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(progress ?: if (installed) "Downloaded" else "${m.downloadMb} MB",
+                fontSize = 12.sp, color = if (progress != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        when {
+            progress != null -> Text("…", fontSize = 18.sp, modifier = Modifier.padding(horizontal = 12.dp))
+            installed -> {
+                if (!selected) FilledTonalButton(onClick = onUse, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Use") }
+                TextButton(onClick = { confirmDelete = true }) { Text("Delete") }
+            }
+            else -> FilledTonalButton(onClick = onDownload, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Download") }
+        }
+    }
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("Delete ${m.name}?") },
+        text = { Text("You can download it again later (${m.downloadMb} MB).") },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -686,11 +766,11 @@ private fun AboutPage() {
     Card {
         Text("Plume Keyboard $version", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
         Spacer(Modifier.height(6.dp))
-        Text("Everything you type stays on your phone. Plume has no internet permission. Voice typing goes through your phone's own speech service.",
+        Text("Everything you type stays on your phone. Plume only goes online to download a speech model you pick. With an on-phone model, your voice never leaves the phone; with the online service, it goes to your phone's speech provider.",
             fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Section("Open-source licences") {
-        Text("Icons: Material Icons by Google, Apache License 2.0.\nWord list: wordfreq by Robyn Speer, data under CC BY-SA 4.0.",
+        Text("Icons: Material Icons by Google, Apache License 2.0.\nWord list: wordfreq by Robyn Speer, data under CC BY-SA 4.0.\nSpeech: sherpa-onnx (Apache 2.0) with Moonshine, Whisper, Parakeet, Qwen3-ASR and Omnilingual models under their own open licences.",
             fontSize = 13.5.sp, modifier = Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         ActionRow("wordfreq on GitHub") {
             runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/rspeer/wordfreq"))) }

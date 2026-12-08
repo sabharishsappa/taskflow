@@ -42,6 +42,9 @@ class Prefs(context: Context) {
 
     // Voice typing
     val voiceEnabled get() = b(VOICE_ENABLED, true)
+    /** "offline" = open-source model on the phone, "online" = the phone's speech service. */
+    val voiceEngine get() = s(VOICE_ENGINE, "offline")
+    val voiceModel get() = s(VOICE_MODEL, "moonshine-tiny-en")
     val voiceLanguage get() = s(VOICE_LANG, "")
     val voiceLanguage2 get() = s(VOICE_LANG2, "")
     val voicePreferOffline get() = b(VOICE_OFFLINE, false)
@@ -49,7 +52,7 @@ class Prefs(context: Context) {
     val voiceSpokenPunctuation get() = b(VOICE_PUNCT, true)
     val voiceAutoFormat get() = b(VOICE_FORMAT, true)
     val voiceMaskOffensive get() = b(VOICE_MASK, false)
-    val voiceContinuous get() = b(VOICE_CONTINUOUS, false)
+    val voiceContinuous get() = b(VOICE_CONTINUOUS, true)
     val voiceSilenceMs get() = i(VOICE_SILENCE, 2000)
     val voiceHaptics get() = b(VOICE_HAPTIC, true)
 
@@ -86,6 +89,8 @@ class Prefs(context: Context) {
         const val LEARN_WORDS = "learn_words"
         const val CLIPBOARD = "clipboard_history"
         const val VOICE_ENABLED = "voice_enabled"
+        const val VOICE_ENGINE = "voice_engine"
+        const val VOICE_MODEL = "voice_model"
         const val VOICE_LANG = "voice_lang"
         const val VOICE_LANG2 = "voice_lang2"
         const val VOICE_OFFLINE = "voice_offline"

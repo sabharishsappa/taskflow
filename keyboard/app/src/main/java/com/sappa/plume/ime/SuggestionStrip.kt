@@ -34,6 +34,7 @@ class SuggestionStrip(context: Context) : View(context) {
         fun onBack()
         fun onPasteChip(text: String)
         fun onSuggestionLongPress(word: String)
+        fun onMicLongPress()
     }
 
     var listener: Listener? = null
@@ -41,6 +42,25 @@ class SuggestionStrip(context: Context) : View(context) {
         set(v) { field = v; invalidate() }
     var showMic = true
         set(v) { field = v; invalidate() }
+
+    /** While true the mic pulses to show audio is being captured; the rest of the strip works as usual. */
+    var listening = false
+        set(v) {
+            if (field == v) return
+            field = v
+            if (v) blink.start() else { blink.cancel(); level = 0f }
+            invalidate()
+        }
+    private var level = 0f
+    fun setLevel(v: Float) { level = v.coerceIn(0f, 1f) }
+    private var blinkPhase = 0f
+    private val blink = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 1100; repeatCount = android.animation.ValueAnimator.INFINITE
+        repeatMode = android.animation.ValueAnimator.REVERSE
+        interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+        addUpdateListener { blinkPhase = it.animatedValue as Float; invalidate() }
+    }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); blink.cancel() }
 
     /** Suggestions: left, centre, right. [boldIndex] marks the autocorrect choice. */
     private var words: List<String> = emptyList()
@@ -167,10 +187,13 @@ class SuggestionStrip(context: Context) : View(context) {
 
         if (micW > 0f) {
             val mx = width - micW / 2
-            if (mode == Mode.VOICE) {
-                bg.color = t.accent
-                canvas.drawCircle(mx, cy, dp(17f), bg)
-                drawIcon(canvas, R.drawable.ic_mic, mx, cy, t.onAccent, 22f, false)
+            if (listening) {
+                // Soft halo that breathes, grows with the voice level; solid accent dot with the mic.
+                bg.color = ColorUtils.setAlphaComponent(t.accent, (40 + 60 * blinkPhase).toInt())
+                canvas.drawCircle(mx, cy, dp(17f) + dp(5f) * blinkPhase + dp(6f) * level, bg)
+                bg.color = ColorUtils.blendARGB(t.accent, t.onAccent, 0.12f * blinkPhase)
+                canvas.drawCircle(mx, cy, dp(16f), bg)
+                drawIcon(canvas, R.drawable.ic_mic, mx, cy, t.onAccent, 21f, false)
             } else {
                 drawIcon(canvas, R.drawable.ic_mic_none, mx, cy, t.stripText, 24f, pressedSlot == 200)
             }
@@ -205,6 +228,10 @@ class SuggestionStrip(context: Context) : View(context) {
         }
     }
 
+    private val micLongPress = Runnable {
+        if (pressedSlot == 200) { pressedSlot = -1; invalidate(); listener?.onMicLongPress() }
+    }
+
     private val longPress = Runnable {
         val s = pressedSlot
         if (s in 0..2) words.getOrNull(s)?.let { listener?.onSuggestionLongPress(it) }
@@ -217,9 +244,10 @@ class SuggestionStrip(context: Context) : View(context) {
             MotionEvent.ACTION_DOWN -> {
                 pressedSlot = slotAt(e.x); downTime = e.eventTime; invalidate()
                 if (pressedSlot in 0..2) postDelayed(longPress, 600)
+                if (pressedSlot == 200) postDelayed(micLongPress, 500)
             }
             MotionEvent.ACTION_UP -> {
-                removeCallbacks(longPress)
+                removeCallbacks(longPress); removeCallbacks(micLongPress)
                 val s = pressedSlot
                 pressedSlot = -1; invalidate()
                 if (s == -1 || slotAt(e.x) != s) return true
@@ -231,7 +259,7 @@ class SuggestionStrip(context: Context) : View(context) {
                     else -> words.getOrNull(s)?.let { listener?.onSuggestion(s, it) }
                 }
             }
-            MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); pressedSlot = -1; invalidate() }
+            MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); removeCallbacks(micLongPress); pressedSlot = -1; invalidate() }
         }
         return true
     }

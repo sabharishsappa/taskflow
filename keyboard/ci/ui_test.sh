@@ -43,6 +43,7 @@ for g in "${groups[@]}"; do
       T:*) tap_text "$(echo ${c#T:} | tr '_' ' ')"; sleep 1.5 ;;
       K:*) adb shell input keyevent ${c#K:}; sleep 1 ;;
       W:*) sleep ${c#W:} ;;
+      S:*) adb shell input swipe 540 1900 540 ${c#S:} 400; sleep 1 ;;
       *) adb shell input tap ${c/,/ }; sleep 0.3 ;;
     esac
   done
@@ -50,5 +51,5 @@ for g in "${groups[@]}"; do
   i=$((i+1))
 done
 
-adb logcat -d | grep -E "AndroidRuntime|FATAL|com.sappa.plume" | head -80 > "$OUT/logcat.txt"
+adb logcat -d | grep -E "AndroidRuntime|FATAL|PlumeOffline|SpeechModels|sherpa" | head -80 > "$OUT/logcat.txt"
 cat "$OUT/logcat.txt"
