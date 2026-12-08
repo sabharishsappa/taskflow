@@ -1,39 +1,25 @@
 # Taskflow
 
-A lightweight, offline-first activity manager for Android, built with Kotlin and Jetpack Compose.
+A premium, offline-first task manager for Android, built with Kotlin and Jetpack Compose. No account, no internet, no ads, no tracking: everything stays on the device.
 
 ## Features
 
-- **One main screen** listing pending activities in compact rows: title, due date, categories, reminder and repeat markers. Overdue activities are highlighted in red. One tap on the circle completes an activity (with undo); swipe left to delete (with undo); tap a row to edit.
-- **Grouping toggle**: by date (Overdue, Today, Tomorrow, Upcoming, Later, No date) or by category. An activity with several categories appears under each of them.
-- **Filters**: any combination of categories, a due-date range (presets or a custom range), and status (Pending, Completed, All). Active filters show as removable tags, with Clear all.
-- **Quick add / edit sheet**: title (required), optional description, due date with Today/Tomorrow shortcuts, optional time, reminder (date and time), repeat (None, Daily, Weekly, Monthly, Yearly, Custom every N days/weeks/months/years), multiple categories, and Pending/Completed status.
-- **Repeating activities**: completing one schedules the next occurrence, carrying its categories and reminder forward.
-- **Categories**: create, rename, recolour and delete. Deleting a category keeps its activities.
-- **Reminders**: one exact alarm per reminder, re-created after reboot, app updates and time changes, with Complete and Snooze actions in the notification. No other background work.
-- **Settings**: light, dark or system theme and 24-hour time.
+- **Tasks**: title (required), notes, due date and optional time, reminder, priority (Low, Medium, High, Urgent), status (Pending, In progress, Completed), important star, multiple categories, subtasks, repeat rules, created/modified/completed dates. Create, edit, duplicate, complete, skip, reschedule, archive and delete (with undo).
+- **Views**: All, Today, Upcoming, Overdue, Important and Completed (with completion dates), plus Archive and per-category lists. Group by date, category or none; sort by due date, priority, created or title.
+- **Search and filters**: global search over titles, notes and subtasks. Filters for several categories, date range, priority, status, repeating or one-time, and overdue/upcoming/completed, all combinable, shown as removable tags with Clear all. Save any combination as a named view.
+- **Repeating tasks**: daily, weekly, monthly, yearly or custom (every N days/weeks/months/years), specific weekdays, a day of the month, an end date or a number of occurrences. Completing or skipping an occurrence creates the next one; history is kept; edits apply to one occurrence or the whole series; duplicates are impossible by design.
+- **Reminders**: exact alarms that survive reboots and updates. Notifications offer Complete, Snooze (10 min, 30 min, 1 hour, tomorrow or a custom time) and Delete (with confirmation and a this-occurrence/whole-series choice); tapping opens the task.
+- **Calendar**: month grid with category-coloured dots, configurable first day of week, day list and add-on-date.
+- **Categories**: eight defaults (Personal, Work, Finance, Family, Health, Shopping, Learning, Others), each with one consistent colour and icon everywhere; create, edit and delete your own.
+- **Backup and restore**: manual backups to any folder, scheduled daily/weekly/monthly backups to app storage or a chosen folder (last 10 kept), SHA-256 verification, restore on any device by merging or replacing (replace always asks for confirmation).
+- **Excel**: export all tasks (including completed and archived) to .xlsx with IDs, repeat rules and subtasks; import with a preview that validates every row, detects existing tasks by ID (add new, update or skip) and creates real, working tasks and series; downloadable sample template with an Instructions sheet.
+- **Design**: light, dark or system theme; compact inset-grouped lists, subtle animations, haptic completion; bottom navigation (Tasks, Calendar, Categories, Settings) with a prominent add button.
 
-## Upgrading from 1.0
+## Upgrading
 
-Installing 2.0 over 1.0 keeps every task, category and reminder (Room migration 1 to 2). Each task's category becomes a category link, subtasks become standalone activities, archived tasks return to the list, In progress and On hold become Pending, and Cancelled becomes Completed. Attachments, activity history and saved views are removed with the features that used them. The migration is covered by an instrumented test built from 1.0's exact schema, and CI installs the real 1.0.0 APK, upgrades it to the new build and checks the data.
+Installing 3.0 over 1.0 or 2.0 keeps every task, category and reminder (Room migrations 1 to 2 to 3). Repeating tasks from 2.0 become series and continue on schedule. Instrumented tests build version 1 and version 2 databases and upgrade them, and CI installs the real 1.0.0 APK, upgrades it to the new build and checks the data.
 
-## Architecture
-
-```
-app/src/main/java/com/taskflow/app
-├── TaskflowApp.kt          Application + AppContainer (manual DI)
-├── MainActivity.kt         Single activity, edge-to-edge Compose host
-├── domain/                 Models, filtering, grouping and recurrence rules (unit tested), date helpers
-├── data/db/                Room entities, DAOs, database and migration
-├── data/repo/              TaskRepository (single write path), SettingsRepository (DataStore), first-run sample data
-├── notifications/          AlarmManager scheduler and receivers (reminder, actions, boot)
-└── ui/
-    ├── theme/              Colour schemes, typography, shapes
-    ├── components/         Small shared pieces and pickers
-    ├── state/              MainViewModel
-    ├── navigation/         Three-destination NavHost
-    └── screens/            main (list, editor sheet, filter sheet), categories, settings
-```
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the design: schema, recurrence engine, notification plan, backup and Excel formats, and sync readiness.
 
 ## Build
 
