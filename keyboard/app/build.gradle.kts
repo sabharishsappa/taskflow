@@ -13,8 +13,16 @@ android {
     targetSdk = 35
     versionCode = 2
     versionName = "1.1.0"
-    // 64-bit ARM phones, plus x86_64 for the emulator test.
-    ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+  }
+
+  // One APK per CPU type: arm64-v8a for phones, x86_64 for the emulator test.
+  splits {
+    abi {
+      isEnable = true
+      reset()
+      include("arm64-v8a", "x86_64")
+      isUniversalApk = false
+    }
   }
 
   signingConfigs {
@@ -44,6 +52,13 @@ android {
   androidResources { noCompress += listOf("txt", "onnx") }
   buildFeatures { compose = true }
   lint { abortOnError = false; checkReleaseBuilds = false }
+  packaging {
+    jniLibs {
+      // Only the JNI library and ONNX Runtime are needed; the C/C++ API libraries are not loaded.
+      excludes += listOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
+      useLegacyPackaging = true // store native libraries compressed: smaller download
+    }
+  }
   dependenciesInfo { includeInApk = false; includeInBundle = false }
 }
 
