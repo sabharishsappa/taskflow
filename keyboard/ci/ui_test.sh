@@ -12,6 +12,9 @@ adb shell ime list -a -s
 adb shell ime enable $IME
 adb shell ime set $IME
 adb shell settings put system pointer_location 0
+# The emulator's launcher sometimes stalls on first boot; don't let its "isn't responding" dialog cover the screen.
+adb shell settings put global hide_error_dialogs 1
+sleep 15
 adb logcat -c
 
 shot() { sleep "${2:-1.5}"; adb exec-out screencap -p > "$OUT/$1.png"; }
@@ -27,6 +30,14 @@ tap_text() {
   [ -n "$4" ] && adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
 }
 
+# Dismiss a system "isn't responding" dialog if one is showing.
+dismiss_anr() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > /tmp/ui.xml
+  if grep -q "isn&apos;t responding\|isn't responding" /tmp/ui.xml; then tap_text "Wait"; sleep 1; fi
+}
+
+dismiss_anr
 adb shell am start -n $PKG/.settings.SettingsActivity
 shot 00_settings_home 3
 tap_text "Try your keyboard"
@@ -39,6 +50,7 @@ IFS=';' read -ra groups <<< "$TAPS"
 i=2
 for g in "${groups[@]}"; do
   name=${g%%:*}; coords=${g#*:}
+  dismiss_anr
   for c in $coords; do
     case "$c" in
       H:*) xy=${c#H:}; adb shell input swipe ${xy/,/ } ${xy/,/ } 3500 & sleep 1.2 ;;
