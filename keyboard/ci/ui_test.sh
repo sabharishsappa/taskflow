@@ -20,7 +20,8 @@ shot() { sleep "${2:-1.5}"; adb exec-out screencap -p > "$OUT/$1.png"; }
 tap_text() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   adb shell cat /sdcard/ui.xml > /tmp/ui.xml
-  b=$(grep -o "<node[^>]*\(text\|content-desc\)=\"[^\"]*$1[^\"]*\"[^>]*>" /tmp/ui.xml | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+  # Prefer an exact text match, then any element containing the text.
+  b=$( (grep -o "<node[^>]*text=\"$1\"[^>]*>" /tmp/ui.xml; grep -o "<node[^>]*\(text\|content-desc\)=\"[^\"]*$1[^\"]*\"[^>]*>" /tmp/ui.xml) | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
   set -- $b
   [ -n "$4" ] && adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
 }
