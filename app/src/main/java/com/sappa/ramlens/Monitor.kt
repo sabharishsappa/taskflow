@@ -140,7 +140,8 @@ object Monitor {
             val sum = s.apps.sumOf { it.bytes }
             val scale = if (sum > used && sum > 0) used.toDouble() / sum else 1.0
             val top = s.apps.take(maxApps)
-            for (a in top) out.add(Segment(a.label, (a.bytes * scale).toLong(), AppCatalog.colorFor(a.key), true))
+            val colors = AppCatalog.distinctColors(top.map { it.key })
+            for (a in top) out.add(Segment(a.label, (a.bytes * scale).toLong(), colors.getValue(a.key), true))
             val rest = ((sum - top.sumOf { it.bytes }) * scale).toLong()
             if (rest > 0) out.add(Segment("Other apps", rest, AppCatalog.COLOR_OTHER_APPS))
             val sys = used - (sum * scale).toLong()

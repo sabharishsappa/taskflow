@@ -33,6 +33,22 @@ object AppCatalog {
         return PALETTE[Math.floorMod(h xor (h ushr 16), PALETTE.size)]
     }
 
+    /**
+     * Each app keeps its own colour; when two visible apps hash to the same colour, the one whose name sorts
+     * later moves to the next free colour. Depends only on which apps are shown, never on their order by size.
+     */
+    fun distinctColors(keys: List<String>): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        val used = HashSet<Int>()
+        for (k in keys.sorted()) {
+            var idx = PALETTE.indexOf(colorFor(k))
+            var tries = 0
+            while (PALETTE[idx] in used && tries < PALETTE.size) { idx = (idx + 1) % PALETTE.size; tries++ }
+            used.add(PALETTE[idx]); out[k] = PALETTE[idx]
+        }
+        return out
+    }
+
     fun packageOf(processName: String, packages: List<String>): String =
         packages.firstOrNull() ?: processName.substringBefore(':')
 
