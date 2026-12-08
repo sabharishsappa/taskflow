@@ -56,7 +56,7 @@ for g in "${groups[@]}"; do
       H:*) xy=${c#H:}; adb shell input swipe ${xy/,/ } ${xy/,/ } 3500 & sleep 1.2 ;;
       T2:*) tap_text "$(echo ${c#T2:} | tr '_' ' ')" 2; sleep 1.5 ;;
       T:*) tap_text "$(echo ${c#T:} | tr '_' ' ')"; sleep 1.5 ;;
-      A:*) adb shell am start -n $PKG/.settings.SettingsActivity; sleep 3 ;;
+      A:*) adb shell am start -S -n $PKG/.settings.SettingsActivity; sleep 4 ;;
       K:*) adb shell input keyevent ${c#K:}; sleep 1 ;;
       W:*) sleep ${c#W:} ;;
       S:*) adb shell input swipe 540 1900 540 ${c#S:} 400; sleep 1 ;;
