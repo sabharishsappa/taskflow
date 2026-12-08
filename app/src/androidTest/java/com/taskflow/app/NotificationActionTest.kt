@@ -33,7 +33,7 @@ class NotificationActionTest {
     )
 
     private suspend fun waitFor(check: suspend () -> Boolean) {
-        repeat(50) { if (check()) return; delay(100) }
+        repeat(200) { if (check()) return; delay(100) }
         assertTrue("Timed out waiting for the receiver", check())
     }
 

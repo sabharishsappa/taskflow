@@ -79,6 +79,8 @@ class ExcelManager(private val context: Context, private val db: AppDatabase, pr
         }
         var created = 0; var updated = 0; var skipped = 0; var failed = preview.invalid.size
         val touchedTasks = ArrayList<Long>()
+        // Copies of existing repeating tasks stay grouped: rows of one series become one new series.
+        val newSeriesIds = HashMap<String, String>()
         preview.valid.forEach { row ->
             runCatching {
                 val draft = TaskDraft(
@@ -100,7 +102,10 @@ class ExcelManager(private val context: Context, private val db: AppDatabase, pr
                         }
                         repo.importUpdate(existing.id, draft.copy(subtasks = withIds), row.completedAt); touchedTasks += existing.id; updated++
                     }
-                    else -> { touchedTasks += repo.importNew(draft, null, null, row.createdAt, row.completedAt); created++ }
+                    else -> {
+                        val series = row.seriesId?.let { newSeriesIds.getOrPut(it) { com.taskflow.app.data.db.newUuid() } }
+                        touchedTasks += repo.importNew(draft, null, series, row.createdAt, row.completedAt); created++
+                    }
                 }
             }.onFailure { failed++ }
         }
