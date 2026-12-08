@@ -157,13 +157,13 @@ class Dictionary private constructor(private val appContext: Context) {
             for (l in letters) {
                 if (l == w[i]) continue
                 val near = isNeighbour(w[i], l)
-                res += (w.substring(0, i) + l + w.substring(i + 1)) to (if (near) 3.5 else 8.0)
+                res += (w.substring(0, i) + l + w.substring(i + 1)) to (if (near) 4.0 else 8.0)
             }
         }
         for (i in 0..w.length) for (l in letters) {
             // A missed letter is the most common typo; a missed double letter ("helo") even more so.
             val doubled = (i > 0 && w[i - 1] == l) || (i < w.length && w[i] == l)
-            res += (w.substring(0, i) + l + w.substring(i)) to (if (doubled) -1.5 else 1.0)
+            res += (w.substring(0, i) + l + w.substring(i)) to (if (doubled) -2.5 else 1.0)
         }
         return res
     }
