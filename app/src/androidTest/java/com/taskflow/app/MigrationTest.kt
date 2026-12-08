@@ -63,7 +63,7 @@ class MigrationTest {
         return db to TaskRepository(db, ReminderScheduler(ctx, db))
     }
 
-    @Test fun upgradeFromVersion1KeepsEverything() = runBlocking {
+    @Test fun upgradeFromVersion1KeepsEverything() = runBlocking<Unit> {
         createV1().apply { version = 1; close() }
         val (db, repo) = open()
         val all = repo.tasks.first().associateBy { it.id }
@@ -103,7 +103,7 @@ class MigrationTest {
         db.close()
     }
 
-    @Test fun upgradeFromVersion2TurnsRepeatingTasksIntoSeries() = runBlocking {
+    @Test fun upgradeFromVersion2TurnsRepeatingTasksIntoSeries() = runBlocking<Unit> {
         val today = DateUtils.today()
         createV1().apply {
             // Apply the 1 -> 2 changes exactly as version 2.0 did, then add a repeating task the way 2.0 stored it.

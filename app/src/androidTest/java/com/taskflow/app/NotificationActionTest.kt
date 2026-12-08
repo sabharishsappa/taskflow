@@ -37,7 +37,7 @@ class NotificationActionTest {
         assertTrue("Timed out waiting for the receiver", check())
     }
 
-    @Test fun completeFromNotificationSchedulesNextOccurrence() = runBlocking {
+    @Test fun completeFromNotificationSchedulesNextOccurrence() = runBlocking<Unit> {
         val repo = container.repository
         val dao = container.database.taskDao()
         val id = repo.create(TaskDraft("Notification test", dueDate = DateUtils.today(), rule = RecurrenceRule(Recurrence.DAILY)))
@@ -56,7 +56,7 @@ class NotificationActionTest {
         repo.delete(id)
     }
 
-    @Test fun snoozeFromNotificationIsStored() = runBlocking {
+    @Test fun snoozeFromNotificationIsStored() = runBlocking<Unit> {
         val repo = container.repository
         val dao = container.database.taskDao()
         val id = repo.create(TaskDraft("Snooze test", dueDate = DateUtils.today()))

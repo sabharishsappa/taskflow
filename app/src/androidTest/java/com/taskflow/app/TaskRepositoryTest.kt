@@ -39,7 +39,7 @@ class TaskRepositoryTest {
     private var home = 0L
     private val today = DateUtils.today()
 
-    @Before fun setUp() = runBlocking {
+    @Before fun setUp() = runBlocking<Unit> {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(ctx, AppDatabase::class.java).allowMainThreadQueries().build()
         repo = TaskRepository(db, ReminderScheduler(ctx, db))
@@ -53,7 +53,7 @@ class TaskRepositoryTest {
     private suspend fun get(id: Long) = all().first { it.id == id }
     private suspend fun seriesTasks(id: Long) = all().filter { it.series?.id == get(id).series?.id }
 
-    @Test fun createsTaskWithEverything() = runBlocking {
+    @Test fun createsTaskWithEverything() = runBlocking<Unit> {
         val remind = System.currentTimeMillis() + 3_600_000
         val id = repo.create(
             TaskDraft(
@@ -73,7 +73,7 @@ class TaskRepositoryTest {
         assertEquals(36, t.uuid.length)
     }
 
-    @Test fun completingARepeatingTaskCreatesExactlyOneNextOccurrence() = runBlocking {
+    @Test fun completingARepeatingTaskCreatesExactlyOneNextOccurrence() = runBlocking<Unit> {
         // Weekly on Mon/Wed/Fri, starting from a Monday.
         val monday = LocalDate.now().with(java.time.temporal.TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY)).toEpochDay()
         val rule = RecurrenceRule(Recurrence.WEEKLY, weekdays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY))
@@ -94,7 +94,7 @@ class TaskRepositoryTest {
         assertEquals(2, seriesTasks(id).count { it.completed })
     }
 
-    @Test fun skippingKeepsTheSeriesGoing() = runBlocking {
+    @Test fun skippingKeepsTheSeriesGoing() = runBlocking<Unit> {
         val id = repo.create(TaskDraft("Standup", dueDate = today, rule = RecurrenceRule(Recurrence.DAILY)))
         val r = repo.skip(id)!!
         assertEquals(TaskStatus.CANCELLED, get(id).status)
@@ -105,7 +105,7 @@ class TaskRepositoryTest {
         assertEquals(1, seriesTasks(id).size)
     }
 
-    @Test fun seriesEndsAfterCount() = runBlocking {
+    @Test fun seriesEndsAfterCount() = runBlocking<Unit> {
         val id = repo.create(TaskDraft("Course", dueDate = today, rule = RecurrenceRule(Recurrence.DAILY, maxCount = 2)))
         val r1 = repo.complete(id)!!
         assertNotNull(r1.nextId)
@@ -113,7 +113,7 @@ class TaskRepositoryTest {
         assertNull(r2.nextId)
     }
 
-    @Test fun editThisOccurrenceOrWholeSeries() = runBlocking {
+    @Test fun editThisOccurrenceOrWholeSeries() = runBlocking<Unit> {
         val id = repo.create(TaskDraft("Water plants", dueDate = today, rule = RecurrenceRule(Recurrence.DAILY), priority = Priority.LOW))
         repo.update(id, get(id).toDraft().copy(title = "Water plants (balcony)"), EditScope.THIS)
         val next1 = repo.complete(id)!!.nextId!!
@@ -131,7 +131,7 @@ class TaskRepositoryTest {
         assertEquals(get(next2).dueDate!! + 7, repo.complete(next2)!!.nextDate)
     }
 
-    @Test fun turningRepeatOffEndsSeriesButKeepsHistory() = runBlocking {
+    @Test fun turningRepeatOffEndsSeriesButKeepsHistory() = runBlocking<Unit> {
         val id = repo.create(TaskDraft("Report", dueDate = today, rule = RecurrenceRule(Recurrence.WEEKLY)))
         val next = repo.complete(id)!!.nextId!!
         repo.update(next, get(next).toDraft().copy(rule = RecurrenceRule.NONE), EditScope.SERIES)
@@ -141,7 +141,7 @@ class TaskRepositoryTest {
         assertEquals(2, all().size)
     }
 
-    @Test fun deleteOccurrenceOrSeriesAndUndo() = runBlocking {
+    @Test fun deleteOccurrenceOrSeriesAndUndo() = runBlocking<Unit> {
         val id = repo.create(TaskDraft("Bins", dueDate = today, rule = RecurrenceRule(Recurrence.WEEKLY)))
         val done = id
         val pending = repo.complete(done)!!.nextId!!
@@ -167,7 +167,7 @@ class TaskRepositoryTest {
         assertTrue(db.tombstoneDao().getAll().any { it.entity == "series" })
     }
 
-    @Test fun duplicateArchiveImportantReschedule() = runBlocking {
+    @Test fun duplicateArchiveImportantReschedule() = runBlocking<Unit> {
         val remind = System.currentTimeMillis() + 86_400_000
         val id = repo.create(TaskDraft("Plan trip", dueDate = today + 1, reminderAt = remind, categoryIds = listOf(home), subtasks = listOf(SubtaskDraft(title = "Hotel", done = true))))
         val copy = repo.duplicate(id, get(id))
@@ -185,7 +185,7 @@ class TaskRepositoryTest {
         assertTrue(get(id).archived)
     }
 
-    @Test fun subtaskEditsKeepIdsAndToggle() = runBlocking {
+    @Test fun subtaskEditsKeepIdsAndToggle() = runBlocking<Unit> {
         val id = repo.create(TaskDraft("Move", subtasks = listOf(SubtaskDraft(title = "Boxes"), SubtaskDraft(title = "Van"))))
         val t = get(id)
         val boxes = t.subtasks.first()
@@ -199,7 +199,7 @@ class TaskRepositoryTest {
         assertTrue(after.first().done)
     }
 
-    @Test fun snoozeIsStoredAndShownAsTheNextReminder() = runBlocking {
+    @Test fun snoozeIsStoredAndShownAsTheNextReminder() = runBlocking<Unit> {
         val id = repo.create(TaskDraft("Call bank", dueDate = today))
         val at = System.currentTimeMillis() + 600_000
         repo.snooze(id, at)
@@ -207,7 +207,7 @@ class TaskRepositoryTest {
         assertEquals(at, db.taskDao().get(id)!!.snoozeAt)
     }
 
-    @Test fun deletingACategoryKeepsTasks() = runBlocking {
+    @Test fun deletingACategoryKeepsTasks() = runBlocking<Unit> {
         val id = repo.create(TaskDraft("Taxes", categoryIds = listOf(work, home)))
         repo.deleteCategory(work)
         assertEquals(listOf("Home"), get(id).categories.map { it.name })
@@ -215,7 +215,7 @@ class TaskRepositoryTest {
         assertEquals("House", get(id).categories.single().name)
     }
 
-    @Test fun seedsOnlyAnEmptyDatabase() = runBlocking {
+    @Test fun seedsOnlyAnEmptyDatabase() = runBlocking<Unit> {
         repo.seedIfEmpty()
         assertEquals(2, repo.categories.first().size) // categories already exist, so nothing is seeded
     }

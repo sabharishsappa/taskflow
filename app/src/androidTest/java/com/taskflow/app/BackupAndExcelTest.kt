@@ -67,7 +67,7 @@ class BackupAndExcelTest {
     private fun key(t: TaskItem) = listOf(t.uuid, t.title, t.description, t.dueDate, t.dueTime, t.priority, t.status, t.important, t.archived,
         t.categories.map { it.name }, t.subtasks.map { it.title to it.done }, t.series?.rule, t.series?.uuid, t.completedAt != null)
 
-    @Test fun backupRestoresEverythingOnAnotherDevice() = runBlocking {
+    @Test fun backupRestoresEverythingOnAnotherDevice() = runBlocking<Unit> {
         val a = device(); fill(a)
         val text = a.backups.encode(a.backups.snapshot())
         val parsed = a.backups.parse(text)
@@ -90,7 +90,7 @@ class BackupAndExcelTest {
         assertEquals(before, b.repo.tasks.first().size)
     }
 
-    @Test fun damagedBackupsAreRejected() = runBlocking {
+    @Test fun damagedBackupsAreRejected() = runBlocking<Unit> {
         val a = device(); fill(a)
         val text = a.backups.encode(a.backups.snapshot())
         val tampered = text.replace("Quarterly report", "Quarterly rep0rt")
@@ -99,7 +99,7 @@ class BackupAndExcelTest {
         assertTrue(a.backups.parse("not json") is ParseResult.Invalid)
     }
 
-    @Test fun excelExportImportCreatesRealWorkingTasks() = runBlocking {
+    @Test fun excelExportImportCreatesRealWorkingTasks() = runBlocking<Unit> {
         val a = device(); fill(a)
         val file = File(ctx.cacheDir, "export-test.xlsx").apply { delete() }
         val uri = Uri.fromFile(file)
