@@ -23,6 +23,7 @@ adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 6
 adb shell am start -a android.intent.action.DIAL >/dev/null; sleep 6
 adb shell am start -a android.intent.action.VIEW -d "content://contacts/people" >/dev/null; sleep 5
 adb shell appops set $PKG GET_USAGE_STATS allow
+adb shell pm grant $PKG android.permission.PACKAGE_USAGE_STATS
 adb shell pm grant $PKG android.permission.DUMP
 echo "dump permission: $(adb shell dumpsys package $PKG | grep -c 'android.permission.DUMP: granted=true')" | tee "$OUT/permissions.txt"
 adb shell am force-stop $PKG

@@ -35,5 +35,10 @@ object Permissions {
         return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 
-    const val ADB_COMMAND = "adb shell pm grant com.sappa.ramlens android.permission.DUMP"
+    /**
+     * One-time grant for Android's own per-app memory and battery reports. `dumpsys` requires both DUMP and the
+     * PACKAGE_USAGE_STATS permission itself (Settings > Usage access only flips the app-op, which is not enough).
+     */
+    const val ADB_COMMAND =
+        "adb shell \"pm grant com.sappa.ramlens android.permission.DUMP; pm grant com.sappa.ramlens android.permission.PACKAGE_USAGE_STATS\""
 }

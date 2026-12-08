@@ -477,13 +477,13 @@ class MainActivity : Activity() {
         c.addView(k.text("Per-app memory is locked by Android", 18f, p.text, k.medium))
         c.addView(k.text(
             "Since Android 10, apps can't read how much memory other apps use. RAM Lens never shows guessed numbers, " +
-                "so by default it lists only what it can measure exactly. You can let it read Android's own per-app memory report with two one-time steps:",
+                "so by default it lists only what it can measure exactly. A one-time grant lets it read Android's own per-app memory report " +
+                "(the same one developers use). It also unlocks per-app battery use. It stays granted until you uninstall the app.",
             13.5f, p.text2), k.lp(top = 6))
 
-        val usageOk = Permissions.hasUsageAccess(this)
         val dumpOk = Monitor.hasDump(this)
-        step(c, 1, "Allow usage access", "Settings > Usage access > RAM Lens", usageOk) { openUsageAccess() }
-        step(c, 2, "Grant memory-report access from a computer", "Connect the phone with USB debugging on, then run:", dumpOk, null)
+        step(c, 1, "Turn on USB debugging", "Settings > About phone > tap Build number 7 times, then Developer options > USB debugging", dumpOk, null)
+        step(c, 2, "Run this once from a computer", "Connect the phone by USB (or Wireless debugging) and run:", dumpOk, null)
         if (!dumpOk) {
             val code = k.text(Permissions.ADB_COMMAND, 12.5f, p.text, android.graphics.Typeface.MONOSPACE).apply {
                 background = k.rounded(p.surface2, 12f)
@@ -498,7 +498,10 @@ class MainActivity : Activity() {
         }
         c.addView(k.text("This only lets RAM Lens read Android's diagnostic report on your phone. Nothing is sent anywhere: the app has no internet permission.", 12.5f, p.text3), k.lp(top = 14))
         if (s.access == AppAccess.FAILED) {
-            c.addView(k.text("Android refused the memory report: ${s.accessError ?: "unknown reason"}", 12.5f, p.bad), k.lp(top = 10))
+            val msg = if (s.accessError?.contains("Permission Denial") == true)
+                "Android refused the memory report. Run the command above again, then tap refresh."
+            else "Android didn't return a memory report: ${s.accessError ?: "unknown reason"}"
+            c.addView(k.text(msg, 12.5f, p.bad), k.lp(top = 10))
         }
         col.addView(c, k.lp(bottom = 14))
 
@@ -636,9 +639,8 @@ class MainActivity : Activity() {
             c.addView(k.text("Android's own power model estimate (dumpsys batterystats). It's an estimate by design, not a meter reading.", 12f, p.text3), k.lp(top = 14))
         } else {
             val why = when {
-                pw == null && !Permissions.hasUsageAccess(this) -> "Per-app battery use needs usage access plus the same one-time computer step as per-app memory (see the Apps tab)."
+                pw == null && !Permissions.hasUsageAccess(this) -> "Per-app battery use needs the same one-time computer step as per-app memory (see the Apps tab)."
                 pw?.reason == "dump" -> "Android keeps per-app battery use private. The same one-time computer step that unlocks per-app memory (Apps tab) lets RAM Lens show Android's own estimate here."
-                pw?.reason == "usage" -> "Allow usage access to see per-app battery estimates."
                 pw?.reason != null -> pw.reason
                 else -> "Loading…"
             }
@@ -689,7 +691,7 @@ class MainActivity : Activity() {
         }
         row(acc, "Notifications", if (Permissions.canNotify(this)) "Allowed" else "Blocked · tap to allow", null) { openNotificationSettings() }
         row(acc, "Usage access", if (Permissions.hasUsageAccess(this)) "Allowed · insights and per-app data" else "Not allowed · needed for insights", null) { openUsageAccess() }
-        row(acc, "Per-app memory report", if (Monitor.hasDump(this)) "Granted over ADB" else "Not granted · see the Apps tab", null) { selectTab(1) }
+        row(acc, "Per-app memory & battery report", if (Monitor.hasDump(this)) "Granted over ADB" else "Not granted · see the Apps tab", null) { selectTab(1) }
 
         val pr = section(col, "Privacy")
         pr.addView(k.text(

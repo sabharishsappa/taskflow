@@ -46,8 +46,12 @@ object Monitor {
     /** Minimum gap between per-app scans. `dumpsys` costs real CPU, so it never runs as often as the cheap device read. */
     const val APP_SCAN_MIN_MS = 30_000L
 
-    fun hasDump(context: Context): Boolean =
-        context.checkSelfPermission("android.permission.DUMP") == android.content.pm.PackageManager.PERMISSION_GRANTED
+    /** True when both permissions from the one-time ADB command are granted. */
+    fun hasDump(context: Context): Boolean {
+        val ok = android.content.pm.PackageManager.PERMISSION_GRANTED
+        return context.checkSelfPermission("android.permission.DUMP") == ok &&
+            context.checkSelfPermission(android.Manifest.permission.PACKAGE_USAGE_STATS) == ok
+    }
 
     @Synchronized
     fun collect(context: Context, forceApps: Boolean = false, appScanMs: Long = APP_SCAN_MIN_MS): Snapshot {
@@ -83,9 +87,6 @@ object Monitor {
         lastOwn = own
         if (!hasDump(ctx)) {
             lastAccess = AppAccess.NEEDS_DUMP; lastError = null; lastApps = emptyList(); return
-        }
-        if (!Permissions.hasUsageAccess(ctx)) {
-            lastAccess = AppAccess.NEEDS_USAGE_ACCESS; lastError = null; lastApps = emptyList(); return
         }
         val lines = ArrayList<String>(4096)
         val r = Shell.run(listOf("dumpsys", "activity", "processes")) { lines.add(it) }

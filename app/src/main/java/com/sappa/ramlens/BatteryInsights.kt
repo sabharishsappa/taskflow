@@ -45,7 +45,6 @@ object BatteryInsights {
      */
     fun perApp(context: Context): PowerResult {
         if (!Monitor.hasDump(context)) return PowerResult(false, "dump", emptyList(), null, null)
-        if (!Permissions.hasUsageAccess(context)) return PowerResult(false, "usage", emptyList(), null, null)
         val lines = ArrayList<String>()
         var capture = false
         var captured = 0
@@ -55,7 +54,11 @@ object BatteryInsights {
             if (capture && captured < 4000) { lines.add(l); captured++ }
         }
         val report = SystemParsers.parseBatteryStats(lines.asSequence())
-        if (report.entries.isEmpty()) return PowerResult(false, r.error ?: "Android has no power estimate yet. It appears after some time on battery.", emptyList(), null, null)
+        if (report.entries.isEmpty()) {
+            val why = if (r.error?.contains("Permission Denial") == true) "dump"
+            else "Android has no per-app power estimate yet. It appears after the phone has spent some time on battery."
+            return PowerResult(false, why, emptyList(), null, null)
+        }
         val byKey = LinkedHashMap<String, Triple<String, Boolean, Double>>()
         for (e in report.entries) {
             val (key, label, sys) = labelForUid(context, e.uid)

@@ -151,8 +151,8 @@ class Kit(val ctx: Context, val p: Pal) {
     fun switch(checked: Boolean, onChange: (Boolean) -> Unit): Switch = Switch(ctx).apply {
         isChecked = checked
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-        thumbTintList = ColorStateList(states, intArrayOf(0xFFFFFFFF.toInt(), if (p.dark) 0xFF9AA1AD.toInt() else 0xFFFFFFFF.toInt()))
-        trackTintList = ColorStateList(states, intArrayOf(p.accent, if (p.dark) 0xFF3A404A.toInt() else 0xFFCDD2DA.toInt()))
+        thumbTintList = ColorStateList(states, intArrayOf(p.accent, if (p.dark) 0xFF9AA1AD.toInt() else 0xFFFFFFFF.toInt()))
+        trackTintList = ColorStateList(states, intArrayOf(p.accent, if (p.dark) 0xFF3A404A.toInt() else 0xFFB9C0CB.toInt()))
         setOnCheckedChangeListener { _, b -> onChange(b) }
     }
 
