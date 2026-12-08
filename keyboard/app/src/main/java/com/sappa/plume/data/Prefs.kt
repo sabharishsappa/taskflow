@@ -33,6 +33,7 @@ class Prefs(context: Context) {
     // Text correction
     val autoCap get() = b(AUTO_CAP, true)
     val suggestions get() = b(SUGGESTIONS, true)
+    val nextWord get() = b(NEXT_WORD, true)
     val autoCorrect get() = b(AUTO_CORRECT, true)
     val doubleSpacePeriod get() = b(DOUBLE_SPACE, true)
     val learnWords get() = b(LEARN_WORDS, true)
@@ -90,6 +91,7 @@ class Prefs(context: Context) {
         const val SOUND_VOLUME = "sound_volume"
         const val AUTO_CAP = "auto_cap"
         const val SUGGESTIONS = "suggestions"
+        const val NEXT_WORD = "next_word"
         const val AUTO_CORRECT = "auto_correct"
         const val DOUBLE_SPACE = "double_space"
         const val LEARN_WORDS = "learn_words"

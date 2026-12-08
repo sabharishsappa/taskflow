@@ -253,6 +253,8 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
         var popup: Popup? = null
         var lastSteps = 0
         var lastWords = 0
+        var lastX = downX
+        var lastY = downY
         val longPress = Runnable { onLongPress(this) }
         val repeat = object : Runnable {
             var count = 0
@@ -267,6 +269,26 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
 
     private val pointers = LinkedHashMap<Int, Ptr>()
     private val pressedKeys = HashSet<Key>()
+
+    /**
+     * For the tap being delivered to onKey: how far the finger was from the centre of each letter key,
+     * in key widths. Used to rank words by where the finger actually landed (touch-aware correction).
+     */
+    var lastTap: Map<Char, Float>? = null
+        private set
+
+    private fun letterDistances(x: Float, y: Float): Map<Char, Float> {
+        val out = HashMap<Char, Float>(32)
+        for (b in boxes) {
+            val t = b.key.text
+            if (b.key.type != KeyType.CHAR || t.length != 1 || !t[0].isLetter()) continue
+            val dx = (x - b.rect.centerX()) / b.rect.width()
+            val dy = (y - b.rect.centerY()) / b.rect.height()
+            val d = kotlin.math.sqrt(dx * dx + dy * dy)
+            if (d < 1.6f) out[t[0].lowercaseChar()] = d
+        }
+        return out
+    }
 
     private fun boxAt(x: Float, y: Float): Box? {
         if (boxes.isEmpty()) return null
@@ -314,6 +336,7 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
             MotionEvent.ACTION_MOVE -> {
                 for (i in 0 until e.pointerCount) {
                     val p = pointers[e.getPointerId(i)] ?: continue
+                    p.lastX = e.getX(i); p.lastY = e.getY(i)
                     move(p, e.getX(i), e.getY(i))
                 }
             }
@@ -411,7 +434,11 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
                 Mode.SPACE_DRAG, Mode.CONSUMED -> Unit
                 Mode.NORMAL -> when (k.type) {
                     KeyType.DELETE, KeyType.SHIFT -> Unit
-                    else -> listener?.onKey(k, null)
+                    else -> {
+                        lastTap = if (k.type == KeyType.CHAR && k.text.length == 1 && k.text[0].isLetter()) letterDistances(p.lastX, p.lastY) else null
+                        listener?.onKey(k, null)
+                        lastTap = null
+                    }
                 }
             } else if (p.mode == Mode.DELETE_SWIPE) listener?.onDeleteSwipeEnd(false)
         }

@@ -348,7 +348,8 @@ private fun HomePage(prefs: Prefs, tick: Int, open: (String) -> Unit) {
             Card(padding = 4.dp) {
                 Text("Quick settings", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 2.dp))
-                SwitchRow("Autocorrect", "Fix typos as you type", boolPref(prefs, Prefs.AUTO_CORRECT, true))
+                SwitchRow("Autocorrect", "Fix typos as you type, using where your finger landed on the keys", boolPref(prefs, Prefs.AUTO_CORRECT, true))
+                SwitchRow("Next-word suggestions", "Suggests the next word before you start typing it", boolPref(prefs, Prefs.NEXT_WORD, true))
                 SwitchRow("Auto punctuation", "Full stops, commas and question marks in voice typing", boolPref(prefs, Prefs.VOICE_AUTO_PUNCT, true))
                 SwitchRow("Double-space full stop", "Tap space twice to end a sentence", boolPref(prefs, Prefs.DOUBLE_SPACE, true))
                 SwitchRow("AI polishes what you say", "Rewrites each finished spoken sentence in place when it finds a better version", boolPref(prefs, Prefs.AI_VOICE_TIDY, true))
@@ -825,7 +826,8 @@ private fun CorrectionPage(prefs: Prefs) {
     var cleared by remember { mutableStateOf(false) }
     Section("Suggestions") {
         SwitchRow("Show suggestions", "Word suggestions above the keys", boolPref(prefs, Prefs.SUGGESTIONS, true))
-        SwitchRow("Autocorrect", "Fix typos when you press space or punctuation. Press delete right after to undo", boolPref(prefs, Prefs.AUTO_CORRECT, true))
+        SwitchRow("Next-word suggestions", "After a space, suggests the word you're most likely to type next, and learns your own phrases", boolPref(prefs, Prefs.NEXT_WORD, true))
+        SwitchRow("Autocorrect", "Fix typos when you press space or punctuation. Uses where your finger landed to pick the right word. Press delete right after to undo", boolPref(prefs, Prefs.AUTO_CORRECT, true))
         SwitchRow("Learn new words", "Remembers words you type, on this phone only", boolPref(prefs, Prefs.LEARN_WORDS, true))
         ActionRow("Clear learned words", if (cleared) "Cleared" else "Long-press a suggestion to forget one word") {
             Dictionary.get(ctx).clearLearned(); cleared = true
@@ -974,7 +976,7 @@ private fun AboutPage() {
             fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Section("Open-source licences") {
-        Text("Icons: Material Icons by Google, Apache License 2.0.\nWord list: wordfreq by Robyn Speer, data under CC BY-SA 4.0.\nSpeech: sherpa-onnx (Apache 2.0) with Kroko (Banafo), NVIDIA Nemotron, Moonshine, Whisper, Parakeet, Qwen3-ASR and Omnilingual models under their own open licences.\nAI correction: llama.cpp (MIT) with Qwen 2.5 models (Qwen licence / Apache 2.0).",
+        Text("Icons: Material Icons by Google, Apache License 2.0.\nWord list: wordfreq by Robyn Speer, data under CC BY-SA 4.0. Next-word data: word-pair counts from Peter Norvig's ngrams.\nSpeech: sherpa-onnx (Apache 2.0) with Kroko (Banafo), NVIDIA Nemotron, Moonshine, Whisper, Parakeet, Qwen3-ASR and Omnilingual models under their own open licences.\nAI correction: llama.cpp (MIT) with Qwen 2.5 models (Qwen licence / Apache 2.0).",
             fontSize = 13.5.sp, modifier = Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         ActionRow("wordfreq on GitHub") {
             runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/rspeer/wordfreq"))) }

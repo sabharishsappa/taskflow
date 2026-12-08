@@ -368,6 +368,10 @@ class PlumeInputMethodService : InputMethodService(),
     private fun typeText(text: String) {
         val ic = currentInputConnection ?: return
         if (suggestionsAllowed && isWordChar(text)) {
+            if (composing.isEmpty()) touchTrail.clear()
+            while (touchTrail.size > composing.length) touchTrail.removeAt(touchTrail.size - 1)
+            while (touchTrail.size < composing.length) touchTrail.add(null)
+            touchTrail.add(if (text.length == 1) kb.lastTap else null)
             composing.append(text)
             ic.setComposingText(composing, 1)
             pickedSuggestion = false
@@ -460,8 +464,9 @@ class PlumeInputMethodService : InputMethodService(),
         val ic = currentInputConnection ?: return
         val typed = composing.toString()
         var out = typed
+        val prev = previousWord(typed.length)
         if (autocorrect && suggestionsAllowed && prefs.autoCorrect) {
-            val best = dict.suggest(typed, 3).firstOrNull { it.isCorrection }
+            val best = dict.suggest(typed, 3, prev, trailFor(typed)).firstOrNull { it.isCorrection }
             if (best != null && !best.word.equals(typed, ignoreCase = false)) {
                 out = best.word
                 lastAutoCorrect = typed to out
@@ -470,8 +475,24 @@ class PlumeInputMethodService : InputMethodService(),
         }
         if (suggestionsAllowed && (out == "i" || out.startsWith("i'"))) out = "I" + out.substring(1)
         ic.commitText(out, 1)
-        if (prefs.learnWords && suggestionsAllowed) dict.learn(out)
+        if (prefs.learnWords && suggestionsAllowed) { dict.learn(out); prev?.takeIf { it.isNotEmpty() }?.let { dict.learnPair(it, out) } }
         composing.setLength(0)
+        touchTrail.clear()
+    }
+
+    /** Where the finger landed for each letter of the word being typed (touch-aware correction). */
+    private val touchTrail = ArrayList<Map<Char, Float>?>()
+
+    private fun trailFor(typed: String): List<Map<Char, Float>?>? =
+        if (touchTrail.size == typed.length) touchTrail else null
+
+    /** The word before the cursor (skipping [skip] chars of the word being typed); null at a sentence start. */
+    private fun previousWord(skip: Int): String? {
+        val before = currentInputConnection?.getTextBeforeCursor(60 + skip, 0)?.toString() ?: return null
+        val t = before.dropLast(skip).trimEnd(' ')
+        if (t.isEmpty() || t.last() in ".?!\n") return null
+        if (!t.last().isLetter() && t.last() != '\'') return ""
+        return t.takeLastWhile { it.isLetter() || it == '\'' }
     }
 
     private fun updateShift() {
@@ -499,9 +520,10 @@ class PlumeInputMethodService : InputMethodService(),
 
     private fun updateSuggestions() {
         if (!::strip.isInitialized || panel != Panel.KEYS) return
-        if (!suggestionsAllowed || composing.isEmpty()) { displayed = emptyList(); showToolbar(); return }
+        if (!suggestionsAllowed) { displayed = emptyList(); showToolbar(); return }
+        if (composing.isEmpty()) { showPredictions(); return }
         val typed = composing.toString()
-        val list = dict.suggest(typed, 3)
+        val list = dict.suggest(typed, 3, previousWord(typed.length), trailFor(typed))
         val correction = if (prefs.autoCorrect) list.firstOrNull { it.isCorrection && it.word != typed } else null
         val shownText: List<String>
         val bold: Int
@@ -522,12 +544,31 @@ class PlumeInputMethodService : InputMethodService(),
         strip.showSuggestions(shownText, bold)
     }
 
+    /** Next-word prediction: after a space, suggest the words most likely to come next. */
+    private fun showPredictions() {
+        val ic = currentInputConnection
+        val before = ic?.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+        if (!prefs.nextWord || voiceLive.isNotEmpty() || before.isEmpty() || !before.endsWith(" ")) {
+            displayed = emptyList(); showToolbar(); return
+        }
+        val prev = previousWord(0)
+        if (prev == "") { displayed = emptyList(); showToolbar(); return }
+        val words = dict.predict(prev, 3).map {
+            if (prev == null || (shift != ShiftState.OFF && kb.layout.kind == Layout.Kind.ALPHA)) it.replaceFirstChar { c -> c.uppercase() } else it
+        }
+        if (words.isEmpty()) { displayed = emptyList(); showToolbar(); return }
+        // Best guess in the middle, like the typed word when suggesting.
+        displayed = listOfNotNull(words.getOrNull(1), words[0], words.getOrNull(2))
+        strip.showSuggestions(displayed, 1)
+    }
+
     override fun onSuggestion(index: Int, word: String) {
         val ic = currentInputConnection ?: return
         val actual = displayed.getOrNull(index)?.takeIf { it.isNotEmpty() } ?: return
         feedback(null)
+        val prev = previousWord(composing.length)
         ic.commitText("$actual ", 1)
-        if (prefs.learnWords && suggestionsAllowed) dict.learn(actual)
+        if (prefs.learnWords && suggestionsAllowed) { dict.learn(actual); prev?.takeIf { it.isNotEmpty() }?.let { dict.learnPair(it, actual) } }
         composing.setLength(0)
         pickedSuggestion = true
         lastAutoCorrect = null

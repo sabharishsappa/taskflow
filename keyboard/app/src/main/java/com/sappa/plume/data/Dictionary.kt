@@ -20,6 +20,11 @@ class Dictionary private constructor(private val appContext: Context) {
     private val io = Executors.newSingleThreadExecutor()
 
     private val learnedFile get() = File(appContext.filesDir, "learned_words.txt")
+    private val pairsFile get() = File(appContext.filesDir, "learned_pairs.txt")
+
+    /** Most likely next words after each word (from web bigram counts), plus pairs this user types. */
+    private val next = HashMap<String, Array<String>>(16_000)
+    private val userPairs = HashMap<String, HashMap<String, Int>>()
 
     fun loadAsync() {
         if (loaded) return
@@ -42,6 +47,20 @@ class Dictionary private constructor(private val appContext: Context) {
                     if (p.size == 2) learned[p[0]] = p[1].toIntOrNull() ?: 1
                 }
             }
+            runCatching {
+                appContext.assets.open("en_next.txt").bufferedReader().useLines { lines ->
+                    lines.forEach { line ->
+                        val tab = line.indexOf('\t')
+                        if (tab > 0) next[line.substring(0, tab)] = line.substring(tab + 1).split(' ').toTypedArray()
+                    }
+                }
+            }
+            runCatching {
+                if (pairsFile.exists()) pairsFile.forEachLine { line ->
+                    val p = line.split('\t')
+                    if (p.size == 3) userPairs.getOrPut(p[0]) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
+                }
+            }
             for (w in learned.keys) if (w !in freq) list += w
             list.sort()
             synchronized(this) { sorted = list.toTypedArray() }
@@ -62,11 +81,53 @@ class Dictionary private constructor(private val appContext: Context) {
         return base + boost
     }
 
+    /** Words likely to come next after [prev] (null = start of a sentence). */
+    fun predict(prev: String?, limit: Int = 3): List<String> {
+        if (!loaded) return emptyList()
+        if (prev == null) return listOf("I", "Thanks", "The").take(limit)
+        val p = prev.lowercase()
+        val scored = LinkedHashMap<String, Double>()
+        userPairs[p]?.forEach { (w, c) -> scored[w] = 100.0 + c * 10 }
+        next[p]?.forEachIndexed { i, w -> scored.merge(w, 90.0 - i * 5) { a, b -> a + b } }
+        return scored.entries.sortedByDescending { it.value }.map { it.key }.take(limit)
+    }
+
+    /** Remembers that [word] followed [prev], so it is predicted next time. */
+    fun learnPair(prev: String, word: String) {
+        val a = prev.lowercase(); val b = word.lowercase()
+        if (a.length > 30 || b.length > 30 || b.any { !it.isLetter() && it != '\'' } || a.any { !it.isLetter() && it != '\'' }) return
+        val m = userPairs.getOrPut(a) { HashMap() }
+        m[b] = (m[b] ?: 0) + 1
+        learnedDirty = true
+    }
+
+    private fun contextBoost(prev: String?, w: String): Double {
+        if (prev == null) return 0.0
+        val p = prev.lowercase()
+        var b = 0.0
+        userPairs[p]?.get(w)?.let { b += 10.0 + kotlin.math.min(10, it) }
+        next[p]?.indexOf(w)?.takeIf { it >= 0 }?.let { b += 9.0 - it }
+        return b
+    }
+
+    /** Cost of typing [typed] when [intended] was meant at position [i], using where the finger landed. */
+    private fun substitutionCost(typed: Char, intended: Char, touch: Map<Char, Float>?): Double {
+        val d = touch?.get(intended)
+        if (d != null) return when {
+            d < 0.75f -> 1.0   // the finger was on the edge towards this key
+            d < 0.95f -> 2.5
+            d < 1.15f -> 4.5
+            else -> 8.0
+        }
+        return if (isNeighbour(typed, intended)) 4.0 else 8.0
+    }
+
     /** Up to [limit] completions/corrections for the word being typed. */
-    fun suggest(typed: String, limit: Int = 3): List<Suggestion> {
+    fun suggest(typed: String, limit: Int = 3, prev: String? = null, touches: List<Map<Char, Float>?>? = null): List<Suggestion> {
         if (!loaded || typed.isEmpty()) return emptyList()
         val lower = typed.lowercase()
         val out = LinkedHashMap<String, Suggestion>()
+        val taps = touches?.takeIf { it.size == lower.length }
 
         // Prefix completions.
         val arr = synchronized(this) { sorted }
@@ -76,18 +137,33 @@ class Dictionary private constructor(private val appContext: Context) {
         while (lo < arr.size && arr[lo].startsWith(lower) && scanned < 4000) {
             val w = arr[lo]
             val lengthPenalty = (w.length - lower.length) * 0.35
-            best += w to (score(w) - lengthPenalty + if (w == lower) 6.0 else 0.0)
+            best += w to (score(w) - lengthPenalty + contextBoost(prev, w) + if (w == lower) 6.0 else 0.0)
             lo++; scanned++
+        }
+        // Touch-aware completions: the finger landed near another key (for example between "o" and "i").
+        if (taps != null) {
+            for (i in lower.indices) {
+                val near = taps[i]?.filter { (c, d) -> c != lower[i] && d < 0.9f } ?: continue
+                for ((c, d) in near) {
+                    val variant = lower.substring(0, i) + c + lower.substring(i + 1)
+                    var j = lowerBound(arr, variant); var n = 0
+                    while (j < arr.size && arr[j].startsWith(variant) && n < 300) {
+                        val w = arr[j]
+                        best += w to (score(w) - (w.length - lower.length) * 0.35 + contextBoost(prev, w) - 3.0 - d * 4 + if (w == variant) 6.0 else 0.0)
+                        j++; n++
+                    }
+                }
+            }
         }
         best.sortByDescending { it.second }
 
         // Corrections at edit distance 1 (weighted by keyboard proximity).
         val corrections = ArrayList<Pair<String, Double>>()
         if (lower.length >= 2) {
-            for ((cand, cost) in edits1(lower)) {
+            for ((cand, cost) in edits1(lower, taps)) {
                 if (cand == lower) continue
                 if (freq.containsKey(cand) || learned.containsKey(cand)) {
-                    corrections += cand to (score(cand) - 2 * cost)
+                    corrections += cand to (score(cand) - 2 * cost + contextBoost(prev, cand))
                 }
             }
             corrections.sortByDescending { it.second }
@@ -104,7 +180,7 @@ class Dictionary private constructor(private val appContext: Context) {
             out[contraction] = Suggestion(contraction, score(contraction), isCorrection = true)
         } else if (!known && corrections.isNotEmpty()) {
             val (w, s) = corrections[0]
-            val topPrefix = best.firstOrNull()?.second ?: 0.0
+            val topPrefix = best.firstOrNull { it.first.startsWith(lower) }?.second ?: 0.0
             out[w] = Suggestion(w, s, isCorrection = s > topPrefix - 8 && lower.length >= 2)
         } else if (known && !trusted && typedFreq != null && typedFreq < 35 && corrections.isNotEmpty() &&
             corrections[0].second >= typedFreq + 12) {
@@ -140,15 +216,18 @@ class Dictionary private constructor(private val appContext: Context) {
         if (!learnedDirty) return
         learnedDirty = false
         val snapshot = HashMap(learned)
+        val pairs = userPairs.flatMap { (a, m) -> m.map { (b, c) -> Triple(a, b, c) } }.sortedByDescending { it.third }.take(5000)
         io.execute {
             runCatching {
                 learnedFile.writeText(snapshot.entries.joinToString("\n") { "${it.key}\t${it.value}" })
+                pairsFile.writeText(pairs.joinToString("\n") { "${it.first}\t${it.second}\t${it.third}" })
             }
         }
     }
 
     fun clearLearned() {
-        learned.clear(); learnedDirty = false
+        learned.clear(); userPairs.clear(); learnedDirty = false
+        io.execute { runCatching { pairsFile.delete() } }
         io.execute { runCatching { learnedFile.delete() } }
         loaded = false; freq.clear(); loadAsync()
     }
@@ -159,7 +238,7 @@ class Dictionary private constructor(private val appContext: Context) {
         return lo
     }
 
-    private fun edits1(w: String): List<Pair<String, Double>> {
+    private fun edits1(w: String, taps: List<Map<Char, Float>?>? = null): List<Pair<String, Double>> {
         val res = ArrayList<Pair<String, Double>>(w.length * 60)
         val letters = "abcdefghijklmnopqrstuvwxyz"
         for (i in w.indices) {
@@ -170,8 +249,7 @@ class Dictionary private constructor(private val appContext: Context) {
             }
             for (l in letters) {
                 if (l == w[i]) continue
-                val near = isNeighbour(w[i], l)
-                res += (w.substring(0, i) + l + w.substring(i + 1)) to (if (near) 4.0 else 8.0)
+                res += (w.substring(0, i) + l + w.substring(i + 1)) to substitutionCost(w[i], l, taps?.getOrNull(i))
             }
         }
         for (i in 0..w.length) for (l in letters) {
