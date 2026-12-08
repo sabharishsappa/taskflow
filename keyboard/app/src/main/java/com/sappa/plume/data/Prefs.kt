@@ -49,7 +49,7 @@ class Prefs(context: Context) {
     val voiceEnabled get() = b(VOICE_ENABLED, true)
     /** "offline" = open-source model on the phone, "online" = the phone's speech service. */
     val voiceEngine get() = s(VOICE_ENGINE, "offline")
-    val voiceModel get() = s(VOICE_MODEL, "moonshine-tiny-en")
+    val voiceModel get() = s(VOICE_MODEL, com.sappa.plume.voice.SpeechModels.DEFAULT_ID)
     val voiceLanguage get() = s(VOICE_LANG, "")
     val voiceLanguage2 get() = s(VOICE_LANG2, "")
     val voicePreferOffline get() = b(VOICE_OFFLINE, false)

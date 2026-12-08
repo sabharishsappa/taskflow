@@ -11,8 +11,8 @@ android {
     applicationId = "com.sappa.plume"
     minSdk = 26
     targetSdk = 35
-    versionCode = 3
-    versionName = "1.2.0"
+    versionCode = 4
+    versionName = "1.3.0"
     externalNativeBuild {
       cmake { arguments += listOf("-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_shared") }
     }
@@ -86,5 +86,6 @@ dependencies {
   implementation(files("libs/sherpa-onnx.aar"))
   // Unpacks downloaded speech models (.tar.bz2).
   implementation("org.apache.commons:commons-compress:1.27.1")
+  implementation("androidx.documentfile:documentfile:1.1.0")
   testImplementation("junit:junit:4.13.2")
 }

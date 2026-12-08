@@ -34,6 +34,7 @@ object AiModels {
         ),
     )
 
+    internal fun notifyChanged() = _changes.update { it + 1 }
     fun byId(id: String) = all.firstOrNull { it.id == id } ?: all.first()
     fun file(context: Context, m: AiModel) = File(context.filesDir, "ai/${m.id}.gguf")
     fun isInstalled(context: Context, m: AiModel) = file(context, m).exists()

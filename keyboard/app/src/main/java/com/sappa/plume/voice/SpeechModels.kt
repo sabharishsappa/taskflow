@@ -8,6 +8,8 @@ import com.k2fsa.sherpa.onnx.OfflineOmnilingualAsrCtcModelConfig
 import com.k2fsa.sherpa.onnx.OfflineQwen3AsrModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
+import com.k2fsa.sherpa.onnx.OnlineModelConfig
+import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,13 +33,18 @@ data class SpeechModel(
     val files: List<String>,
     val multilingual: Boolean = false,
     val featureDim: Int = 80,
-    val config: (dir: String, language: String) -> OfflineModelConfig,
-)
+    /** Live model: words appear while you speak. */
+    val streaming: ((dir: String) -> OnlineModelConfig)? = null,
+    /** Phrase model: text appears after each pause. */
+    val config: ((dir: String, language: String) -> OfflineModelConfig)? = null,
+) {
+    val isStreaming get() = streaming != null
+}
 
 object SpeechModels {
     private const val TAG = "SpeechModels"
     private const val BASE_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
-    const val DEFAULT_ID = "moonshine-tiny-en"
+    const val DEFAULT_ID = "kroko-en-live"
 
     private fun moonshine(dir: String) = OfflineModelConfig(
         moonshine = OfflineMoonshineModelConfig(
@@ -50,7 +57,33 @@ object SpeechModels {
 
     val all: List<SpeechModel> = listOf(
         SpeechModel(
-            DEFAULT_ID, "Moonshine tiny", "English · smallest and fastest · punctuation", 28,
+            DEFAULT_ID, "Kroko live", "English · words appear as you speak · punctuation · recommended", 57,
+            "sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06",
+            listOf("encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt"),
+            streaming = { dir ->
+                OnlineModelConfig(
+                    transducer = OnlineTransducerModelConfig(
+                        encoder = "$dir/encoder.onnx", decoder = "$dir/decoder.onnx", joiner = "$dir/joiner.onnx",
+                    ),
+                    tokens = "$dir/tokens.txt", modelType = "zipformer2", numThreads = 2,
+                )
+            },
+        ),
+        SpeechModel(
+            "nemotron-live-0.6b", "NVIDIA Nemotron live 0.6B", "English · words appear as you speak · most accurate · needs a fast phone", 464,
+            "sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25",
+            listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
+            streaming = { dir ->
+                OnlineModelConfig(
+                    transducer = OnlineTransducerModelConfig(
+                        encoder = "$dir/encoder.int8.onnx", decoder = "$dir/decoder.int8.onnx", joiner = "$dir/joiner.int8.onnx",
+                    ),
+                    tokens = "$dir/tokens.txt", numThreads = 4,
+                )
+            },
+        ),
+        SpeechModel(
+            "moonshine-tiny-en", "Moonshine tiny", "English · smallest and fastest · punctuation", 28,
             "sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27",
             listOf("encoder_model.ort", "decoder_model_merged.ort", "tokens.txt"),
         ) { dir, _ -> moonshine(dir) },
@@ -154,7 +187,7 @@ object SpeechModels {
             fetch(BASE_URL + "${model.archive}.tar.bz2", archive) { setProgress(model.id, "Downloading $it%") }
             setProgress(model.id, "Unpacking…")
             target.deleteRecursively(); target.mkdirs()
-            unpack(archive, target, model.files)
+            unpack(archive.inputStream(), target, model.files)
             val missing = model.files.filter { !it.endsWith("/") && !File(target, it).exists() }
             if (missing.isNotEmpty()) error("archive is missing $missing")
             File(target, ".complete").writeText("ok")
@@ -198,8 +231,10 @@ object SpeechModels {
         if (total > 0 && have < total) error("download incomplete")
     }
 
-    private fun unpack(archive: File, target: File, keep: List<String>) {
-        TarArchiveInputStream(BZip2CompressorInputStream(archive.inputStream().buffered(1 shl 16))).use { tar ->
+    internal fun notifyChanged() = _changes.update { it + 1 }
+
+    internal fun unpack(archive: java.io.InputStream, target: File, keep: List<String>) {
+        TarArchiveInputStream(BZip2CompressorInputStream(archive.buffered(1 shl 16))).use { tar ->
             while (true) {
                 val e = tar.nextEntry ?: break
                 if (e.isDirectory) continue

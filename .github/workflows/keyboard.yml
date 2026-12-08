@@ -31,10 +31,20 @@ jobs:
           gradle-version: "9.3.1"
 
       - name: Create signing key
+        env:
+          PLUME_KEYSTORE_B64: ${{ secrets.PLUME_KEYSTORE_B64 }}
         run: |
-          keytool -genkeypair -keystore debug.keystore -storepass android \
-            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
-            -validity 10000 -dname "CN=Plume Keyboard,O=Plume,C=IN"
+          # A fixed key (repository secret) lets each new version install over the old one and keep
+          # downloaded models. Without the secret a throwaway key is made, so updates need a reinstall.
+          if [ -n "$PLUME_KEYSTORE_B64" ]; then
+            echo "$PLUME_KEYSTORE_B64" | base64 -d > debug.keystore
+            echo "Signing with the fixed Plume key"
+          else
+            echo "::warning::PLUME_KEYSTORE_B64 secret not set; signing with a throwaway key"
+            keytool -genkeypair -keystore debug.keystore -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=Plume Keyboard,O=Plume,C=IN"
+          fi
 
       - name: Download sherpa-onnx (offline speech engine) and the voice activity model
         run: |

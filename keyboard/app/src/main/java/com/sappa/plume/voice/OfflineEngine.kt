@@ -36,11 +36,12 @@ class OfflineEngine(
     private var worker: Thread? = null
 
     init {
+        val phraseConfig = requireNotNull(model.config) { "${model.id} is a live model" }
         recognizer = OfflineRecognizer(
             null,
             OfflineRecognizerConfig(
                 featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = model.featureDim),
-                modelConfig = model.config(SpeechModels.dir(context, model).absolutePath, language),
+                modelConfig = phraseConfig(SpeechModels.dir(context, model).absolutePath, language),
             ),
         )
         vad = Vad(

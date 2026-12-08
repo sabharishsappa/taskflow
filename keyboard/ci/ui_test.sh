@@ -54,5 +54,5 @@ for g in "${groups[@]}"; do
   i=$((i+1))
 done
 
-adb logcat -d | grep -E "AndroidRuntime|FATAL|PlumeOffline|SpeechModels|sherpa" | head -80 > "$OUT/logcat.txt"
+adb logcat -d | grep -E "AndroidRuntime|FATAL|PlumeOffline|PlumeAI|SpeechModels|ModelStore|sherpa" | grep -v uiautomator | head -150 > "$OUT/logcat.txt"
 cat "$OUT/logcat.txt"

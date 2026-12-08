@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.text.InputType
+import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -37,6 +38,7 @@ import com.sappa.plume.voice.MicPermissionActivity
 import com.sappa.plume.voice.OfflineEngine
 import com.sappa.plume.voice.SpeechModel
 import com.sappa.plume.voice.SpeechModels
+import com.sappa.plume.voice.StreamingEngine
 import com.sappa.plume.voice.VoiceInput
 import com.sappa.plume.voice.VoiceText
 
@@ -85,6 +87,12 @@ class PlumeInputMethodService : InputMethodService(),
     private var listening = false
     private var usingOffline = false
     private var offline: OfflineEngine? = null
+    private var live: StreamingEngine? = null
+    /** Live voice words currently shown (underlined) in the text field, and how many spoken words of
+     *  the current phrase are already fixed in place because the user typed in between. */
+    private var voiceLive = ""
+    private var voiceLiveWords = 0
+    private var voiceSkipWords = 0
     private val voiceWorker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
@@ -121,7 +129,8 @@ class PlumeInputMethodService : InputMethodService(),
         runCatching { getSystemService(ClipboardManager::class.java).removePrimaryClipChangedListener(clipListener) }
         voice.destroy()
         val engine = offline; offline = null
-        voiceWorker.execute { engine?.release() }
+        val liveEngine = live; live = null
+        voiceWorker.execute { engine?.release(); liveEngine?.release() }
         voiceWorker.shutdown()
         dict.saveIfNeeded()
         super.onDestroy()
@@ -195,6 +204,8 @@ class PlumeInputMethodService : InputMethodService(),
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         stopVoice()
+        fixVoiceLive()
+        voiceSkipWords = 0
         if (::kb.isInitialized) kb.cancelAll()
         dict.saveIfNeeded()
     }
@@ -313,6 +324,7 @@ class PlumeInputMethodService : InputMethodService(),
 
     override fun onKey(key: Key, override: String?) {
         val ic = currentInputConnection ?: return
+        fixVoiceLive()
         if (key.type != KeyType.DELETE) lastAutoCorrectArmed = false
         when (key.type) {
             KeyType.CHAR, KeyType.TEXT -> {
@@ -533,6 +545,7 @@ class PlumeInputMethodService : InputMethodService(),
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         selStart = newSelStart; selEnd = newSelEnd
         if (swipeAnchor >= 0) return
+        if (voiceLive.isNotEmpty() && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) fixVoiceLive()
         if (composing.isNotEmpty() && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) {
             // The cursor moved away from the word being typed.
             composing.setLength(0)
@@ -547,6 +560,7 @@ class PlumeInputMethodService : InputMethodService(),
     // ------------------------------------------------------------------------------------------
 
     override fun onSpaceCursor(steps: Int) {
+        fixVoiceLive()
         if (composing.isNotEmpty()) { commitComposing(false); updateSuggestions() }
         val code = if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
         repeat(kotlin.math.abs(steps)) { sendDownUpKeyEvents(code) }
@@ -561,6 +575,7 @@ class PlumeInputMethodService : InputMethodService(),
     override fun onDeleteSwipe(words: Int) {
         val ic = currentInputConnection ?: return
         if (swipeAnchor < 0) {
+            fixVoiceLive()
             commitComposing(false)
             ic.finishComposingText()
             swipeAnchor = selEnd
@@ -692,6 +707,7 @@ class PlumeInputMethodService : InputMethodService(),
         if (model.multilingual) voiceLang.substringBefore('-') else ""
 
     private fun startOffline(model: SpeechModel) {
+        if (model.isStreaming) { startLive(model); return }
         val lang = offlineLanguage(model)
         val current = offline
         if (current != null && current.model.id == model.id && current.language == lang) {
@@ -717,6 +733,90 @@ class PlumeInputMethodService : InputMethodService(),
         }
     }
 
+    private fun startLive(model: SpeechModel) {
+        val current = live
+        if (current != null && current.model.id == model.id) {
+            current.start { main.post { onMicFailure() } }
+            return
+        }
+        live = null
+        main.postDelayed({ if (listening && live == null) toast("Loading ${model.name}…") }, 700)
+        voiceWorker.execute {
+            current?.release()
+            val engine = try {
+                StreamingEngine(applicationContext, model,
+                    onPartial = { t -> main.post { showVoicePartial(t) } },
+                    onFinal = { t -> main.post { onVoiceFinal(t) } },
+                    onLevel = { l -> main.post { if (::strip.isInitialized) strip.setLevel(l) } })
+            } catch (t: Throwable) {
+                Log.e("PlumeOffline", "Couldn't load ${model.id}", t)
+                main.post { toast("Couldn't load ${model.name}. Try downloading it again"); stopVoice() }
+                return@execute
+            }
+            main.post {
+                live = engine
+                if (listening && usingOffline) engine.start { main.post { onMicFailure() } }
+            }
+        }
+    }
+
+    /** Words of the phrase being spoken that are not yet fixed in the text. */
+    private fun unfixedWords(text: String): Pair<String, Int> {
+        val words = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return words.drop(voiceSkipWords).joinToString(" ") to words.size
+    }
+
+    private fun textBeforeVoice(ic: android.view.inputmethod.InputConnection): CharSequence? {
+        val before = ic.getTextBeforeCursor(64 + voiceLive.length, 0) ?: return null
+        return if (voiceLive.isNotEmpty() && before.endsWith(voiceLive)) before.subSequence(0, before.length - voiceLive.length) else before
+    }
+
+    /** Live words while speaking: shown underlined in the text field, replaced as recognition improves. */
+    private fun showVoicePartial(text: String) {
+        if (!listening || !prefs.voiceLivePreview) return
+        val ic = currentInputConnection ?: return
+        if (composing.isNotEmpty() || swipeAnchor >= 0) {
+            // The user is in the middle of typing a word; show the words above the keys for now.
+            if (panel == Panel.KEYS) strip.showVoice(unfixedWords(text).first)
+            return
+        }
+        val (rest, total) = unfixedWords(text)
+        if (rest.isEmpty()) return
+        val out = VoiceText.process(rest, textBeforeVoice(ic), prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat)
+        if (out.isBlank()) return
+        ic.setComposingText(out, 1)
+        voiceLive = out
+        voiceLiveWords = total
+        if (strip.isVoice) updateSuggestions()
+    }
+
+    /** The phrase is finished (the speaker paused): put its final words in place. */
+    private fun onVoiceFinal(text: String) {
+        val (rest, _) = unfixedWords(text)
+        voiceSkipWords = 0
+        val ic = currentInputConnection
+        if (voiceLive.isNotEmpty() && ic != null) {
+            val out = if (rest.isEmpty()) "" else
+                VoiceText.process(rest, textBeforeVoice(ic), prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat)
+            ic.setComposingText(out, 1)
+            ic.finishComposingText()
+            voiceLive = ""; voiceLiveWords = 0
+            pickedSuggestion = false
+            updateShift()
+            updateSuggestions()
+        } else if (rest.isNotEmpty()) {
+            insertVoice(rest)
+        }
+    }
+
+    /** The user typed or moved the cursor while speaking: keep the live words as they are. */
+    private fun fixVoiceLive() {
+        if (voiceLive.isEmpty()) return
+        currentInputConnection?.finishComposingText()
+        voiceLive = ""
+        voiceSkipWords = voiceLiveWords
+    }
+
     private fun onMicFailure() {
         toast("The microphone is busy or unavailable")
         stopVoice()
@@ -727,6 +827,7 @@ class PlumeInputMethodService : InputMethodService(),
         listening = false
         if (::strip.isInitialized) { strip.listening = false; if (strip.isVoice) updateSuggestions() }
         offline?.stop()
+        live?.stop()
         if (voice.listening) voice.stop()
         if (prefs.voiceHaptics) feedback(null)
     }
@@ -766,7 +867,7 @@ class PlumeInputMethodService : InputMethodService(),
         toast("Voice language: ${Languages.chip(voiceLang)}")
         if (listening) {
             if (usingOffline) {
-                offline?.stop()
+                offline?.stop(); live?.stop()
                 startOffline(SpeechModels.byId(prefs.voiceModel))
             } else { voice.cancel(); voice.start(voiceLang) }
         }
@@ -779,12 +880,10 @@ class PlumeInputMethodService : InputMethodService(),
     override fun onSpeechStart() {}
     override fun onLevel(rmsDb: Float) { if (::strip.isInitialized) strip.setLevel(((rmsDb + 2f) / 12f)) }
 
-    override fun onPartial(text: String) {
-        if (prefs.voiceLivePreview && composing.isEmpty() && panel == Panel.KEYS) strip.showVoice(text)
-    }
+    override fun onPartial(text: String) = showVoicePartial(text)
 
     override fun onFinal(text: String) {
-        commitVoice(text)
+        if (voiceLive.isNotEmpty() || voiceSkipWords > 0) onVoiceFinal(text) else commitVoice(text)
     }
 
     override fun onError(message: String, fatal: Boolean) {
@@ -792,6 +891,7 @@ class PlumeInputMethodService : InputMethodService(),
     }
 
     override fun onEnd() {
+        if (!usingOffline) { fixVoiceLive(); voiceSkipWords = 0 }
         if (listening && !usingOffline) {
             listening = false
             strip.listening = false

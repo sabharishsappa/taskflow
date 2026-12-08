@@ -105,6 +105,7 @@ import androidx.compose.ui.unit.sp
 import com.sappa.plume.data.ClipStore
 import com.sappa.plume.data.Dictionary
 import com.sappa.plume.data.KbTheme
+import com.sappa.plume.data.ModelStore
 import com.sappa.plume.data.Prefs
 import com.sappa.plume.ai.AiModel
 import com.sappa.plume.ai.AiModels
@@ -512,19 +513,22 @@ private fun VoicePage(prefs: Prefs, tick: Int) {
         }
     }
 
-    Section("On-phone models") {
-        error?.let {
-            Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+    for ((title, live) in listOf("Live models · words appear as you speak" to true, "Phrase models · text appears after each pause" to false)) {
+        Section(title) {
+            if (live) error?.let {
+                Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+            }
+            SpeechModels.all.filter { it.isStreaming == live }.forEach { m ->
+                val installed = remember(changes) { SpeechModels.isInstalled(ctx, m) }
+                ModelRow(m, installed, progress[m.id], m.id == modelId.value,
+                    onUse = { modelId.value = m.id; engine.value = "offline" },
+                    onDownload = { SpeechModels.downloadAsync(ctx, m) },
+                    onDelete = { SpeechModels.delete(ctx, m) })
+            }
+            Text(if (live) "Kroko live is recommended: small, fast on any phone, and adds punctuation. Downloads use data once; keep this screen open until it finishes, and tap Download again to resume if it stops."
+                 else "Phrase models wait until you pause, then type the whole phrase. Use them for other languages (Whisper, Qwen3-ASR, Omnilingual).",
+                fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp))
         }
-        SpeechModels.all.forEach { m ->
-            val installed = remember(changes) { SpeechModels.isInstalled(ctx, m) }
-            ModelRow(m, installed, progress[m.id], m.id == modelId.value,
-                onUse = { modelId.value = m.id; engine.value = "offline" },
-                onDownload = { SpeechModels.downloadAsync(ctx, m) },
-                onDelete = { SpeechModels.delete(ctx, m) })
-        }
-        Text("Downloads use Wi-Fi or mobile data once. Keep this screen open until it finishes; if it stops, tap Download again to resume.",
-            fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp))
     }
 
     Section("Language") {
@@ -550,17 +554,19 @@ private fun VoicePage(prefs: Prefs, tick: Int) {
                 try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); break } catch (_: Exception) {}
             }
         }
-        SwitchRow("Preview words while speaking", "Shows what you're saying above the keys", boolPref(prefs, Prefs.VOICE_LIVE, true), isOnline)
         SwitchRow("Keep listening", "Restart after each pause until you tap the mic (the on-phone model always does this)", boolPref(prefs, Prefs.VOICE_CONTINUOUS, true), isOnline)
         SliderRow("Stop after silence", intPref(prefs, Prefs.VOICE_SILENCE, 2000), 1000..5000, 500, { "%.1f s".format(it / 1000f) }, isOnline)
         SwitchRow("Hide offensive words", "Android 13 and later", boolPref(prefs, Prefs.VOICE_MASK, false), isOnline)
     }
 
     Section("Text formatting") {
+        SwitchRow("Show words while speaking", "Words appear underlined in the text box as you speak and settle when you pause. You can keep typing at the same time", boolPref(prefs, Prefs.VOICE_LIVE, true), enabled.value)
         SwitchRow("Spoken punctuation", "Say \"comma\", \"period\", \"question mark\", \"new line\"", boolPref(prefs, Prefs.VOICE_PUNCT, true), enabled.value)
         SwitchRow("Auto capitals & spacing", "Capitalise sentences and add spaces between phrases", boolPref(prefs, Prefs.VOICE_FORMAT, true), enabled.value)
         SwitchRow("Vibrate on start and stop", null, boolPref(prefs, Prefs.VOICE_HAPTIC, true), enabled.value)
     }
+
+    ModelStorageSection()
 
     Section("Try it") {
         var text by remember { mutableStateOf("") }
@@ -622,6 +628,28 @@ private fun ModelRow(m: SpeechModel, installed: Boolean, progress: String?, sele
         confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun ModelStorageSection() {
+    val ctx = LocalContext.current
+    val status by ModelStore.status.collectAsState()
+    val busy by ModelStore.busy.collectAsState()
+    val backup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let { ModelStore.backup(ctx, it) } }
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let { ModelStore.restore(ctx, it) } }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { ModelStore.importFile(ctx, it) } }
+    Section("Save & restore models") {
+        Text("Download each model only once. Back up your models to a folder on the phone (for example Download), and restore them after reinstalling Plume, or on another phone.",
+            fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+        status?.let {
+            Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+        }
+        if (!busy) {
+            ActionRow("Back up models to a folder", "Copies all downloaded speech and AI models into \"${ModelStore.FOLDER}\"") { backup.launch(null) }
+            ActionRow("Restore models from a folder", "Pick the \"${ModelStore.FOLDER}\" folder (or the folder that holds it)") { restore.launch(null) }
+            ActionRow("Import a model file", "A .tar.bz2 speech model or Qwen 2.5 .gguf file you downloaded or copied from a computer") { importer.launch(arrayOf("*/*")) }
+        }
+    }
 }
 
 @Composable
@@ -778,8 +806,9 @@ private fun AiPage(prefs: Prefs) {
 
     Section("Options") {
         SwitchRow("Show the fix button", "Magic-wand icon in the row above the keys", boolPref(prefs, Prefs.AI_FIX_BUTTON, true))
-        SwitchRow("Tidy voice typing", "Removes fillers and fixes grammar in each spoken phrase before it's inserted (adds about a second)", boolPref(prefs, Prefs.AI_VOICE_TIDY, false))
+        SwitchRow("Tidy voice typing", "Phrase models only: removes fillers and fixes grammar in each spoken phrase before it's inserted (adds about a second)", boolPref(prefs, Prefs.AI_VOICE_TIDY, false))
     }
+    ModelStorageSection()
     Text("Corrections as you type (autocorrect and suggestions) still use the fast built-in dictionary, because an AI model is too slow to run on every key press. The AI fix button and voice tidy-up use the model. English only for now.",
         fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
 }
@@ -861,7 +890,7 @@ private fun AboutPage() {
             fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Section("Open-source licences") {
-        Text("Icons: Material Icons by Google, Apache License 2.0.\nWord list: wordfreq by Robyn Speer, data under CC BY-SA 4.0.\nSpeech: sherpa-onnx (Apache 2.0) with Moonshine, Whisper, Parakeet, Qwen3-ASR and Omnilingual models under their own open licences.\nAI correction: llama.cpp (MIT) with Qwen 2.5 models (Qwen licence / Apache 2.0).",
+        Text("Icons: Material Icons by Google, Apache License 2.0.\nWord list: wordfreq by Robyn Speer, data under CC BY-SA 4.0.\nSpeech: sherpa-onnx (Apache 2.0) with Kroko (Banafo), NVIDIA Nemotron, Moonshine, Whisper, Parakeet, Qwen3-ASR and Omnilingual models under their own open licences.\nAI correction: llama.cpp (MIT) with Qwen 2.5 models (Qwen licence / Apache 2.0).",
             fontSize = 13.5.sp, modifier = Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         ActionRow("wordfreq on GitHub") {
             runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/rspeer/wordfreq"))) }
