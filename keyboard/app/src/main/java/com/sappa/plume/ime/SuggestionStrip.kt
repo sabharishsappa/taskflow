@@ -1,0 +1,238 @@
+package com.sappa.plume.ime
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.text.TextUtils
+import android.text.TextPaint
+import android.util.TypedValue
+import android.view.MotionEvent
+import android.view.View
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import com.sappa.plume.R
+import com.sappa.plume.data.KbTheme
+import kotlin.math.roundToInt
+
+/**
+ * The row above the keys. Shows word suggestions while typing, otherwise a toolbar.
+ * The mic sits at the right end in both states.
+ */
+@SuppressLint("ViewConstructor")
+class SuggestionStrip(context: Context) : View(context) {
+
+    enum class Tool { CLIPBOARD, TEXT_EDIT, ONE_HANDED, THEMES, SETTINGS, HIDE }
+
+    interface Listener {
+        fun onSuggestion(index: Int, word: String)
+        fun onTool(tool: Tool)
+        fun onMic()
+        fun onBack()
+        fun onPasteChip(text: String)
+        fun onSuggestionLongPress(word: String)
+    }
+
+    var listener: Listener? = null
+    var theme: KbTheme = KbTheme.PEARL
+        set(v) { field = v; invalidate() }
+    var showMic = true
+        set(v) { field = v; invalidate() }
+
+    /** Suggestions: left, centre, right. [boldIndex] marks the autocorrect choice. */
+    private var words: List<String> = emptyList()
+    private var boldIndex = -1
+    private var mode = Mode.TOOLBAR
+    private var panelTitle = ""
+    private var pasteChip: String? = null
+    private var voiceText: String? = null
+
+    private enum class Mode { TOOLBAR, SUGGESTIONS, PANEL, VOICE }
+
+    private val dp = resources.displayMetrics.density
+    private fun dp(v: Float) = v * dp
+    private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16.5f, resources.displayMetrics)
+    }
+    private val bold = Typeface.create("sans-serif-medium", Typeface.BOLD)
+    private val normal = Typeface.create("sans-serif", Typeface.NORMAL)
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val icons = HashMap<Int, Drawable>()
+    private fun icon(res: Int) = icons.getOrPut(res) { ContextCompat.getDrawable(context, res)!!.mutate() }
+
+    private val tools = listOf(
+        Tool.CLIPBOARD to R.drawable.ic_content_paste,
+        Tool.TEXT_EDIT to R.drawable.ic_open_with,
+        Tool.ONE_HANDED to R.drawable.ic_pan_tool,
+        Tool.THEMES to R.drawable.ic_palette,
+        Tool.SETTINGS to R.drawable.ic_settings,
+    )
+
+    private var pressedSlot = -1 // 0..n suggestions, 100+ tools, 200 mic, 300 back/left, 400 chip
+    private var downTime = 0L
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), dp(46f).roundToInt())
+    }
+
+    fun showSuggestions(list: List<String>, bold: Int) {
+        words = list; boldIndex = bold
+        mode = if (list.isEmpty()) Mode.TOOLBAR else Mode.SUGGESTIONS
+        invalidate()
+    }
+
+    fun showToolbar(chip: String?) {
+        mode = Mode.TOOLBAR; words = emptyList(); pasteChip = chip; invalidate()
+    }
+
+    fun showPanel(title: String) { mode = Mode.PANEL; panelTitle = title; invalidate() }
+
+    fun showVoice(text: String) { mode = Mode.VOICE; voiceText = text; invalidate() }
+
+    val isVoice get() = mode == Mode.VOICE
+
+    private val micW get() = if (showMic && mode != Mode.PANEL) dp(52f) else 0f
+    private val leftW get() = dp(48f)
+
+    override fun onDraw(canvas: Canvas) {
+        val t = theme
+        canvas.drawColor(t.strip)
+        val h = height.toFloat()
+        val cy = h / 2
+
+        when (mode) {
+            Mode.SUGGESTIONS -> {
+                drawIcon(canvas, R.drawable.ic_chevron_right, leftW / 2, cy, t.stripText, 24f, pressedSlot == 300)
+                val area = width - leftW - micW
+                val n = 3
+                val slotW = area / n
+                for (i in 0 until n) {
+                    val w = words.getOrNull(i) ?: continue
+                    val l = leftW + i * slotW
+                    if (pressedSlot == i) {
+                        bg.color = ColorUtils.setAlphaComponent(t.stripText, 28)
+                        canvas.drawRoundRect(RectF(l + dp(4f), dp(6f), l + slotW - dp(4f), h - dp(6f)), dp(10f), dp(10f), bg)
+                    }
+                    paint.typeface = if (i == boldIndex) bold else normal
+                    paint.color = t.stripText
+                    val txt = TextUtils.ellipsize(w, paint, slotW - dp(12f), TextUtils.TruncateAt.MIDDLE).toString()
+                    canvas.drawText(txt, l + slotW / 2, cy - (paint.ascent() + paint.descent()) / 2, paint)
+                    if (i < n - 1) {
+                        bg.color = ColorUtils.setAlphaComponent(t.stripText, 40)
+                        canvas.drawRect(l + slotW - dp(0.5f), h * 0.3f, l + slotW + dp(0.5f), h * 0.7f, bg)
+                    }
+                }
+            }
+            Mode.TOOLBAR -> {
+                val chip = pasteChip
+                if (chip != null) {
+                    // Recently copied text: one tap pastes it.
+                    paint.typeface = normal; paint.textSize = sp(14f)
+                    val maxW = width - micW - dp(24f)
+                    val label = TextUtils.ellipsize(chip.replace('\n', ' '), paint, maxW - dp(56f), TextUtils.TruncateAt.END).toString()
+                    val tw = paint.measureText(label) + dp(56f)
+                    val r = RectF(dp(10f), dp(7f), dp(10f) + tw, h - dp(7f))
+                    bg.color = if (pressedSlot == 400) ColorUtils.blendARGB(t.key, t.accent, 0.25f) else t.key
+                    canvas.drawRoundRect(r, r.height() / 2, r.height() / 2, bg)
+                    drawIcon(canvas, R.drawable.ic_content_paste, r.left + dp(20f), cy, t.accent, 18f, false)
+                    paint.color = t.text; paint.textAlign = Paint.Align.LEFT
+                    canvas.drawText(label, r.left + dp(36f), cy - (paint.ascent() + paint.descent()) / 2, paint)
+                    paint.textAlign = Paint.Align.CENTER
+                    paint.textSize = sp(16.5f)
+                } else {
+                    val area = width - micW
+                    val slot = minOf(dp(56f), area / tools.size)
+                    tools.forEachIndexed { i, (_, res) ->
+                        drawIcon(canvas, res, dp(6f) + slot * i + slot / 2, cy, t.stripText, 22f, pressedSlot == 100 + i)
+                    }
+                }
+            }
+            Mode.PANEL -> {
+                drawIcon(canvas, R.drawable.ic_chevron_left, leftW / 2, cy, t.stripText, 26f, pressedSlot == 300)
+                paint.typeface = bold; paint.color = t.stripText; paint.textAlign = Paint.Align.LEFT
+                canvas.drawText(panelTitle, leftW, cy - (paint.ascent() + paint.descent()) / 2, paint)
+                paint.textAlign = Paint.Align.CENTER
+            }
+            Mode.VOICE -> {
+                paint.typeface = normal; paint.color = t.stripText; paint.textAlign = Paint.Align.LEFT
+                val txt = TextUtils.ellipsize(voiceText ?: "", paint, width - micW - dp(24f), TextUtils.TruncateAt.START).toString()
+                canvas.drawText(txt, dp(16f), cy - (paint.ascent() + paint.descent()) / 2, paint)
+                paint.textAlign = Paint.Align.CENTER
+            }
+        }
+
+        if (micW > 0f) {
+            val mx = width - micW / 2
+            if (mode == Mode.VOICE) {
+                bg.color = t.accent
+                canvas.drawCircle(mx, cy, dp(17f), bg)
+                drawIcon(canvas, R.drawable.ic_mic, mx, cy, t.onAccent, 22f, false)
+            } else {
+                drawIcon(canvas, R.drawable.ic_mic_none, mx, cy, t.stripText, 24f, pressedSlot == 200)
+            }
+        }
+    }
+
+    private fun sp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, resources.displayMetrics)
+
+    private fun drawIcon(c: Canvas, res: Int, cx: Float, cy: Float, color: Int, size: Float, pressed: Boolean) {
+        if (pressed) {
+            bg.color = ColorUtils.setAlphaComponent(theme.stripText, 30)
+            c.drawCircle(cx, cy, dp(19f), bg)
+        }
+        val d = icon(res)
+        val s = (dp(size) / 2).roundToInt()
+        d.setBounds(cx.roundToInt() - s, cy.roundToInt() - s, cx.roundToInt() + s, cy.roundToInt() + s)
+        d.setTint(color)
+        d.draw(c)
+    }
+
+    private fun slotAt(x: Float): Int {
+        if (micW > 0f && x > width - micW) return 200
+        return when (mode) {
+            Mode.SUGGESTIONS -> if (x < leftW) 300 else ((x - leftW) / ((width - leftW - micW) / 3)).toInt().coerceIn(0, 2)
+            Mode.TOOLBAR -> if (pasteChip != null) 400 else {
+                val slot = minOf(dp(56f), (width - micW) / tools.size)
+                val i = ((x - dp(6f)) / slot).toInt()
+                if (i in tools.indices) 100 + i else -1
+            }
+            Mode.PANEL -> if (x < leftW + dp(80f)) 300 else -1
+            Mode.VOICE -> -1
+        }
+    }
+
+    private val longPress = Runnable {
+        val s = pressedSlot
+        if (s in 0..2) words.getOrNull(s)?.let { listener?.onSuggestionLongPress(it) }
+        pressedSlot = -1; invalidate()
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pressedSlot = slotAt(e.x); downTime = e.eventTime; invalidate()
+                if (pressedSlot in 0..2) postDelayed(longPress, 600)
+            }
+            MotionEvent.ACTION_UP -> {
+                removeCallbacks(longPress)
+                val s = pressedSlot
+                pressedSlot = -1; invalidate()
+                if (s == -1 || slotAt(e.x) != s) return true
+                when {
+                    s == 200 -> listener?.onMic()
+                    s == 300 -> if (mode == Mode.SUGGESTIONS) showToolbar(pasteChip) else listener?.onBack()
+                    s == 400 -> pasteChip?.let { listener?.onPasteChip(it) }
+                    s >= 100 -> listener?.onTool(tools[s - 100].first)
+                    else -> words.getOrNull(s)?.let { listener?.onSuggestion(s, it) }
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); pressedSlot = -1; invalidate() }
+        }
+        return true
+    }
+}

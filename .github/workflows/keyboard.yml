@@ -1,0 +1,60 @@
+name: Build Plume Keyboard APK
+
+# Separate from the other app workflows. Publishes to its own "keyboard-latest" release.
+on:
+  push:
+    branches: [premium-keyboard]
+    paths:
+      - "keyboard/**"
+      - ".github/workflows/keyboard.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: keyboard
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Create signing key
+        run: |
+          keytool -genkeypair -keystore debug.keystore -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Plume Keyboard,O=Plume,C=IN"
+
+      - name: Build release APK
+        run: gradle assembleRelease --stacktrace
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk plume-keyboard.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: plume-keyboard-apk
+          path: keyboard/plume-keyboard.apk
+
+      - name: Publish "keyboard-latest" release
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: keyboard-latest
+          name: Plume Keyboard (latest)
+          prerelease: true
+          make_latest: false
+          body: Plume Keyboard APK built from the premium-keyboard branch.
+          files: keyboard/plume-keyboard.apk

@@ -1,0 +1,100 @@
+package com.sappa.plume.data
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/** All user settings live in one SharedPreferences file so the keyboard can read them synchronously. */
+class Prefs(context: Context) {
+    val sp: SharedPreferences = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    private fun b(key: String, def: Boolean) = sp.getBoolean(key, def)
+    private fun i(key: String, def: Int) = sp.getInt(key, def)
+    private fun s(key: String, def: String) = sp.getString(key, def) ?: def
+
+    // Appearance
+    val theme get() = s(THEME, "system")
+    val keyBorders get() = b(KEY_BORDERS, true)
+    val keyHeightPct get() = i(KEY_HEIGHT, 100)
+    val numberRow get() = b(NUMBER_ROW, false)
+    val symbolHints get() = b(SYMBOL_HINTS, true)
+    val showEmojiKey get() = b(EMOJI_KEY, true)
+    val oneHanded get() = s(ONE_HANDED, "off")
+
+    // Keys
+    val popupOnPress get() = b(POPUP_ON_PRESS, true)
+    val longPressMs get() = i(LONG_PRESS_MS, 300)
+
+    // Sound & vibration
+    val vibrate get() = b(VIBRATE, true)
+    val vibrateStrength get() = i(VIBRATE_STRENGTH, 35)
+    val sound get() = b(SOUND, false)
+    val soundVolume get() = i(SOUND_VOLUME, 40)
+
+    // Text correction
+    val autoCap get() = b(AUTO_CAP, true)
+    val suggestions get() = b(SUGGESTIONS, true)
+    val autoCorrect get() = b(AUTO_CORRECT, true)
+    val doubleSpacePeriod get() = b(DOUBLE_SPACE, true)
+    val learnWords get() = b(LEARN_WORDS, true)
+
+    // Clipboard
+    val clipboardHistory get() = b(CLIPBOARD, true)
+
+    // Voice typing
+    val voiceEnabled get() = b(VOICE_ENABLED, true)
+    val voiceLanguage get() = s(VOICE_LANG, "")
+    val voiceLanguage2 get() = s(VOICE_LANG2, "")
+    val voicePreferOffline get() = b(VOICE_OFFLINE, false)
+    val voiceLivePreview get() = b(VOICE_LIVE, true)
+    val voiceSpokenPunctuation get() = b(VOICE_PUNCT, true)
+    val voiceAutoFormat get() = b(VOICE_FORMAT, true)
+    val voiceMaskOffensive get() = b(VOICE_MASK, false)
+    val voiceContinuous get() = b(VOICE_CONTINUOUS, false)
+    val voiceSilenceMs get() = i(VOICE_SILENCE, 2000)
+    val voiceHaptics get() = b(VOICE_HAPTIC, true)
+
+    fun put(key: String, value: Any) {
+        val e = sp.edit()
+        when (value) {
+            is Boolean -> e.putBoolean(key, value)
+            is Int -> e.putInt(key, value)
+            is String -> e.putString(key, value)
+            else -> error("Unsupported pref type")
+        }
+        e.apply()
+    }
+
+    companion object {
+        const val FILE = "plume_settings"
+        const val THEME = "theme"
+        const val KEY_BORDERS = "key_borders"
+        const val KEY_HEIGHT = "key_height"
+        const val NUMBER_ROW = "number_row"
+        const val SYMBOL_HINTS = "symbol_hints"
+        const val EMOJI_KEY = "emoji_key"
+        const val ONE_HANDED = "one_handed"
+        const val POPUP_ON_PRESS = "popup_on_press"
+        const val LONG_PRESS_MS = "long_press_ms"
+        const val VIBRATE = "vibrate"
+        const val VIBRATE_STRENGTH = "vibrate_strength"
+        const val SOUND = "sound"
+        const val SOUND_VOLUME = "sound_volume"
+        const val AUTO_CAP = "auto_cap"
+        const val SUGGESTIONS = "suggestions"
+        const val AUTO_CORRECT = "auto_correct"
+        const val DOUBLE_SPACE = "double_space"
+        const val LEARN_WORDS = "learn_words"
+        const val CLIPBOARD = "clipboard_history"
+        const val VOICE_ENABLED = "voice_enabled"
+        const val VOICE_LANG = "voice_lang"
+        const val VOICE_LANG2 = "voice_lang2"
+        const val VOICE_OFFLINE = "voice_offline"
+        const val VOICE_LIVE = "voice_live"
+        const val VOICE_PUNCT = "voice_punct"
+        const val VOICE_FORMAT = "voice_format"
+        const val VOICE_MASK = "voice_mask"
+        const val VOICE_CONTINUOUS = "voice_continuous"
+        const val VOICE_SILENCE = "voice_silence"
+        const val VOICE_HAPTIC = "voice_haptic"
+    }
+}

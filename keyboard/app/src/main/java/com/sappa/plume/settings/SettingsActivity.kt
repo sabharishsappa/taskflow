@@ -1,0 +1,703 @@
+package com.sappa.plume.settings
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.speech.SpeechRecognizer
+import android.view.inputmethod.InputMethodManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Spellcheck
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.sappa.plume.data.ClipStore
+import com.sappa.plume.data.Dictionary
+import com.sappa.plume.data.KbTheme
+import com.sappa.plume.data.Prefs
+import com.sappa.plume.voice.Languages
+
+class SettingsActivity : ComponentActivity() {
+    private val resumeTick = mutableIntStateOf(0)
+    private val page = mutableStateOf("home")
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        intent?.getStringExtra(EXTRA_PAGE)?.let { page.value = it }
+        val prefs = Prefs(this)
+        setContent {
+            PlumeAppTheme {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    SettingsRoot(prefs, page, resumeTick.intValue)
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(EXTRA_PAGE)?.let { page.value = it }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumeTick.intValue++
+    }
+
+    companion object { const val EXTRA_PAGE = "page" }
+}
+
+private val Brand = Color(0xFF4F5BD5)
+private val Brand2 = Color(0xFF2F80ED)
+
+@Composable
+private fun PlumeAppTheme(content: @Composable () -> Unit) {
+    val dark = isSystemInDarkTheme()
+    val scheme: ColorScheme = if (dark) darkColorScheme(
+        primary = Color(0xFF9AA4FF), onPrimary = Color(0xFF12142A), primaryContainer = Color(0xFF2B3170),
+        onPrimaryContainer = Color(0xFFDDE0FF), background = Color(0xFF101218), surface = Color(0xFF101218),
+        surfaceVariant = Color(0xFF1C1F27), onSurfaceVariant = Color(0xFFB9BECC), secondaryContainer = Color(0xFF262A36),
+    ) else lightColorScheme(
+        primary = Brand, onPrimary = Color.White, primaryContainer = Color(0xFFE0E3FF),
+        onPrimaryContainer = Color(0xFF151A63), background = Color(0xFFF7F8FC), surface = Color(0xFFF7F8FC),
+        surfaceVariant = Color(0xFFFFFFFF), onSurfaceVariant = Color(0xFF5A6070), secondaryContainer = Color(0xFFEDEFF7),
+    )
+    MaterialTheme(colorScheme = scheme, content = content)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Preference state helpers
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun boolPref(prefs: Prefs, key: String, def: Boolean): MutableState<Boolean> {
+    val s = remember(key) { mutableStateOf(prefs.sp.getBoolean(key, def)) }
+    return remember(key) {
+        object : MutableState<Boolean> by s {
+            override var value: Boolean
+                get() = s.value
+                set(v) { s.value = v; prefs.put(key, v) }
+        }
+    }
+}
+
+@Composable
+private fun intPref(prefs: Prefs, key: String, def: Int): MutableState<Int> {
+    val s = remember(key) { mutableStateOf(prefs.sp.getInt(key, def)) }
+    return remember(key) {
+        object : MutableState<Int> by s {
+            override var value: Int
+                get() = s.value
+                set(v) { s.value = v; prefs.put(key, v) }
+        }
+    }
+}
+
+@Composable
+private fun strPref(prefs: Prefs, key: String, def: String): MutableState<String> {
+    val s = remember(key) { mutableStateOf(prefs.sp.getString(key, def) ?: def) }
+    return remember(key) {
+        object : MutableState<String> by s {
+            override var value: String
+                get() = s.value
+                set(v) { s.value = v; prefs.put(key, v) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Navigation
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun SettingsRoot(prefs: Prefs, page: MutableState<String>, tick: Int) {
+    BackHandler(enabled = page.value != "home") { page.value = "home" }
+    AnimatedContent(
+        targetState = page.value,
+        transitionSpec = {
+            if (targetState != "home") (slideInHorizontally { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 6 } + fadeOut())
+            else (slideInHorizontally { -it / 6 } + fadeIn()) togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
+        },
+        label = "page",
+    ) { p ->
+        when (p) {
+            "voice" -> Page("Voice typing", { page.value = "home" }) { VoicePage(prefs, tick) }
+            "themes" -> Page("Theme", { page.value = "home" }) { ThemePage(prefs) }
+            "prefs" -> Page("Keys & layout", { page.value = "home" }) { KeysPage(prefs) }
+            "correction" -> Page("Text correction", { page.value = "home" }) { CorrectionPage(prefs) }
+            "feedback" -> Page("Sound & vibration", { page.value = "home" }) { FeedbackPage(prefs) }
+            "clipboard" -> Page("Clipboard", { page.value = "home" }) { ClipboardPage(prefs) }
+            "about" -> Page("About", { page.value = "home" }) { AboutPage() }
+            else -> HomePage(tick) { page.value = it }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Page(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+                .navigationBarsPadding().imePadding()
+        ) {
+            content()
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Home
+// ---------------------------------------------------------------------------------------------
+
+private fun isEnabled(ctx: Context): Boolean {
+    val imm = ctx.getSystemService(InputMethodManager::class.java)
+    return imm.enabledInputMethodList.any { it.packageName == ctx.packageName }
+}
+
+private fun isSelected(ctx: Context): Boolean {
+    val id = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: return false
+    return id.startsWith(ctx.packageName + "/")
+}
+
+private fun hasMic(ctx: Context) =
+    ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+@Composable
+private fun HomePage(tick: Int, open: (String) -> Unit) {
+    val ctx = LocalContext.current
+    var focusTick by remember { mutableIntStateOf(0) }
+    val enabled = remember(tick, focusTick) { isEnabled(ctx) }
+    val selected = remember(tick, focusTick) { isSelected(ctx) }
+    var mic by remember(tick) { mutableStateOf(hasMic(ctx)) }
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { mic = it }
+
+    LazyColumn(
+        Modifier.fillMaxSize().statusBarsPadding().imePadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF6A5AE0), Brand2))).padding(24.dp)
+            ) {
+                Column {
+                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Keyboard, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text("Plume Keyboard", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text("Fast, beautiful typing with voice built in.", color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp)
+                }
+            }
+        }
+        if (!enabled || !selected || !mic) item {
+            Card {
+                Text("Get started", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(12.dp))
+                SetupStep(1, "Turn on Plume in keyboard settings", enabled, "Open") {
+                    ctx.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+                SetupStep(2, "Switch to Plume Keyboard", selected, "Switch", enabledButton = enabled) {
+                    ctx.getSystemService(InputMethodManager::class.java).showInputMethodPicker()
+                    focusTick++
+                }
+                SetupStep(3, "Allow the microphone for voice typing", mic, "Allow") {
+                    micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+        }
+        item {
+            var text by remember { mutableStateOf("") }
+            OutlinedTextField(
+                value = text, onValueChange = { text = it; focusTick++ },
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                placeholder = { Text("Try your keyboard here") }, minLines = 2,
+            )
+        }
+        item {
+            Card(padding = 4.dp) {
+                NavRow(Icons.Rounded.Mic, "Voice typing", "Mic, language, offline, punctuation", highlight = true) { open("voice") }
+                NavRow(Icons.Rounded.Palette, "Theme", "7 themes, key borders") { open("themes") }
+                NavRow(Icons.Rounded.Keyboard, "Keys & layout", "Number row, height, one-handed") { open("prefs") }
+                NavRow(Icons.Rounded.Spellcheck, "Text correction", "Suggestions, autocorrect, capitals") { open("correction") }
+                NavRow(Icons.Rounded.Vibration, "Sound & vibration", "Key haptics and clicks") { open("feedback") }
+                NavRow(Icons.Rounded.ContentPaste, "Clipboard", "History and pinned items") { open("clipboard") }
+                NavRow(Icons.Rounded.Info, "About", "Version and licences") { open("about") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetupStep(n: Int, label: String, done: Boolean, action: String, enabledButton: Boolean = true, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(30.dp).clip(CircleShape)
+                .background(if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (done) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
+            else Text("$n", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        }
+        Text(label, Modifier.weight(1f).padding(horizontal = 12.dp), fontSize = 15.sp)
+        if (!done) FilledTonalButton(onClick = onClick, enabled = enabledButton, contentPadding = PaddingValues(horizontal = 16.dp)) { Text(action) }
+    }
+}
+
+@Composable
+private fun Card(padding: androidx.compose.ui.unit.Dp = 18.dp, content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant).padding(padding)
+    ) { content() }
+}
+
+@Composable
+private fun NavRow(icon: ImageVector, title: String, subtitle: String, highlight: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
+                .background(if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, tint = if (highlight) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Building blocks for setting pages
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Text(title, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+        modifier = Modifier.padding(start = 8.dp, top = 18.dp, bottom = 8.dp))
+    Card(padding = 4.dp) { content() }
+}
+
+@Composable
+private fun SwitchRow(title: String, subtitle: String? = null, state: MutableState<Boolean>, enabled: Boolean = true) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .clickable(enabled = enabled) { state.value = !state.value }.padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, fontSize = 16.sp, color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = state.value, onCheckedChange = { state.value = it }, enabled = enabled)
+    }
+}
+
+@Composable
+private fun SliderRow(title: String, state: MutableState<Int>, range: IntRange, step: Int, label: (Int) -> String, enabled: Boolean = true) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Row {
+            Text(title, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Text(label(state.value), fontSize = 14.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+        }
+        Slider(
+            value = state.value.toFloat(),
+            onValueChange = { state.value = (Math.round(it / step) * step).coerceIn(range.first, range.last) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = ((range.last - range.first) / step - 1).coerceAtLeast(0),
+            enabled = enabled,
+        )
+    }
+}
+
+@Composable
+private fun ActionRow(title: String, subtitle: String? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp)
+            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ChoiceRow(title: String, state: MutableState<String>, options: List<Pair<String, String>>) {
+    var open by remember { mutableStateOf(false) }
+    ActionRow(title, options.firstOrNull { it.first == state.value }?.second ?: state.value) { open = true }
+    if (open) AlertDialog(
+        onDismissRequest = { open = false },
+        confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } },
+        title = { Text(title) },
+        text = {
+            LazyColumn(Modifier.height(420.dp)) {
+                items(options) { (value, name) ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .clickable { state.value = value; open = false }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = state.value == value, onClick = { state.value = value; open = false })
+                        Text(name, fontSize = 16.sp)
+                    }
+                }
+            }
+        },
+    )
+}
+
+// ---------------------------------------------------------------------------------------------
+// Voice typing
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun VoicePage(prefs: Prefs, tick: Int) {
+    val ctx = LocalContext.current
+    val enabled = boolPref(prefs, Prefs.VOICE_ENABLED, true)
+    var mic by remember(tick) { mutableStateOf(hasMic(ctx)) }
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { mic = it }
+    val available = remember(tick) { SpeechRecognizer.isRecognitionAvailable(ctx) }
+
+    // Status card
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Mic, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text("Tap the mic on the keyboard", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text("It sits at the right end of the row above the keys.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        StatusLine("Microphone", if (mic) "Allowed" else "Not allowed", mic)
+        StatusLine("Speech service", if (available) "Ready" else "Not found", available)
+        if (!mic) {
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }, modifier = Modifier.fillMaxWidth()) { Text("Allow microphone") }
+        }
+        if (!available) {
+            Spacer(Modifier.height(6.dp))
+            Text("Voice typing uses your phone's speech service. Install or turn on the Google app or Speech Recognition & Synthesis.",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+
+    Section("General") {
+        SwitchRow("Voice typing", "Show the mic icon on the keyboard", enabled)
+        ChoiceRow("Language", strPref(prefs, Prefs.VOICE_LANG, ""), Languages.all)
+        ChoiceRow("Second language", strPref(prefs, Prefs.VOICE_LANG2, ""),
+            listOf("" to "None") + Languages.all.drop(1))
+        Text("With a second language, tap the language button on the voice screen to switch.",
+            fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp))
+        Spacer(Modifier.height(8.dp))
+    }
+
+    Section("Recognition") {
+        SwitchRow("Prefer offline recognition", "Uses downloaded languages on the phone when possible", boolPref(prefs, Prefs.VOICE_OFFLINE, false), enabled.value)
+        ActionRow("Offline languages & speech service", "Download languages for offline use") {
+            val intents = listOf(
+                Intent("com.google.android.speech.embedded.MANAGE_LANGUAGES"),
+                Intent(Settings.ACTION_VOICE_INPUT_SETTINGS),
+                Intent(Settings.ACTION_SETTINGS),
+            )
+            for (i in intents) {
+                try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); break } catch (_: Exception) {}
+            }
+        }
+        SwitchRow("Show words as you speak", "Live text appears in the field while you talk", boolPref(prefs, Prefs.VOICE_LIVE, true), enabled.value)
+        SwitchRow("Keep listening", "Continuous dictation until you tap pause", boolPref(prefs, Prefs.VOICE_CONTINUOUS, false), enabled.value)
+        SliderRow("Stop after silence", intPref(prefs, Prefs.VOICE_SILENCE, 2000), 1000..5000, 500,
+            { "%.1f s".format(it / 1000f) }, enabled.value)
+    }
+
+    Section("Text formatting") {
+        SwitchRow("Spoken punctuation", "Say \"comma\", \"period\", \"question mark\", \"new line\"", boolPref(prefs, Prefs.VOICE_PUNCT, true), enabled.value)
+        SwitchRow("Auto capitals & spacing", "Capitalise sentences and add spaces between phrases", boolPref(prefs, Prefs.VOICE_FORMAT, true), enabled.value)
+        SwitchRow("Hide offensive words", "Masks offensive words (Android 13 and later)", boolPref(prefs, Prefs.VOICE_MASK, false), enabled.value)
+    }
+
+    Section("Feedback") {
+        SwitchRow("Vibrate on start and stop", null, boolPref(prefs, Prefs.VOICE_HAPTIC, true), enabled.value)
+    }
+
+    Section("Try it") {
+        var text by remember { mutableStateOf("") }
+        OutlinedTextField(
+            value = text, onValueChange = { text = it },
+            modifier = Modifier.fillMaxWidth().padding(10.dp), shape = RoundedCornerShape(16.dp),
+            placeholder = { Text("Tap here, then tap the mic on Plume") }, minLines = 3,
+        )
+    }
+}
+
+@Composable
+private fun StatusLine(label: String, value: String, ok: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (ok) Icon(Icons.Rounded.CheckCircle, null, tint = Color(0xFF2EAD67), modifier = Modifier.size(18.dp))
+        Text(value, Modifier.padding(start = 6.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            color = if (ok) Color(0xFF2EAD67) else Color(0xFFD9534F))
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Theme
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun ThemePage(prefs: Prefs) {
+    val theme = strPref(prefs, Prefs.THEME, "system")
+    val borders = boolPref(prefs, Prefs.KEY_BORDERS, true)
+    val ctx = LocalContext.current
+    val options = listOf("system" to "Match phone") + KbTheme.ALL.map { it.id to it.name }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = Modifier.fillMaxWidth().height(((options.size + 1) / 2 * 150).dp),
+        userScrollEnabled = false,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(options) { (id, name) ->
+            val t = KbTheme.resolve(ctx, id)
+            val sel = theme.value == id
+            Column(
+                Modifier.clip(RoundedCornerShape(20.dp))
+                    .border(BorderStroke(if (sel) 3.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(20.dp))
+                    .clickable { theme.value = id }.padding(8.dp)
+            ) {
+                MiniKeyboard(t, borders.value)
+                Row(Modifier.padding(top = 8.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    if (sel) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+    Section("Keys") {
+        SwitchRow("Key borders", "Off gives a flat, borderless look", borders)
+    }
+}
+
+@Composable
+private fun MiniKeyboard(t: KbTheme, borders: Boolean) {
+    Column(
+        Modifier.fillMaxWidth().aspectRatio(1.7f).clip(RoundedCornerShape(14.dp)).background(Color(t.bg)).padding(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val rows = listOf(10 to 0f, 9 to 0.05f, 9 to 0f)
+        rows.forEachIndexed { r, (n, _) ->
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                repeat(n) { i ->
+                    val fn = r == 2 && (i == 0 || i == n - 1)
+                    Box(Modifier.weight(if (fn) 1.4f else 1f).fillMaxSize().clip(RoundedCornerShape(3.dp))
+                        .background(if (borders || fn) Color(if (fn) t.keyFn else t.key) else Color.Transparent))
+                }
+            }
+        }
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Box(Modifier.weight(1.4f).fillMaxSize().clip(RoundedCornerShape(3.dp)).background(Color(t.keyFn)))
+            Box(Modifier.weight(5f).fillMaxSize().clip(RoundedCornerShape(3.dp)).background(if (borders) Color(t.key) else Color(t.keyFn).copy(alpha = 0.4f)))
+            Box(Modifier.weight(1.4f).fillMaxSize().clip(RoundedCornerShape(3.dp)).background(Color(t.accent)))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Other pages
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun KeysPage(prefs: Prefs) {
+    Section("Layout") {
+        SwitchRow("Number row", "Always show 1–0 above the letters", boolPref(prefs, Prefs.NUMBER_ROW, false))
+        SwitchRow("Emoji key", "Show the emoji key next to the space bar", boolPref(prefs, Prefs.EMOJI_KEY, true))
+        SwitchRow("Long-press for symbols", "Show symbol hints on letter keys", boolPref(prefs, Prefs.SYMBOL_HINTS, true))
+        ChoiceRow("One-handed mode", strPref(prefs, Prefs.ONE_HANDED, "off"),
+            listOf("off" to "Off", "right" to "Right hand", "left" to "Left hand"))
+        SliderRow("Keyboard height", intPref(prefs, Prefs.KEY_HEIGHT, 100), 80..130, 5, { "$it%" })
+    }
+    Section("Keys") {
+        SwitchRow("Popup on key press", "Show a larger letter above your finger", boolPref(prefs, Prefs.POPUP_ON_PRESS, true))
+        SliderRow("Long-press delay", intPref(prefs, Prefs.LONG_PRESS_MS, 300), 150..700, 50, { "$it ms" })
+    }
+    Text("Tips: slide on the space bar to move the cursor. Swipe left from delete to remove whole words. Long-press the space bar to switch keyboards.",
+        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+}
+
+@Composable
+private fun CorrectionPage(prefs: Prefs) {
+    val ctx = LocalContext.current
+    var cleared by remember { mutableStateOf(false) }
+    Section("Suggestions") {
+        SwitchRow("Show suggestions", "Word suggestions above the keys", boolPref(prefs, Prefs.SUGGESTIONS, true))
+        SwitchRow("Autocorrect", "Fix typos when you press space or punctuation. Press delete right after to undo", boolPref(prefs, Prefs.AUTO_CORRECT, true))
+        SwitchRow("Learn new words", "Remembers words you type, on this phone only", boolPref(prefs, Prefs.LEARN_WORDS, true))
+        ActionRow("Clear learned words", if (cleared) "Cleared" else "Long-press a suggestion to forget one word") {
+            Dictionary.get(ctx).clearLearned(); cleared = true
+        }
+    }
+    Section("Corrections") {
+        SwitchRow("Auto-capitalisation", "Capitalise the first word of each sentence", boolPref(prefs, Prefs.AUTO_CAP, true))
+        SwitchRow("Double-space period", "Tap space twice to type a full stop and space", boolPref(prefs, Prefs.DOUBLE_SPACE, true))
+    }
+}
+
+@Composable
+private fun FeedbackPage(prefs: Prefs) {
+    val vib = boolPref(prefs, Prefs.VIBRATE, true)
+    val snd = boolPref(prefs, Prefs.SOUND, false)
+    Section("Vibration") {
+        SwitchRow("Vibrate on key press", null, vib)
+        SliderRow("Strength", intPref(prefs, Prefs.VIBRATE_STRENGTH, 35), 5..100, 5, { "$it" }, vib.value)
+    }
+    Section("Sound") {
+        SwitchRow("Sound on key press", null, snd)
+        SliderRow("Volume", intPref(prefs, Prefs.SOUND_VOLUME, 40), 5..100, 5, { "$it%" }, snd.value)
+    }
+}
+
+@Composable
+private fun ClipboardPage(prefs: Prefs) {
+    val ctx = LocalContext.current
+    var cleared by remember { mutableStateOf(false) }
+    Section("Clipboard") {
+        SwitchRow("Clipboard history", "Keep text you copy so you can paste it later. Stored on this phone only", boolPref(prefs, Prefs.CLIPBOARD, true))
+        ActionRow("Clear clipboard history", if (cleared) "Cleared (pinned items kept)" else "Pinned items are kept") {
+            ClipStore.get(ctx).clear(); cleared = true
+        }
+    }
+    Text("Open the clipboard from the toolbar above the keys. Recently copied text also shows as a one-tap paste chip.",
+        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+}
+
+@Composable
+private fun AboutPage() {
+    val ctx = LocalContext.current
+    val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
+    Card {
+        Text("Plume Keyboard $version", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        Spacer(Modifier.height(6.dp))
+        Text("Everything you type stays on your phone. Plume has no internet permission. Voice typing goes through your phone's own speech service.",
+            fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Section("Open-source licences") {
+        Text("Icons: Material Icons by Google, Apache License 2.0.\nWord list: wordfreq by Robyn Speer, data under CC BY-SA 4.0.",
+            fontSize = 13.5.sp, modifier = Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ActionRow("wordfreq on GitHub") {
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/rspeer/wordfreq"))) }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Text("Made with care.", Modifier.fillMaxWidth().padding(8.dp), textAlign = TextAlign.Center,
+        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
