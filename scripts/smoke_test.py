@@ -65,8 +65,19 @@ def tap(text=None, desc=None, contains=False, required=True, index=0):
         print("NOT FOUND", text, desc)
     return False
 
+def in_app():
+    out = adb("shell", "dumpsys", "activity", "activities", check=False)
+    m = re.search(r"mResumedActivity.*?\{[^}]*\}", out) or re.search(r"topResumedActivity.*", out)
+    return bool(m and "com.taskflow.app" in m.group(0))
+
+def ensure_app():
+    if not in_app():
+        print("app left foreground; relaunching")
+        launch(PKG); time.sleep(3)
+
 def back():
     adb("shell", "input", "keyevent", "4"); time.sleep(1)
+    ensure_app()
 
 def swipe_up():
     adb("shell", "input", "swipe", "540", "1800", "540", "700", "350"); time.sleep(1)
@@ -172,14 +183,17 @@ tap(desc="Mark as completed"); shot("15_completed_with_undo")
 tap(text="Undo", required=False); time.sleep(1)
 
 # Task detail
-tap(desc="Task Finalize Q1 roadmap", contains=True); shot("16_task_detail")
+ensure_app()
+find_text("Task Client presentation", scrolls=2)
+tap(desc="Task Client presentation", contains=True); shot("16_task_detail")
 swipe_up(); shot("17_task_detail_bottom")
 back(); time.sleep(1)
 if any(n.get("text") == "Discard changes?" for n in nodes()): tap(text="Discard")
 
 # Long-press actions
+ensure_app()
 for n in nodes():
-    if "Task Pay rent" in n.get("content-desc", ""):
+    if "Task Team stand-up notes" in n.get("content-desc", ""):
         x, y = center(n); adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "900"); time.sleep(1.5); break
 shot("18_long_press_actions")
 back()
@@ -190,6 +204,7 @@ tap(text="This occurrence", required=False); shot("19b_after_delete_occurrence")
 tap(text="Undo", required=False)
 
 # Calendar
+ensure_app()
 tap(text="Calendar"); shot("20_calendar")
 tap(desc="Next month"); shot("21_calendar_next_month"); tap(text="Today", required=False)
 
