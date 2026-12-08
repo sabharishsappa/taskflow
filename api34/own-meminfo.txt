@@ -1,0 +1,30 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 165864 Realtime: 165864
+
+** MEMINFO in pid 4851 [com.sappa.ramlens] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    69571    69552        4       21    70836   121000    63334    52839
+  Dalvik Heap     5903     5884        4       87     6828     6469     3235     3234
+ Dalvik Other      672      568        0        3     1080                           
+        Stack      516      516        0        0      520                           
+       Ashmem      349      192        0        0     1040                           
+    Other dev       12        4        8        0      252                           
+     .so mmap     2049      260       72        2    35688                           
+    .jar mmap      851        0       64        0    27372                           
+    .apk mmap      776        0        0        0     3060                           
+    .ttf mmap      263        0      172        0      752                           
+    .dex mmap      161        4      152        0      860                           
+    .oat mmap      421        0        0        0    13664                           
+    .art mmap      836      532       24      101    19504                           
+   Other mmap       28        8        0        0     1112                           
+      Unknown      486      484        0        0      856                           
+        TOTAL    83108    78004      500      214   183424   127469    66569    56073
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:     6440                          26332
+         Native Heap:    69552                          70836
+                Code:      724                          81620

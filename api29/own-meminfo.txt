@@ -1,0 +1,30 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 143642 Realtime: 143642
+
+** MEMINFO in pid 6308 [com.sappa.ramlens] **
+                   Pss  Private  Private  SwapPss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------
+  Native Heap    34551    34412        0      205    37396    34843     2552
+  Dalvik Heap     4061     4044        0       46     3379     1690     1689
+ Dalvik Other      423      360        0       63                           
+        Stack       44       44        0        0                           
+       Ashmem        5        0        0        0                           
+    Other dev       16        0       16        0                           
+     .so mmap     2147      168      252       19                           
+    .jar mmap      927        0       16        0                           
+    .apk mmap      651        0       16        0                           
+    .ttf mmap      606        0      436        0                           
+    .dex mmap      164        4      160        0                           
+    .oat mmap      887        0       12        0                           
+    .art mmap     1211      824        4       48                           
+   Other mmap      362      112       36        0                           
+      Unknown      865      864        0        0                           
+        TOTAL    47301    40832      948      381    40775    36533     4241
+ 
+ App Summary
+                       Pss(KB)
+                        ------
+           Java Heap:     4872
+         Native Heap:    34412
+                Code:     1064

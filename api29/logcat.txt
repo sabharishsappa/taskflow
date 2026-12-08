@@ -1,0 +1,60 @@
+12-08 11:11:40.968  1761  1761 V installd: DexInv: --- END '/data/app/com.sappa.ramlens-bTm_ojfB1kakQVCp4U5dQg==/base.apk' (success) ---
+12-08 11:11:41.831  1912  3299 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.sappa.ramlens/.ui.MainActivity} from uid 2000
+12-08 11:11:42.105  1912  1939 I ActivityManager: Start proc 4024:com.sappa.ramlens/u0a146 for activity {com.sappa.ramlens/com.sappa.ramlens.ui.MainActivity}
+12-08 11:11:43.273  1912  1912 I NotificationService: Cannot find enqueued record for key: 0|com.sappa.ramlens|41|null|10146
+12-08 11:11:42.600  4024  4024 W RenderThread: type=1400 audit(0.0:25): avc: denied { write } for name="property_service" dev="tmpfs" ino=6995 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:property_socket:s0 tclass=sock_file permissive=0 app=com.sappa.ramlens
+12-08 11:11:46.582  1912  1937 I ActivityTaskManager: Displayed com.sappa.ramlens/.ui.MainActivity: +1s621ms
+12-08 11:11:49.799  2053  4412 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.sappa.ramlens flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-08 11:11:49.801  2053  3642 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.sappa.ramlens flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-08 11:11:50.893  2252  4467 I ChromeSync: [Sync,SyncIntentOperation] Handling the intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.sappa.ramlens flg=0x4000010 cmp=com.google.android.gms/.chimera.GmsIntentOperationService (has extras) }.
+12-08 11:11:51.112  2252  4468 I FontLog : Package com.sappa.ramlens has no metadata [CONTEXT service_id=132 ]
+12-08 11:11:51.259  1912  2508 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.sappa.ramlens/.ui.MainActivity (has extras)} from uid 2000
+12-08 11:11:51.331  1912  2186 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.sappa.ramlens flg=0x4000010 (has extras) } to com.google.android.packageinstaller/com.android.packageinstaller.PackageInstalledReceiver
+12-08 11:11:51.392  1912  1938 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.sappa.ramlens flg=0x4000010 (has extras) } to com.android.musicfx/.Compatibility$Receiver
+12-08 11:11:51.392  1912  1938 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.sappa.ramlens flg=0x4000010 (has extras) } to com.google.android.apps.enterprise.dmagent/.AppUpdateReceiver
+12-08 11:11:51.392  1912  1938 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.sappa.ramlens flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+12-08 11:11:51.394  1912  1938 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.sappa.ramlens flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+12-08 11:11:51.394  1912  1938 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.sappa.ramlens flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+12-08 11:11:51.395  1912  1938 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.sappa.ramlens flg=0x4000010 (has extras) } to com.google.android.googlequicksearchbox/com.google.android.apps.gsa.googlequicksearchbox.GelStubAppWatcher
+12-08 11:11:51.395  1912  1938 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.sappa.ramlens flg=0x4000010 (has extras) } to com.google.android.ims/.receivers.RcsAutoStartReceiver
+12-08 11:11:51.695  2252  4467 I ChromeSync: [Persistence,AffiliationManager] One of affiliation or grouping data for android://An6wCzu8jabY1nqcAzoQvYWaRniJUcGxWFHAXUYZ1BTBrno8HQNNYRzgyyT0ZpMZFqHcprkHIoebqoMOh6nI-Q==@com.sappa.ramlens/ was not found. Marking affiliation data as stale...
+12-08 11:11:56.911  1912  2090 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.sappa.ramlens/.ui.MainActivity (has extras)} from uid 2000
+12-08 11:12:23.238  1912  3322 I ActivityManager: Force stopping com.sappa.ramlens appid=10146 user=0: from pid 6300
+12-08 11:12:23.238  1912  3322 I ActivityManager: Killing 4024:com.sappa.ramlens/u0a146 (adj 200): stop com.sappa.ramlens
+12-08 11:12:23.242  1912  3322 W ActivityManager: Scheduling restart of crashed service com.sappa.ramlens/.MonitorService in 1000ms
+12-08 11:12:23.243  1912  3322 W ActivityTaskManager: Force removing ActivityRecord{a3017a3 u0 com.sappa.ramlens/.ui.MainActivity t6 f}: app died, no saved state
+12-08 11:12:23.285  1912  3322 I ActivityManager:   Force stopping service ServiceRecord{fafbb18 u0 com.sappa.ramlens/.MonitorService}
+12-08 11:12:23.364  1912  2090 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.sappa.ramlens/.ui.MainActivity} from uid 2000
+12-08 11:12:23.454  1912  1939 I ActivityManager: Start proc 6308:com.sappa.ramlens/u0a146 for activity {com.sappa.ramlens/com.sappa.ramlens.ui.MainActivity}
+12-08 11:12:24.378  1912  1937 I ActivityTaskManager: Displayed com.sappa.ramlens/.ui.MainActivity: +992ms
+12-08 11:12:23.560  6308  6308 W RenderThread: type=1400 audit(0.0:33): avc: denied { write } for name="property_service" dev="tmpfs" ino=6995 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:property_socket:s0 tclass=sock_file permissive=0 app=com.sappa.ramlens
+12-08 11:12:36.384  6515  6515 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-08 11:12:36.396  6515  6515 I AndroidRuntime: Using default boot image
+12-08 11:12:36.396  6515  6515 I AndroidRuntime: Leaving lock profiling enabled
+12-08 11:12:36.580  6515  6515 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-08 11:12:37.028  6515  6515 D AndroidRuntime: Shutting down VM
+12-08 11:12:39.294  1912  2186 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.sappa.ramlens/.ui.MainActivity (has extras)} from uid 2000
+12-08 11:12:39.315  6308  6314 I m.sappa.ramlen: Compiler allocated 4114KB to compile void com.sappa.ramlens.ui.MainActivity.m()
+12-08 11:12:47.521  6563  6563 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-08 11:12:47.523  6563  6563 I AndroidRuntime: Using default boot image
+12-08 11:12:47.523  6563  6563 I AndroidRuntime: Leaving lock profiling enabled
+12-08 11:12:47.563  6563  6563 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-08 11:12:48.013  6563  6563 D AndroidRuntime: Shutting down VM
+12-08 11:12:50.217  1912  2186 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.sappa.ramlens/.ui.MainActivity (has extras)} from uid 2000
+12-08 11:13:02.409  6639  6639 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-08 11:13:02.411  6639  6639 I AndroidRuntime: Using default boot image
+12-08 11:13:02.411  6639  6639 I AndroidRuntime: Leaving lock profiling enabled
+12-08 11:13:02.446  6639  6639 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-08 11:13:02.875  6639  6639 D AndroidRuntime: Shutting down VM
+12-08 11:13:05.102  6655  6655 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-08 11:13:05.103  6655  6655 I AndroidRuntime: Using default boot image
+12-08 11:13:05.103  6655  6655 I AndroidRuntime: Leaving lock profiling enabled
+12-08 11:13:05.138  6655  6655 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-08 11:13:05.581  6655  6655 D AndroidRuntime: Shutting down VM
+12-08 11:13:07.755  1912  3312 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.sappa.ramlens/.ui.MainActivity (has extras)} from uid 2000
+12-08 11:13:11.948  6688  6688 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-08 11:13:11.950  6688  6688 I AndroidRuntime: Using default boot image
+12-08 11:13:11.950  6688  6688 I AndroidRuntime: Leaving lock profiling enabled
+12-08 11:13:11.985  6688  6688 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-08 11:13:12.473  6688  6688 D AndroidRuntime: Shutting down VM
+12-08 11:13:24.037  1912  2432 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.sappa.ramlens/.ui.MainActivity (has extras)} from uid 2000

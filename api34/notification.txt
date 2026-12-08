@@ -1,0 +1,4 @@
+    NotificationRecord(0x08356b31: pkg=com.sappa.ramlens user=UserHandle{0} id=41 tag=null importance=2 key=0|com.sappa.ramlens|41|null|10192: Notification(channel=ram_low shortcut=null contentView=com.sappa.ramlens/0x7f040000 vibrate=null sound=null defaults=0x0 flags=0x16a color=0xff5b7cfa category=status actions=1 vis=PUBLIC publicVersion=Notification(channel=ram_low shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x0 color=0x00000000 vis=PRIVATE)))
+      uid=10192 userId=0
+      opPkg=com.sappa.ramlens
+      icon=Icon(typ=BITMAP size=63x63)

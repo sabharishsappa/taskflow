@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.sappa.ramlens.ParsersTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-08T11:09:33" hostname="runnervm5g69j" time="0.053">
+  <properties/>
+  <testcase name="sizeValues" classname="com.sappa.ramlens.ParsersTest" time="0.013"/>
+  <testcase name="batteryStats" classname="com.sappa.ramlens.ParsersTest" time="0.025"/>
+  <testcase name="states" classname="com.sappa.ramlens.ParsersTest" time="0.0"/>
+  <testcase name="uids" classname="com.sappa.ramlens.ParsersTest" time="0.0"/>
+  <testcase name="marketedSize" classname="com.sappa.ramlens.ParsersTest" time="0.001"/>
+  <testcase name="meminfo" classname="com.sappa.ramlens.ParsersTest" time="0.0"/>
+  <testcase name="hourSplit" classname="com.sappa.ramlens.ParsersTest" time="0.002"/>
+  <testcase name="activityProcesses" classname="com.sappa.ramlens.ParsersTest" time="0.008"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

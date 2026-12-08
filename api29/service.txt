@@ -1,0 +1,2 @@
+  * ServiceRecord{55a1049 u0 com.sappa.ramlens/.MonitorService}
+    isForeground=true foregroundId=41 foregroundNoti=Notification(channel=ram_low pri=0 contentView=com.sappa.ramlens/0x7f040000 vibrate=null sound=null defaults=0x0 flags=0x16a color=0xff5b7cfa category=status actions=1 vis=PUBLIC publicVersion=Notification(channel=ram_low pri=0 contentView=null vibrate=null sound=null defaults=0x0 flags=0x0 color=0x00000000 vis=PRIVATE))
