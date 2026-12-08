@@ -70,6 +70,21 @@ class EmojiPanel(context: Context, private val theme: KbTheme, private val onEmo
     private var current: List<String> = emptyList()
     private val tabs = ArrayList<ImageView>()
 
+    private val adapter = object : BaseAdapter() {
+        override fun getCount() = current.size
+        override fun getItem(position: Int) = current[position]
+        override fun getItemId(position: Int) = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            val tv = (convertView as? TextView) ?: TextView(context).apply {
+                textSize = 26f; gravity = Gravity.CENTER
+                layoutParams = android.widget.AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpi(48f))
+            }
+            tv.text = current[position]
+            return tv
+        }
+    }
+
+
     init {
         orientation = VERTICAL
         setBackgroundColor(theme.bg)
@@ -133,19 +148,6 @@ class EmojiPanel(context: Context, private val theme: KbTheme, private val onEmo
         grid.setSelection(0)
     }
 
-    private val adapter = object : BaseAdapter() {
-        override fun getCount() = current.size
-        override fun getItem(position: Int) = current[position]
-        override fun getItemId(position: Int) = position.toLong()
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-            val tv = (convertView as? TextView) ?: TextView(context).apply {
-                textSize = 26f; gravity = Gravity.CENTER
-                layoutParams = android.widget.AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpi(48f))
-            }
-            tv.text = current[position]
-            return tv
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------------------------

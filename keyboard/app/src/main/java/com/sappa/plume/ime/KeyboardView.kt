@@ -90,7 +90,7 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
     private val icons = HashMap<Int, Drawable>()
     private fun icon(res: Int): Drawable = icons.getOrPut(res) { ContextCompat.getDrawable(context, res)!!.mutate() }
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val touchSlop = dp(9f)
     private val sideWidthFraction = 0.16f
 
@@ -260,7 +260,7 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
                 if (mode != Mode.NORMAL) return
                 box?.let { listener?.onKey(it.key, null) }
                 count++
-                handler.postDelayed(this, if (count > 12) 35 else 65)
+                mainHandler.postDelayed(this, if (count > 12) 35 else 65)
             }
         }
     }
@@ -338,14 +338,14 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
         when (k.type) {
             KeyType.CHAR, KeyType.TEXT -> {
                 if (popupOnPress) showBubble(b)
-                if (k.popup.isNotEmpty() || k.hint != null) handler.postDelayed(p.longPress, longPressMs)
+                if (k.popup.isNotEmpty() || k.hint != null) mainHandler.postDelayed(p.longPress, longPressMs)
             }
             KeyType.DELETE -> {
                 listener?.onKey(k, null)
-                handler.postDelayed(p.repeat, 380)
+                mainHandler.postDelayed(p.repeat, 380)
             }
             KeyType.SHIFT -> listener?.onKey(k, null)
-            KeyType.SPACE -> handler.postDelayed(p.longPress, 550)
+            KeyType.SPACE -> mainHandler.postDelayed(p.longPress, 550)
             else -> Unit
         }
     }
@@ -372,23 +372,23 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
             }
             Mode.NORMAL -> when (b.key.type) {
                 KeyType.SPACE -> if (abs(dx) > touchSlop * 1.3f) {
-                    handler.removeCallbacks(p.longPress); p.mode = Mode.SPACE_DRAG
+                    mainHandler.removeCallbacks(p.longPress); p.mode = Mode.SPACE_DRAG
                     p.lastSteps = 0
                 }
                 KeyType.DELETE -> if (dx < -touchSlop * 2.2f) {
-                    handler.removeCallbacks(p.repeat); p.mode = Mode.DELETE_SWIPE; p.lastWords = 0
+                    mainHandler.removeCallbacks(p.repeat); p.mode = Mode.DELETE_SWIPE; p.lastWords = 0
                     listener?.onDeleteSwipe(0)
                 }
                 KeyType.CHAR, KeyType.TEXT -> {
                     val now = boxAt(x, y)
                     if (now != null && now !== b && (now.key.type == KeyType.CHAR || now.key.type == KeyType.TEXT)) {
                         // Slide to a neighbouring key: the key under the finger is typed on release.
-                        handler.removeCallbacks(p.longPress)
+                        mainHandler.removeCallbacks(p.longPress)
                         pressedKeys -= b.key
                         p.box = now
                         pressedKeys += now.key
                         if (popupOnPress) showBubble(now)
-                        if (now.key.popup.isNotEmpty() || now.key.hint != null) handler.postDelayed(p.longPress, longPressMs)
+                        if (now.key.popup.isNotEmpty() || now.key.hint != null) mainHandler.postDelayed(p.longPress, longPressMs)
                         invalidate()
                     }
                 }
@@ -399,8 +399,8 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
     }
 
     private fun release(p: Ptr, commit: Boolean) {
-        handler.removeCallbacks(p.longPress)
-        handler.removeCallbacks(p.repeat)
+        mainHandler.removeCallbacks(p.longPress)
+        mainHandler.removeCallbacks(p.repeat)
         val b = p.box
         if (b != null) {
             pressedKeys -= b.key
@@ -461,7 +461,7 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
     }
 
     fun cancelAll() {
-        pointers.values.forEach { handler.removeCallbacks(it.longPress); handler.removeCallbacks(it.repeat) }
+        pointers.values.forEach { mainHandler.removeCallbacks(it.longPress); mainHandler.removeCallbacks(it.repeat) }
         pointers.clear(); pressedKeys.clear()
         overlay.showPreview(null, null, null)
         invalidate()
