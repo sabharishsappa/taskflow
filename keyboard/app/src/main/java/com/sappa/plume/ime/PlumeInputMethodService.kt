@@ -447,6 +447,7 @@ class PlumeInputMethodService : InputMethodService(),
                 lastAutoCorrectArmed = true
             }
         }
+        if (suggestionsAllowed && (out == "i" || out.startsWith("i'"))) out = "I" + out.substring(1)
         ic.commitText(out, 1)
         if (prefs.learnWords && suggestionsAllowed) dict.learn(out)
         composing.setLength(0)

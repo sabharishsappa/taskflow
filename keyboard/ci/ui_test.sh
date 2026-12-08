@@ -37,7 +37,15 @@ IFS=';' read -ra groups <<< "$TAPS"
 i=2
 for g in "${groups[@]}"; do
   name=${g%%:*}; coords=${g#*:}
-  for c in $coords; do adb shell input tap ${c/,/ }; sleep 0.25; done
+  for c in $coords; do
+    case "$c" in
+      H:*) xy=${c#H:}; adb shell input swipe ${xy/,/ } ${xy/,/ } 3500 & sleep 1.2 ;;
+      T:*) tap_text "$(echo ${c#T:} | tr '_' ' ')"; sleep 1.5 ;;
+      K:*) adb shell input keyevent ${c#K:}; sleep 1 ;;
+      W:*) sleep ${c#W:} ;;
+      *) adb shell input tap ${c/,/ }; sleep 0.3 ;;
+    esac
+  done
   shot "$(printf '%02d' $i)_$name" 1.5
   i=$((i+1))
 done
