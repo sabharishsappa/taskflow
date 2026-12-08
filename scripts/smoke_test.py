@@ -113,10 +113,10 @@ if os.path.exists(OLD_APK) and NEW_APK and os.path.exists(NEW_APK):
     if "Success" not in out:
         failures.append("upgrade install failed: " + out.strip())
     launch(REL); time.sleep(6)
-    shot("u2_version2_after_upgrade")
+    shot("u2_version3_after_upgrade")
     if not find_text("Finalize Q1 product roadmap"):
         failures.append("upgrade lost a 1.0.0 task")
-    shot("u3_version2_after_upgrade_scrolled")
+    shot("u3_version3_after_upgrade_scrolled")
     adb("shell", "am", "force-stop", REL)
 else:
     print("skipping upgrade check", OLD_APK, NEW_APK)
@@ -126,52 +126,94 @@ adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS", check=
 adb("shell", "appops", "set", PKG, "SCHEDULE_EXACT_ALARM", "allow", check=False)
 launch(PKG)
 time.sleep(8)  # first launch seeds sample data
-shot("01_main_by_date")
-swipe_up(); shot("02_main_scrolled")
+shot("01_tasks_by_date")
+swipe_up(); shot("02_tasks_scrolled")
 tap(desc="By category"); shot("03_by_category")
-swipe_up(); shot("04_by_category_scrolled")
+tap(desc="No groups"); shot("03b_no_groups")
 tap(desc="By date")
 
-tap(desc="Filters"); shot("05_filter_sheet")
-tap(text="Work"); tap(text="Finance"); tap(text="Next 7 days"); shot("06_filter_selected")
-tap(text="Done"); shot("07_filtered_list")
-tap(text="Clear all"); shot("08_filters_cleared")
+# Views
+tap(desc="Today view", contains=True); shot("04_today_view")
+tap(desc="Upcoming view", contains=True); shot("04b_upcoming_view")
+tap(desc="Important view", contains=True); shot("04c_important_view")
+tap(desc="All view", contains=True)
 
-tap(desc="Add activity"); shot("09_quick_add")
+# Search
+tap(desc="Search")
+adb("shell", "input", "text", "roadmap"); time.sleep(1); back()
+shot("05_search_roadmap")
+tap(desc="Close search")
+
+# Filters: several categories + priority, combined
+tap(desc="Filters", contains=True); shot("06_filter_sheet")
+tap(desc="Work"); tap(desc="Finance"); tap(desc="High"); shot("07_filter_selected")
+tap(text="Show results"); shot("08_filtered_list")
+tap(desc="Sort and views"); shot("08b_sort_menu"); tap(text="Save current view…"); time.sleep(0.5)
+tap(text="Name, e.g. Work this week", required=False)
+adb("shell", "input", "text", "Work%sand%smoney"); time.sleep(0.5)
+tap(text="Save"); shot("09_saved_view")
+tap(text="Clear all"); shot("10_filters_cleared")
+
+# Quick add
+tap(desc="Add task"); shot("11_quick_add")
 adb("shell", "input", "text", "Prepare%sweekly%sreview"); time.sleep(0.5)
 back()  # hide keyboard
-tap(text="Today"); shot("10a_date_menu"); tap(text="Tomorrow")
-tap(text="Repeat"); shot("10b_repeat_menu"); tap(text="Weekly")
-tap(text="Remind me"); shot("10c_reminder_menu"); tap(text="In 1 hour")
-tap(desc="Work"); tap(desc="Learning")
-shot("10_quick_add_filled")
-tap(text="Add activity"); shot("11_after_add")
+tap(desc="Date"); shot("12a_date_menu"); tap(text="Tomorrow")
+tap(desc="Repeat"); shot("12b_repeat_menu"); tap(text="Custom…"); shot("12c_repeat_editor")
+tap(text="Weekly"); tap(desc="Monday", contains=True, required=False); tap(desc="Friday", contains=True, required=False)
+tap(text="After…"); shot("12d_repeat_editor_filled"); tap(text="Done")
+tap(desc="Priority"); tap(text="Urgent")
+tap(desc="Work")
+shot("13_quick_add_filled")
+tap(text="Add task"); back(); shot("14_after_add")
 
-tap(desc="Mark as completed"); shot("12_completed_with_undo")
-tap(text="Undo", required=False); time.sleep(1); shot("13_after_undo")
+# Complete with undo
+tap(desc="Mark as completed"); shot("15_completed_with_undo")
+tap(text="Undo", required=False); time.sleep(1)
 
-tap(desc="Activity Client presentation", contains=True); shot("14_edit_activity")
-swipe_up(); shot("15_edit_activity_bottom")
+# Task detail
+tap(desc="Task Finalize Q1 roadmap", contains=True); shot("16_task_detail")
+swipe_up(); shot("17_task_detail_bottom")
 back(); time.sleep(1)
+if any(n.get("text") == "Discard changes?" for n in nodes()): tap(text="Discard")
 
-tap(desc="Add activity")
-adb("shell", "input", "text", "Back%sup%sphotos"); back()
-tap(text="Repeat"); tap(text="Custom…"); shot("16_custom_repeat"); tap(text="Done")
-shot("16b_custom_repeat_set")
-tap(text="Add activity")
+# Long-press actions
+for n in nodes():
+    if "Task Pay rent" in n.get("content-desc", ""):
+        x, y = center(n); adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "900"); time.sleep(1.5); break
+shot("18_long_press_actions")
+back()
 
-swipe_left_on("Activity Call the plumber"); shot("17_swipe_delete_undo")
+# Swipe to delete a repeating task asks which occurrences
+swipe_left_on("Task Weekly grocery run"); shot("19_delete_repeating_dialog")
+tap(text="This occurrence", required=False); shot("19b_after_delete_occurrence")
 tap(text="Undo", required=False)
 
-tap(desc="More options"); tap(text="Categories"); shot("18_categories")
-tap(desc="New category"); shot("19_new_category"); back(); back()
-tap(desc="More options"); tap(text="Settings"); shot("20_settings")
-tap(text="Dark"); back(); shot("21_main_dark")
-swipe_up(); shot("21b_main_dark_scrolled")
-tap(desc="By category"); shot("22_by_category_dark")
-tap(desc="Add activity"); back(); shot("23_quick_add_dark"); back()
-if any(n.get("text") == "New activity" for n in nodes()): back()
-tap(desc="Filters"); tap(text="Completed"); tap(text="Done"); shot("24_completed_filter_dark")
+# Calendar
+tap(text="Calendar"); shot("20_calendar")
+tap(desc="Next month"); shot("21_calendar_next_month"); tap(text="Today", required=False)
+
+# Categories
+tap(text="Categories"); shot("22_categories")
+tap(desc="Category Work", contains=True); shot("23_category_work")
+back()
+tap(desc="New category"); shot("24_new_category"); back()
+
+# Settings, archive, Excel and backup entry points
+tap(text="Settings"); shot("25_settings")
+swipe_up(); shot("26_settings_backup")
+swipe_up(); shot("27_settings_excel")
+tap(text="Archived tasks", required=False); shot("28_archive"); back()
+
+# Dark theme
+swipe_up(); swipe_up()
+adb("shell", "input", "swipe", "540", "700", "540", "1900", "300"); adb("shell", "input", "swipe", "540", "700", "540", "1900", "300"); time.sleep(1)
+tap(desc="Dark", contains=True); shot("29_settings_dark")
+tap(text="Tasks"); shot("30_tasks_dark")
+tap(desc="By category"); shot("31_by_category_dark")
+tap(text="Calendar"); shot("32_calendar_dark")
+tap(text="Tasks"); tap(desc="Add task"); back(); shot("33_quick_add_dark"); back()
+tap(desc="Completed view", contains=True); shot("34_completed_dark")
 
 if crashed():
     failures.append("app crashed")

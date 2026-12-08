@@ -4,8 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.taskflow.app.TaskflowApp
-import com.taskflow.app.data.repo.AppSettings
-import com.taskflow.app.domain.TaskStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,8 +26,13 @@ class ReminderReceiver : BroadcastReceiver() {
         runAsync {
             val task = container.database.taskDao().get(taskId) ?: return@runAsync
             val prefs = container.settings.current()
-            if (task.status == TaskStatus.COMPLETED) return@runAsync
-            NotificationHelper.showTask(context, task, kind, AppSettings.SNOOZE_MINUTES, prefs.use24Hour)
+            if (task.status.isDone || task.archived) return@runAsync
+            // Stale alarms (reminder removed or moved since) must not notify.
+            if (kind == ReminderScheduler.KIND_REMINDER) {
+                val rid = intent.data?.lastPathSegment?.toLongOrNull()
+                if (rid != null && container.database.reminderDao().getFor(taskId).none { it.id == rid }) return@runAsync
+            }
+            NotificationHelper.showTask(context, task, kind, prefs.use24Hour)
         }
     }
 
@@ -48,9 +51,10 @@ class NotificationActionReceiver : BroadcastReceiver() {
         container.scheduler.cancelNotification(taskId)
         runAsync {
             when (intent.action) {
-                ACTION_COMPLETE -> container.repository.setCompleted(taskId, true)
+                ACTION_COMPLETE -> container.repository.complete(taskId)
                 ACTION_SNOOZE -> {
-                    container.scheduler.scheduleSnooze(taskId, System.currentTimeMillis() + AppSettings.SNOOZE_MINUTES * 60_000L)
+                    val minutes = container.settings.current().snoozeMinutes
+                    container.repository.snooze(taskId, System.currentTimeMillis() + minutes * 60_000L)
                 }
             }
         }

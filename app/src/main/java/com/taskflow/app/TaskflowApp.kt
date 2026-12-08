@@ -1,6 +1,8 @@
 package com.taskflow.app
 
 import android.app.Application
+import com.taskflow.app.backup.AutoBackupWorker
+import com.taskflow.app.backup.BackupManager
 import com.taskflow.app.data.db.AppDatabase
 import com.taskflow.app.data.repo.SettingsRepository
 import com.taskflow.app.data.repo.TaskRepository
@@ -17,6 +19,8 @@ class AppContainer(app: Application) {
     val settings = SettingsRepository(app)
     val scheduler = ReminderScheduler(app, database)
     val repository = TaskRepository(database, scheduler)
+    val backups = BackupManager(app, database, scheduler, settings)
+    val excel = com.taskflow.app.excel.ExcelManager(app, database, repository)
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 }
 
@@ -29,18 +33,12 @@ class TaskflowApp : Application() {
         container = AppContainer(this)
         NotificationHelper.createChannels(this)
         container.appScope.launch {
-            removeLegacyBackgroundWork()
             if (!container.settings.current().seeded) {
                 container.repository.seedIfEmpty()
                 container.settings.setSeeded()
             }
             container.scheduler.rescheduleAll()
+            runCatching { AutoBackupWorker.schedule(this@TaskflowApp, container.settings.current().backupFrequency) }
         }
-    }
-
-    /** Version 1 ran a daily summary through WorkManager. Clear its jobs and database after upgrading. */
-    private fun removeLegacyBackgroundWork() {
-        runCatching { getSystemService(android.app.job.JobScheduler::class.java)?.cancelAll() }
-        if (getDatabasePath("androidx.work.workdb").exists()) runCatching { deleteDatabase("androidx.work.workdb") }
     }
 }

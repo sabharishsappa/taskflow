@@ -14,8 +14,8 @@ android {
         applicationId = "com.taskflow.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "3.0.0"
         vectorDrawables { useSupportLibrary = true }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -86,6 +86,8 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.core:core-splashscreen:1.0.1")
+    // Scheduled backups only (battery-friendly, survives reboots). No other background work.
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
     // Installs the Compose libraries' bundled baseline profiles on sideloaded installs: faster start, smoother scrolling.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

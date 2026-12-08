@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import com.taskflow.app.data.db.AppDatabase
-import com.taskflow.app.domain.TaskStatus
 
 /**
  * Schedules one exact alarm per future reminder. No background work runs otherwise: alarms
@@ -61,11 +60,12 @@ class ReminderScheduler(
     suspend fun rescheduleTask(taskId: Long) {
         cancelTaskAlarms(taskId)
         val task = db.taskDao().get(taskId) ?: return
-        if (task.status == TaskStatus.COMPLETED) return
+        if (task.status.isDone || task.archived) return
         val now = System.currentTimeMillis()
         db.reminderDao().getFor(taskId).filter { it.triggerAt > now }.forEach { r ->
             pending(KIND_REMINDER, r.id, taskId)?.let { setAlarm(r.triggerAt, it) }
         }
+        task.snoozeAt?.takeIf { it > now }?.let { at -> pending(KIND_SNOOZE, taskId, taskId)?.let { setAlarm(at, it) } }
     }
 
     suspend fun rescheduleAll() {

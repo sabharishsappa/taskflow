@@ -3,11 +3,17 @@ package com.taskflow.app.ui.screens.settings
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,28 +22,38 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.CalendarViewWeek
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Snooze
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,28 +65,46 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.taskflow.app.BuildConfig
+import com.taskflow.app.backup.RestoreMode
+import com.taskflow.app.data.repo.AppSettings
+import com.taskflow.app.data.repo.BackupFrequency
 import com.taskflow.app.domain.ThemeMode
 import com.taskflow.app.notifications.NotificationHelper
+import com.taskflow.app.ui.components.ChoiceChip
 import com.taskflow.app.ui.components.LocalFormats
 import com.taskflow.app.ui.components.TfCard
+import com.taskflow.app.ui.screens.tasks.SimpleToggle
 import com.taskflow.app.ui.state.MainViewModel
+import com.taskflow.app.ui.state.PendingRestore
 import com.taskflow.app.ui.theme.TaskflowColors
+import java.time.DayOfWeek
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalMaterial3Api::class)
+private const val XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
+fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenImport: () -> Unit, bottomPadding: Dp) {
     val prefs = viewModel.settings.collectAsStateWithLifecycle().value ?: return
+    val pendingRestore by viewModel.pendingRestore.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val formats = LocalFormats.current
+    val stamp = { LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm")) }
+    var chooseAuto by remember { mutableStateOf(false) }
 
-    // Re-check system permission state whenever the screen resumes.
     var canNotify by remember { mutableStateOf(NotificationHelper.canNotify(context)) }
     var exactAlarms by remember { mutableStateOf(viewModel.schedulerCanExact()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -83,69 +117,214 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { pad ->
+    val backupFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(viewModel::backupTo) }
+    val restoreFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::readBackup) }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }
+            viewModel.setBackupFolder(uri.toString())
+        }
+    }
+    val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(XLSX)) { uri -> uri?.let(viewModel::exportExcel) }
+    val templateFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(XLSX)) { uri -> uri?.let(viewModel::saveTemplate) }
+    val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.readExcel(it, onOpenImport) } }
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Text(
+            "Settings", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp, lineHeight = 36.sp),
+            modifier = Modifier.statusBarsPadding().padding(start = 20.dp, top = 10.dp, bottom = 8.dp),
+        )
         LazyColumn(
-            Modifier.fillMaxSize().padding(pad),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding + 32.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             item {
                 Group("Appearance") {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RowIcon(Icons.Rounded.DarkMode)
-                            Text("Theme", style = MaterialTheme.typography.bodyLarge)
-                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) { RowIcon(Icons.Rounded.DarkMode); Text("Theme", style = MaterialTheme.typography.bodyLarge) }
                         Spacer(Modifier.height(10.dp))
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            ThemeMode.entries.forEachIndexed { i, m ->
-                                SegmentedButton(
-                                    selected = prefs.themeMode == m, onClick = { viewModel.setTheme(m) },
-                                    shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
-                                ) { Text(m.label) }
-                            }
-                        }
+                        SimpleToggle(ThemeMode.entries.map { it.label }, ThemeMode.entries.indexOf(prefs.themeMode)) { viewModel.setTheme(ThemeMode.entries[it]) }
                     }
                     Divider()
                     SwitchRow(Icons.Rounded.AccessTime, "24-hour time", formats.time(17 * 60 + 30), prefs.use24Hour) { viewModel.setUse24Hour(it) }
+                    Divider()
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) { RowIcon(Icons.Rounded.CalendarViewWeek); Text("Week starts on", style = MaterialTheme.typography.bodyLarge) }
+                        Spacer(Modifier.height(10.dp))
+                        val days = listOf(DayOfWeek.MONDAY, DayOfWeek.SUNDAY, DayOfWeek.SATURDAY)
+                        SimpleToggle(days.map { it.name.lowercase().replaceFirstChar(Char::uppercase) }, days.indexOf(prefs.weekStart).coerceAtLeast(0)) { viewModel.setWeekStart(days[it]) }
+                    }
                 }
             }
             item {
                 Group("Reminders") {
                     if (!canNotify) {
                         WarningRow("Notifications are blocked", "Allow notifications so reminders can reach you.") {
-                            context.startActivity(
-                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                            )
+                            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
                         }
+                        Divider()
                     }
                     if (!exactAlarms && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        if (!canNotify) Divider()
                         WarningRow("Precise reminders are off", "Allow alarms & reminders so notifications arrive on time.") {
                             context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")))
                         }
+                        Divider()
                     }
                     if (canNotify && exactAlarms) {
-                        InfoRow(Icons.Rounded.CheckCircle, "Reminders are ready", "Notifications arrive at the exact time you set, with Complete and Snooze actions.", TaskflowColors.extended.success)
+                        InfoRow(Icons.Rounded.CheckCircle, "Reminders are ready", "Notifications arrive on time with Complete, Snooze and Delete.", TaskflowColors.extended.success)
+                        Divider()
+                    }
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RowIcon(Icons.Rounded.Snooze)
+                            Column {
+                                Text("Default snooze", style = MaterialTheme.typography.bodyLarge)
+                                Text("The Snooze button also offers 30 min, 1 hour, tomorrow or a custom time.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 40.dp)) {
+                            AppSettings.SNOOZE_CHOICES.forEach { m ->
+                                ChoiceChip(if (m < 60) "$m min" else "${m / 60} h", prefs.snoozeMinutes == m) { viewModel.setSnooze(m) }
+                            }
+                        }
                     }
                 }
             }
             item {
+                Group("Backup & restore") {
+                    NavRow(Icons.Rounded.Backup, "Back up now", "Save a verified backup file anywhere you choose") { backupFile.launch("taskflow-backup-${stamp()}.json") }
+                    Divider()
+                    NavRow(Icons.Rounded.Restore, "Restore from file", "Pick a backup from this or another device") { restoreFile.launch(arrayOf("application/json", "application/octet-stream", "*/*")) }
+                    Divider()
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RowIcon(Icons.Rounded.Schedule)
+                            Column {
+                                Text("Automatic backups", style = MaterialTheme.typography.bodyLarge)
+                                Text("Keeps the 10 most recent. Runs in the background when the battery isn't low.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 40.dp)) {
+                            BackupFrequency.entries.forEach { f -> ChoiceChip(f.label, prefs.backupFrequency == f) { viewModel.setBackupFrequency(f, context) } }
+                        }
+                    }
+                    Divider()
+                    NavRow(
+                        Icons.Rounded.Folder, "Backup location",
+                        prefs.backupFolder?.let { folderName(it) } ?: "App storage on this device. Tap to choose a folder (e.g. SD card or Downloads).",
+                    ) { pickFolder.launch(null) }
+                    if (prefs.backupFolder != null) {
+                        TextButton(onClick = { viewModel.setBackupFolder(null) }, modifier = Modifier.padding(start = 48.dp)) { Text("Use app storage instead") }
+                    }
+                    Divider()
+                    NavRow(
+                        Icons.Rounded.History, "Restore an automatic backup",
+                        prefs.lastBackupAt?.let { "Last backup ${formats.dateTime(it)}: ${prefs.lastBackupMessage ?: ""}" } ?: "No automatic backup yet",
+                    ) { chooseAuto = true }
+                    if (prefs.backupFrequency != BackupFrequency.OFF) {
+                        TextButton(onClick = viewModel::backupNow, modifier = Modifier.padding(start = 48.dp)) { Text("Run automatic backup now") }
+                    }
+                }
+            }
+            item {
+                Group("Excel") {
+                    NavRow(Icons.Rounded.FileUpload, "Export to Excel", "All tasks including completed, with IDs, repeats and subtasks") { exportFile.launch("taskflow-tasks-${stamp()}.xlsx") }
+                    Divider()
+                    NavRow(Icons.Rounded.FileDownload, "Import from Excel", "Preview and check rows before anything is saved") { importFile.launch(arrayOf(XLSX, "application/octet-stream", "*/*")) }
+                    Divider()
+                    NavRow(Icons.Rounded.TableChart, "Download sample template", "Example rows plus a sheet explaining every column") { templateFile.launch("taskflow-template.xlsx") }
+                }
+            }
+            item {
+                Group("Tasks") {
+                    NavRow(Icons.Rounded.Archive, "Archived tasks", "Hidden from lists, kept for reference", onClick = onOpenArchive)
+                }
+            }
+            item {
                 Group("About") {
-                    InfoRow(Icons.Rounded.Info, "Taskflow ${BuildConfig.VERSION_NAME}", "Works fully offline. Your activities stay on this device.")
+                    InfoRow(Icons.Rounded.Description, "Taskflow ${BuildConfig.VERSION_NAME}", "Premium offline task manager")
+                    Divider()
+                    InfoRow(Icons.Rounded.Lock, "Private by design", "No account, no internet, no ads, no tracking. Everything stays on this device.")
                 }
             }
         }
     }
+
+    pendingRestore?.let { RestoreDialog(it, viewModel) }
+    if (chooseAuto) AutoBackupPicker(viewModel, onDismiss = { chooseAuto = false })
+}
+
+private fun folderName(uri: String): String = runCatching {
+    DocumentsContract.getTreeDocumentId(Uri.parse(uri)).substringAfter(':').ifEmpty { "Selected folder" }.let { "Folder: $it" }
+}.getOrDefault("Selected folder")
+
+@Composable
+private fun RestoreDialog(p: PendingRestore, viewModel: MainViewModel) {
+    val formats = LocalFormats.current
+    var confirmReplace by remember { mutableStateOf(false) }
+    val c = p.preview.counts
+    if (!confirmReplace) {
+        AlertDialog(
+            onDismissRequest = viewModel::cancelRestore,
+            title = { Text("Restore backup") },
+            text = {
+                Column {
+                    Text("Backup verified", color = TaskflowColors.extended.success, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Made ${formats.dateTime(p.preview.createdAt)} with Taskflow ${p.preview.appVersion}", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "${c["tasks"] ?: 0} tasks · ${c["categories"] ?: 0} categories · ${c["subtasks"] ?: 0} subtasks · ${c["series"] ?: 0} repeating series",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text("Merge keeps everything you have now and adds what's missing. Replace makes this device match the backup exactly.", style = MaterialTheme.typography.bodyMedium)
+                }
+            },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { viewModel.restore(RestoreMode.MERGE) }) { Text("Merge with current data") }
+                    TextButton(onClick = { confirmReplace = true }) { Text("Replace all data", color = TaskflowColors.extended.danger) }
+                    TextButton(onClick = viewModel::cancelRestore) { Text("Cancel") }
+                }
+            },
+        )
+    } else {
+        AlertDialog(
+            onDismissRequest = { confirmReplace = false },
+            icon = { Icon(Icons.Rounded.WarningAmber, null, tint = TaskflowColors.extended.danger) },
+            title = { Text("Replace all data?") },
+            text = { Text("All current tasks, categories and history on this device will be deleted and replaced by the backup. This can't be undone. Back up first if you might need them.") },
+            confirmButton = { TextButton(onClick = { viewModel.restore(RestoreMode.REPLACE) }) { Text("Replace", color = TaskflowColors.extended.danger) } },
+            dismissButton = { TextButton(onClick = { confirmReplace = false }) { Text("Back") } },
+        )
+    }
+}
+
+@Composable
+private fun AutoBackupPicker(viewModel: MainViewModel, onDismiss: () -> Unit) {
+    val files = remember { viewModel.internalBackups() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Automatic backups") },
+        text = {
+            if (files.isEmpty()) Text("No automatic backups in app storage yet. Backups saved to a folder you chose can be restored with Restore from file.")
+            else Column(Modifier.verticalScroll(rememberScrollState())) {
+                files.forEach { f ->
+                    Text(
+                        f.name.removePrefix("taskflow-backup-").removeSuffix(".json"), style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.fillMaxWidth().clickable { onDismiss(); viewModel.readBackupFile(f) }.padding(vertical = 12.dp),
+                    )
+                    HorizontalDivider(thickness = 0.5.dp)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
 
 @Composable
@@ -160,11 +339,26 @@ private fun Group(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Divider() = HorizontalDivider(Modifier.padding(start = 56.dp), color = MaterialTheme.colorScheme.outlineVariant)
+private fun Divider() = HorizontalDivider(Modifier.padding(start = 56.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
 private fun RowIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Box(Modifier.width(40.dp), contentAlignment = Alignment.CenterStart) { Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp)) }
+}
+
+@Composable
+private fun NavRow(icon: ImageVector, title: String, subtitle: String?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp).semantics { contentDescription = title },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RowIcon(icon)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+    }
 }
 
 @Composable

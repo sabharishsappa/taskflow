@@ -167,8 +167,6 @@ fun TaskflowTheme(mode: ThemeMode, content: @Composable () -> Unit) {
 object TaskflowColors {
     val extended: ExtendedColors @Composable get() = LocalExtendedColors.current
 
-    val palette = listOf(
-        0xFF4F5BD5, 0xFF8B5CF6, 0xFFEC4899, 0xFFEF4444, 0xFFF97316, 0xFFF59E0B,
-        0xFF84CC16, 0xFF10B981, 0xFF14B8A6, 0xFF0EA5E9, 0xFF3B82F6, 0xFF64748B,
-    )
+    /** Muted category colours: distinct from each other, calm next to text, readable in light and dark. */
+    val palette = CategoryPalette.colors
 }

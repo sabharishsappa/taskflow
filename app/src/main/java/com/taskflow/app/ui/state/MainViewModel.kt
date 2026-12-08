@@ -1,123 +1,311 @@
 package com.taskflow.app.ui.state
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.taskflow.app.AppContainer
-import com.taskflow.app.data.repo.ActivityDraft
+import com.taskflow.app.backup.AutoBackupWorker
+import com.taskflow.app.backup.BackupPreview
+import com.taskflow.app.backup.ParseResult
+import com.taskflow.app.backup.RestoreMode
 import com.taskflow.app.data.repo.AppSettings
+import com.taskflow.app.data.repo.BackupFrequency
 import com.taskflow.app.data.repo.CompletionResult
-import com.taskflow.app.data.repo.DeletedActivity
-import com.taskflow.app.domain.Activity
-import com.taskflow.app.domain.ActivityFilter
-import com.taskflow.app.domain.ActivityGroup
-import com.taskflow.app.domain.ActivityLogic
+import com.taskflow.app.data.repo.TaskDraft
 import com.taskflow.app.domain.Category
 import com.taskflow.app.domain.DateUtils
+import com.taskflow.app.domain.EditScope
 import com.taskflow.app.domain.Grouping
+import com.taskflow.app.domain.SavedView
+import com.taskflow.app.domain.SortField
+import com.taskflow.app.domain.TaskFilter
+import com.taskflow.app.domain.TaskGroup
+import com.taskflow.app.domain.TaskItem
+import com.taskflow.app.domain.TaskLogic
+import com.taskflow.app.domain.TaskQuery
+import com.taskflow.app.domain.TaskStatus
+import com.taskflow.app.domain.TaskView
 import com.taskflow.app.domain.ThemeMode
+import com.taskflow.app.excel.DuplicateMode
+import com.taskflow.app.excel.ImportPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.File
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.UUID
 
-data class MainUiState(
+data class TasksUiState(
     val loaded: Boolean = false,
-    val groups: List<ActivityGroup> = emptyList(),
+    val query: TaskQuery = TaskQuery(),
+    val groups: List<TaskGroup> = emptyList(),
     val visibleCount: Int = 0,
-    val pendingCount: Int = 0,
-    val totalCount: Int = 0,
+    val counts: Map<TaskView, Int> = emptyMap(),
     val categories: List<Category> = emptyList(),
-    val filter: ActivityFilter = ActivityFilter(),
-    val grouping: Grouping = Grouping.DATE,
+    val savedViews: List<SavedView> = emptyList(),
+    val activeSavedView: String? = null,
 )
 
-/** One-shot messages with an optional undo. */
+/** One-shot message with an optional undo. */
 data class UiMessage(val text: String, val undo: (() -> Unit)? = null)
+
+/** A backup file read and verified, waiting for the user to choose how to restore it. */
+data class PendingRestore(val preview: BackupPreview, val source: String)
 
 class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val repo = container.repository
     private val settingsRepo = container.settings
 
     val settings: StateFlow<AppSettings?> = settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val tasks: StateFlow<List<TaskItem>> = repo.tasks.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val categories: StateFlow<List<Category>> = repo.categories.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    private val filter = MutableStateFlow(ActivityFilter())
+    private val viewQuery = MutableStateFlow(TaskQuery())
+    private val activeSaved = MutableStateFlow<String?>(null)
 
     /** Re-emits every minute so "overdue" stays accurate while the app is open. */
     private val clock = flow { while (true) { emit(System.currentTimeMillis()); delay(60_000) } }
 
-    val activities: StateFlow<List<Activity>> = repo.activities.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    val categories: StateFlow<List<Category>> = repo.categories.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    val state: StateFlow<MainUiState> = combine(repo.activities, repo.categories, filter, settingsRepo.settings, clock) { all, cats, f, s, now ->
+    val tasksState: StateFlow<TasksUiState> = combine(
+        combine(repo.tasks, repo.categories, ::Pair), viewQuery, settingsRepo.settings, activeSaved, clock,
+    ) { (all, cats), q0, s, saved, now ->
+        val today = DateUtils.today()
         // Drop filters on categories that were deleted.
-        val valid = f.copy(categoryIds = f.categoryIds.filter { id -> cats.any { it.id == id } }.toSet())
-        val visible = ActivityLogic.filter(all, valid)
-        val groups = when (s.grouping) {
-            Grouping.DATE -> ActivityLogic.groupByDate(visible, DateUtils.today(), now)
-            Grouping.CATEGORY -> ActivityLogic.groupByCategory(visible, cats)
-        }
-        MainUiState(true, groups, visible.size, all.count { !it.completed }, all.size, cats, valid, s.grouping)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MainUiState())
+        val q = q0.copy(
+            sort = s.sort, grouping = s.grouping,
+            filter = q0.filter.copy(categoryIds = q0.filter.categoryIds.filter { id -> cats.any { it.id == id } }.toSet()),
+        )
+        val visible = TaskLogic.apply(all, q, today, now)
+        TasksUiState(
+            loaded = true, query = q, groups = TaskLogic.group(visible, q.grouping, cats, q.view, today, now),
+            visibleCount = visible.size, counts = TaskLogic.counts(all, today, now), categories = cats,
+            savedViews = s.savedViews, activeSavedView = saved,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
 
     private val _messages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 4)
     val messages = _messages.asSharedFlow()
+    private fun say(text: String, undo: (() -> Unit)? = null) { _messages.tryEmit(UiMessage(text, undo)) }
 
-    fun setFilter(f: ActivityFilter) { filter.value = f }
-    fun clearFilters() { filter.value = ActivityFilter() }
+    // ---------------------------------------------------------------- list state
+
+    fun setView(v: TaskView) { viewQuery.value = viewQuery.value.copy(view = v); activeSaved.value = null }
+    fun setSearch(s: String) { viewQuery.value = viewQuery.value.copy(search = s) }
+    fun setFilter(f: TaskFilter) { viewQuery.value = viewQuery.value.copy(filter = f); activeSaved.value = null }
+    fun clearFilters() { viewQuery.value = viewQuery.value.copy(filter = TaskFilter(), search = ""); activeSaved.value = null }
     fun setGrouping(g: Grouping) = viewModelScope.launch { settingsRepo.setGrouping(g) }
-    fun setTheme(t: ThemeMode) = viewModelScope.launch { settingsRepo.setTheme(t) }
-    fun setUse24Hour(v: Boolean) = viewModelScope.launch { settingsRepo.setUse24Hour(v) }
+    fun setSort(s: SortField) = viewModelScope.launch { settingsRepo.setSort(s) }
 
-    fun toggleComplete(a: Activity) = viewModelScope.launch {
-        if (a.completed) {
-            repo.setCompleted(a.id, false)
-            return@launch
+    fun applySavedView(v: SavedView) {
+        viewQuery.value = v.query.copy(search = v.query.search)
+        activeSaved.value = v.id
+        viewModelScope.launch { settingsRepo.setGrouping(v.query.grouping); settingsRepo.setSort(v.query.sort) }
+    }
+
+    fun saveCurrentView(name: String) = viewModelScope.launch {
+        val s = settingsRepo.current()
+        val q = viewQuery.value.copy(sort = s.sort, grouping = s.grouping)
+        val v = SavedView(UUID.randomUUID().toString(), name.trim().take(40), q)
+        settingsRepo.setSavedViews(s.savedViews + v)
+        activeSaved.value = v.id
+        say("View \"${v.name}\" saved")
+    }
+
+    fun deleteSavedView(id: String) = viewModelScope.launch {
+        val s = settingsRepo.current()
+        settingsRepo.setSavedViews(s.savedViews.filterNot { it.id == id })
+        if (activeSaved.value == id) activeSaved.value = null
+    }
+
+    /** Draft carried from quick add into the full editor. */
+    var handoff: TaskDraft? = null
+
+    // ---------------------------------------------------------------- task actions
+
+    private fun dateLabel(d: Long) = LocalDate.ofEpochDay(d).format(DateTimeFormatter.ofPattern("EEE, MMM d"))
+
+    private fun announce(result: CompletionResult, skipped: Boolean) {
+        val verb = if (skipped) "Skipped" else "Completed"
+        val text = result.nextDate?.let { "$verb. Next on ${dateLabel(it)}" } ?: verb
+        say(text) { viewModelScope.launch { repo.undoFinish(result) } }
+    }
+
+    fun complete(t: TaskItem) = viewModelScope.launch {
+        if (t.completed) { repo.setStatus(t.id, TaskStatus.NOT_STARTED); return@launch }
+        repo.complete(t.id)?.let { announce(it, false) }
+    }
+
+    fun skip(t: TaskItem) = viewModelScope.launch { repo.skip(t.id)?.let { announce(it, true) } }
+
+    fun delete(t: TaskItem, scope: EditScope = EditScope.THIS) = viewModelScope.launch {
+        val snap = repo.delete(t.id, scope) ?: return@launch
+        val text = when {
+            scope == EditScope.SERIES -> "Repeating task deleted"
+            snap.generatedId != null -> "Occurrence deleted. The series continues"
+            else -> "Task deleted"
         }
-        val result = repo.setCompleted(a.id, true) ?: return@launch
-        announceCompletion(a, result)
+        say(text) { viewModelScope.launch { repo.restore(snap) } }
     }
 
-    private fun announceCompletion(a: Activity, result: CompletionResult) {
-        val text = if (result.nextDate != null) "Completed. Next on ${java.time.LocalDate.ofEpochDay(result.nextDate).format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d"))}"
-        else "Completed"
-        _messages.tryEmit(UiMessage(text) { viewModelScope.launch { repo.undoCompletion(result, a) } })
+    fun duplicate(t: TaskItem, onCreated: (Long) -> Unit = {}) = viewModelScope.launch {
+        val id = repo.duplicate(t.id, t)
+        say("Duplicated")
+        onCreated(id)
     }
 
-    fun delete(a: Activity) = viewModelScope.launch {
-        val snapshot: DeletedActivity = repo.delete(a.id) ?: return@launch
-        _messages.tryEmit(UiMessage("Activity deleted") { viewModelScope.launch { repo.restore(snapshot) } })
+    fun setImportant(t: TaskItem, v: Boolean) = viewModelScope.launch { repo.setImportant(t.id, v) }
+
+    fun setArchived(t: TaskItem, v: Boolean) = viewModelScope.launch {
+        repo.setArchived(t.id, v)
+        say(if (v) "Archived" else "Moved back to tasks") { viewModelScope.launch { repo.setArchived(t.id, !v) } }
     }
 
-    /** Saves the editor. Completing a repeating activity from the editor also schedules its next occurrence. */
-    fun save(existing: Activity?, draft: ActivityDraft) = viewModelScope.launch {
-        val completingNow = draft.completed && existing?.completed != true
-        val id = repo.save(existing?.id, if (completingNow) draft.copy(completed = false) else draft)
-        if (completingNow) {
-            val result = repo.setCompleted(id, true) ?: return@launch
-            val saved = activities.value.firstOrNull { it.id == id }
-                ?: existing?.copy(recurrence = draft.recurrence, interval = draft.interval, unit = draft.unit)
-            if (saved != null) announceCompletion(saved, result)
-        }
+    fun reschedule(t: TaskItem, date: Long?) = viewModelScope.launch {
+        val before = t.dueDate
+        repo.reschedule(t.id, date)
+        say(date?.let { "Moved to ${dateLabel(it)}" } ?: "Date removed") { viewModelScope.launch { repo.reschedule(t.id, before) } }
     }
 
-    fun createCategory(name: String, color: Long, onCreated: (Long) -> Unit = {}) = viewModelScope.launch {
-        onCreated(repo.createCategory(name, color))
+    fun toggleSubtask(subtaskId: Long, done: Boolean) = viewModelScope.launch { repo.toggleSubtask(subtaskId, done) }
+
+    fun create(d: TaskDraft, onCreated: (Long) -> Unit = {}) = viewModelScope.launch {
+        val completing = d.status == TaskStatus.COMPLETED
+        val id = repo.create(if (completing) d.copy(status = TaskStatus.NOT_STARTED) else d)
+        if (completing) repo.complete(id)
+        onCreated(id)
     }
-    fun updateCategory(id: Long, name: String, color: Long) = viewModelScope.launch { repo.updateCategory(id, name, color) }
+
+    /** Saves an edit. Completing through the editor goes through [complete] so a series moves on. */
+    fun save(t: TaskItem, d: TaskDraft, scope: EditScope) = viewModelScope.launch {
+        val completing = d.status == TaskStatus.COMPLETED && !t.completed
+        repo.update(t.id, if (completing) d.copy(status = t.status) else d, scope)
+        if (completing) repo.complete(t.id)?.let { announce(it, false) }
+    }
+
+    // ---------------------------------------------------------------- categories
+
+    fun createCategory(name: String, color: Long, icon: String, onCreated: (Long) -> Unit = {}) = viewModelScope.launch {
+        onCreated(repo.createCategory(name, color, icon))
+    }
+    fun updateCategory(id: Long, name: String, color: Long, icon: String) = viewModelScope.launch { repo.updateCategory(id, name, color, icon) }
     fun deleteCategory(id: Long) = viewModelScope.launch {
         repo.deleteCategory(id)
-        filter.value = filter.value.copy(categoryIds = filter.value.categoryIds - id)
+        val f = viewQuery.value.filter
+        viewQuery.value = viewQuery.value.copy(filter = f.copy(categoryIds = f.categoryIds - id))
     }
 
+    // ---------------------------------------------------------------- settings
+
+    fun setTheme(t: ThemeMode) = viewModelScope.launch { settingsRepo.setTheme(t) }
+    fun setUse24Hour(v: Boolean) = viewModelScope.launch { settingsRepo.setUse24Hour(v) }
+    fun setWeekStart(d: DayOfWeek) = viewModelScope.launch { settingsRepo.setWeekStart(d) }
+    fun setSnooze(m: Int) = viewModelScope.launch { settingsRepo.setSnooze(m) }
     fun schedulerCanExact() = container.scheduler.canScheduleExact()
     fun rescheduleAll() = viewModelScope.launch { container.scheduler.rescheduleAll() }
+
+    // ---------------------------------------------------------------- backup & restore
+
+    private val _busy = MutableStateFlow<String?>(null)
+    /** Label of a long-running file operation, or null. */
+    val busy = _busy.asStateFlow()
+
+    private val _pendingRestore = MutableStateFlow<PendingRestore?>(null)
+    val pendingRestore = _pendingRestore.asStateFlow()
+
+    private fun work(label: String, block: suspend () -> Unit) = viewModelScope.launch {
+        _busy.value = label
+        try { block() } catch (e: Exception) { say(e.message ?: "Something went wrong") } finally { _busy.value = null }
+    }
+
+    fun backupTo(uri: Uri) = work("Backing up…") {
+        val n = container.backups.writeTo(uri)
+        settingsRepo.setLastBackup(System.currentTimeMillis(), "Saved manually")
+        say("Backup saved and verified ($n tasks)")
+    }
+
+    fun backupNow() = work("Backing up…") {
+        container.backups.runAutomaticBackup().fold({ say("Backup saved and verified") }, { say("Backup failed: ${it.message}") })
+    }
+
+    fun readBackup(uri: Uri) = work("Checking backup…") {
+        when (val r = container.backups.readFrom(uri)) {
+            is ParseResult.Ok -> _pendingRestore.value = PendingRestore(r.preview, "Selected file")
+            is ParseResult.Invalid -> say(r.reason)
+        }
+    }
+
+    fun internalBackups(): List<File> = container.backups.internalBackups()
+
+    fun readBackupFile(f: File) = work("Checking backup…") {
+        when (val r = container.backups.readFile(f)) {
+            is ParseResult.Ok -> _pendingRestore.value = PendingRestore(r.preview, f.name)
+            is ParseResult.Invalid -> say(r.reason)
+        }
+    }
+
+    fun cancelRestore() { _pendingRestore.value = null }
+
+    fun restore(mode: RestoreMode) {
+        val p = _pendingRestore.value ?: return
+        _pendingRestore.value = null
+        work("Restoring…") {
+            val s = container.backups.restore(p.preview.data, mode)
+            say(
+                if (mode == RestoreMode.REPLACE) "Restored ${s.tasks} tasks and ${s.categories} categories"
+                else "Merged: ${s.tasks} tasks added" + if (s.skipped > 0) ", ${s.skipped} already here" else ""
+            )
+        }
+    }
+
+    fun setBackupFrequency(f: BackupFrequency, context: android.content.Context) = viewModelScope.launch {
+        settingsRepo.setBackupFrequency(f)
+        AutoBackupWorker.schedule(context.applicationContext, f)
+    }
+
+    fun setBackupFolder(uri: String?) = viewModelScope.launch { settingsRepo.setBackupFolder(uri) }
+
+    // ---------------------------------------------------------------- Excel
+
+    private val _importPreview = MutableStateFlow<ImportPreview?>(null)
+    val importPreview = _importPreview.asStateFlow()
+
+    fun exportExcel(uri: Uri) = work("Exporting…") {
+        val n = container.excel.export(uri)
+        say("Exported $n tasks to Excel")
+    }
+
+    fun saveTemplate(uri: Uri) = work("Saving template…") {
+        container.excel.writeTemplate(uri)
+        say("Sample template saved")
+    }
+
+    fun readExcel(uri: Uri, onReady: () -> Unit) = work("Reading spreadsheet…") {
+        _importPreview.value = container.excel.preview(uri)
+        onReady()
+    }
+
+    fun cancelImport() { _importPreview.value = null }
+
+    fun runImport(mode: DuplicateMode, onDone: () -> Unit) {
+        val p = _importPreview.value ?: return
+        work("Importing…") {
+            val r = container.excel.import(p, mode)
+            _importPreview.value = null
+            say("Import finished: ${r.message}")
+            onDone()
+        }
+    }
 
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

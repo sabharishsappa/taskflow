@@ -1,0 +1,403 @@
+package com.taskflow.app.ui.screens.tasks
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.taskflow.app.domain.Grouping
+import com.taskflow.app.domain.SavedView
+import com.taskflow.app.domain.SortField
+import com.taskflow.app.domain.TaskItem
+import com.taskflow.app.domain.TaskView
+import com.taskflow.app.ui.components.DeleteTaskDialog
+import com.taskflow.app.ui.components.EmptyState
+import com.taskflow.app.ui.components.LocalFormats
+import com.taskflow.app.ui.components.MenuRow
+import com.taskflow.app.ui.components.asColor
+import com.taskflow.app.ui.components.rememberCompletionController
+import com.taskflow.app.ui.components.taskGroups
+import com.taskflow.app.ui.state.MainViewModel
+import com.taskflow.app.ui.state.TasksUiState
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+/** Views shown as chips; Archived lives in Settings to keep the bar short. */
+private val chipViews = listOf(TaskView.ALL, TaskView.TODAY, TaskView.UPCOMING, TaskView.OVERDUE, TaskView.IMPORTANT, TaskView.COMPLETED)
+
+@Composable
+fun TasksScreen(viewModel: MainViewModel, onOpenTask: (Long) -> Unit, bottomPadding: androidx.compose.ui.unit.Dp) {
+    val state by viewModel.tasksState.collectAsStateWithLifecycle()
+    val controller = rememberCompletionController()
+    var showFilters by rememberSaveable { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var actionsFor by remember { mutableStateOf<TaskItem?>(null) }
+    var deleting by remember { mutableStateOf<TaskItem?>(null) }
+    var saveViewDialog by remember { mutableStateOf(false) }
+    var removeView by remember { mutableStateOf<SavedView?>(null) }
+    val listState = rememberLazyListState()
+    val q = state.query
+
+    fun requestDelete(t: TaskItem) { if (t.repeats && !t.completed) deleting = t else viewModel.delete(t) }
+
+    Column(Modifier.fillMaxSize()) {
+        // ------------------------------------------------------------ header
+        Column(Modifier.background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Tasks", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp, lineHeight = 36.sp))
+                    Text(summary(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { searching = !searching; if (!searching) viewModel.setSearch("") }) {
+                    Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, if (searching) "Close search" else "Search")
+                }
+                SortMenu(state, viewModel, onSaveView = { saveViewDialog = true })
+                FilterButton(q.filter.activeCount) { showFilters = true }
+            }
+            AnimatedVisibility(searching, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                SearchField(q.search, viewModel::setSearch)
+            }
+            ViewChips(state, viewModel, onRemoveSaved = { removeView = it })
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp)) {
+                GroupingToggle(q.grouping) { viewModel.setGrouping(it) }
+                if (!q.filter.isEmpty) ActiveFilters(state, viewModel, onEdit = { showFilters = true })
+            }
+            val scrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+            HorizontalDivider(thickness = 0.5.dp, color = if (scrolled) MaterialTheme.colorScheme.outlineVariant else Color.Transparent)
+        }
+
+        // ------------------------------------------------------------ list
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().testTag("task_list"),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = bottomPadding + 96.dp),
+        ) {
+            if (state.loaded && state.groups.isEmpty()) {
+                item(key = "empty", contentType = "empty") {
+                    when {
+                        !q.filter.isEmpty || q.search.isNotBlank() -> EmptyState(Icons.Rounded.SearchOff, "Nothing matches", "Try a different search or filter.") {
+                            FilledTonalButton(onClick = viewModel::clearFilters) { Text("Clear all") }
+                        }
+                        q.view == TaskView.COMPLETED -> EmptyState(Icons.Rounded.WbSunny, "No completed tasks yet", "Finished tasks are kept here with the date you completed them.")
+                        else -> EmptyState(Icons.Rounded.WbSunny, "You're all caught up", "Nothing here. Tap + to add a task.")
+                    }
+                }
+            }
+            taskGroups(
+                state.groups, controller,
+                showCategories = { q.grouping != Grouping.CATEGORY || it.items.any { t -> t.categories.size > 1 } },
+                onComplete = { viewModel.complete(it) },
+                onOpen = { onOpenTask(it.id) },
+                onDelete = ::requestDelete,
+                onLongPress = { actionsFor = it },
+            )
+        }
+    }
+
+    if (showFilters) {
+        FilterSheet(
+            filter = q.filter, categories = state.categories,
+            onChange = viewModel::setFilter, onClear = viewModel::clearFilters, onDismiss = { showFilters = false },
+        )
+    }
+    actionsFor?.let { t ->
+        TaskActionsSheet(t, viewModel, onDismiss = { actionsFor = null }, onOpen = { onOpenTask(t.id) }, onDelete = { requestDelete(t) })
+    }
+    deleting?.let { t ->
+        DeleteTaskDialog(t, onDismiss = { deleting = null }) { scope -> deleting = null; viewModel.delete(t, scope) }
+    }
+    if (saveViewDialog) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { saveViewDialog = false },
+            title = { Text("Save view") },
+            text = {
+                Column {
+                    Text(
+                        "Keeps the current list, search, filters, sort and grouping as a chip you can tap later.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(name, { name = it.take(40) }, singleLine = true, placeholder = { Text("Name, e.g. Work this week") })
+                }
+            },
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { viewModel.saveCurrentView(name); saveViewDialog = false }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { saveViewDialog = false }) { Text("Cancel") } },
+        )
+    }
+    removeView?.let { v ->
+        AlertDialog(
+            onDismissRequest = { removeView = null },
+            title = { Text("Remove \"${v.name}\"?") },
+            text = { Text("Only the saved view is removed. Your tasks aren't affected.") },
+            confirmButton = { TextButton(onClick = { viewModel.deleteSavedView(v.id); removeView = null }) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = { removeView = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+private fun summary(s: TasksUiState): String {
+    val day = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM"))
+    val pending = s.counts[TaskView.ALL] ?: 0
+    val overdue = s.counts[TaskView.OVERDUE] ?: 0
+    return "$day · $pending pending" + if (overdue > 0) " · $overdue overdue" else ""
+}
+
+@Composable
+private fun SearchField(value: String, onChange: (String) -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Row(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text("Search titles, notes and subtasks", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            BasicTextField(
+                value, onChange, singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("search"),
+            )
+        }
+        if (value.isNotEmpty()) {
+            Icon(
+                Icons.Rounded.Close, "Clear search", tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(28.dp).clip(CircleShape).clickable { onChange("") }.padding(4.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ViewChips(state: TasksUiState, viewModel: MainViewModel, onRemoveSaved: (SavedView) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        chipViews.forEach { v ->
+            val selected = state.activeSavedView == null && state.query.view == v
+            val count = if (v == TaskView.COMPLETED) null else state.counts[v]
+            ViewChip(v.label, count, selected, danger = v == TaskView.OVERDUE && (count ?: 0) > 0, onClick = { viewModel.setView(v) })
+        }
+        state.savedViews.forEach { sv ->
+            ViewChip(sv.name, null, state.activeSavedView == sv.id, onClick = { viewModel.applySavedView(sv) }, onLongClick = { onRemoveSaved(sv) })
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ViewChip(label: String, count: Int?, selected: Boolean, danger: Boolean = false, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+    val bg = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surface
+    val fg = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
+    Row(
+        Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(bg)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 14.dp)
+            .semantics { contentDescription = "$label view" + if (selected) ", selected" else "" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = fg, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+        if (count != null && count > 0) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                count.toString(), style = MaterialTheme.typography.labelMedium,
+                color = if (danger && !selected) com.taskflow.app.ui.theme.TaskflowColors.extended.danger else fg.copy(alpha = 0.6f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SortMenu(state: TasksUiState, viewModel: MainViewModel, onSaveView: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort and views") }
+        DropdownMenu(open, { open = false }, shape = RoundedCornerShape(14.dp)) {
+            Text(
+                "Sort by", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+            SortField.entries.forEach { s ->
+                MenuRow(s.label, selected = state.query.sort == s) { viewModel.setSort(s); open = false }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            MenuRow("Save current view…", leading = Icons.Rounded.BookmarkAdd) { open = false; onSaveView() }
+        }
+    }
+}
+
+@Composable
+private fun FilterButton(active: Int, onClick: () -> Unit) {
+    Box(contentAlignment = Alignment.Center) {
+        IconButton(onClick = onClick) {
+            Icon(
+                Icons.Rounded.Tune, if (active > 0) "Filters, $active active" else "Filters",
+                tint = if (active > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        if (active > 0) {
+            Box(
+                Modifier.align(Alignment.TopEnd).offset(x = (-8).dp, y = 10.dp).size(8.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+        }
+    }
+}
+
+/** Compact segmented switch with a sliding indicator. */
+@Composable
+fun GroupingToggle(selected: Grouping, onSelect: (Grouping) -> Unit) {
+    val options = Grouping.entries
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)).padding(3.dp)
+    ) {
+        val w = maxWidth / options.size
+        val x by animateDpAsState(w * options.indexOf(selected), spring(dampingRatio = 0.85f, stiffness = 700f), label = "toggle")
+        Box(Modifier.offset(x = x).width(w).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surface))
+        Row(Modifier.fillMaxSize()) {
+            options.forEach { g ->
+                val on = g == selected
+                val label = if (g == Grouping.NONE) "No groups" else "By ${g.label.lowercase()}"
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).clickable { onSelect(g) }
+                        .semantics { contentDescription = label },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label, style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActiveFilters(state: TasksUiState, viewModel: MainViewModel, onEdit: () -> Unit) {
+    val f = state.query.filter
+    val formats = LocalFormats.current
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        state.categories.filter { it.id in f.categoryIds }.forEach { c ->
+            FilterTag(c.name, color = c.color.asColor(), onClick = onEdit) { viewModel.setFilter(f.copy(categoryIds = f.categoryIds - c.id)) }
+        }
+        if (f.dateFrom != null || f.dateTo != null) {
+            FilterTag(rangeLabel(f.dateFrom, f.dateTo) { formats.date(it) }, onClick = onEdit) { viewModel.setFilter(f.copy(dateFrom = null, dateTo = null)) }
+        }
+        f.priorities.sortedByDescending { it.rank }.forEach { p ->
+            FilterTag(p.label, onClick = onEdit) { viewModel.setFilter(f.copy(priorities = f.priorities - p)) }
+        }
+        f.statuses.forEach { s -> FilterTag(s.label, onClick = onEdit) { viewModel.setFilter(f.copy(statuses = f.statuses - s)) } }
+        f.recurring?.let { r -> FilterTag(if (r) "Repeating" else "One-time", onClick = onEdit) { viewModel.setFilter(f.copy(recurring = null)) } }
+        f.timings.forEach { t -> FilterTag(t.label, onClick = onEdit) { viewModel.setFilter(f.copy(timings = f.timings - t)) } }
+        Text(
+            "Clear all", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = viewModel::clearFilters).padding(horizontal = 8.dp, vertical = 6.dp),
+        )
+    }
+}
+
+fun rangeLabel(from: Long?, to: Long?, fmt: (Long) -> String): String = when {
+    from != null && to != null && from == to -> fmt(from)
+    from != null && to != null -> "${fmt(from)} – ${fmt(to)}"
+    from != null -> "From ${fmt(from)}"
+    to != null -> "Until ${fmt(to)}"
+    else -> "Any date"
+}
+
+@Composable
+private fun FilterTag(text: String, color: Color? = null, onClick: () -> Unit, onRemove: () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onClick).padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (color != null) { Box(Modifier.size(8.dp).clip(CircleShape).background(color)); Spacer(Modifier.width(6.dp)) }
+        Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+        Icon(
+            Icons.Rounded.Close, "Remove filter $text", tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 2.dp).size(20.dp).clip(CircleShape).clickable(onClick = onRemove).padding(3.dp),
+        )
+    }
+}

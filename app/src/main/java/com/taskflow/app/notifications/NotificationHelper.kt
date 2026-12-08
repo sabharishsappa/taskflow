@@ -28,7 +28,7 @@ object NotificationHelper {
         nm.deleteNotificationChannel("digest")
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_REMINDERS, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Reminders for your activities"
+                description = "Reminders for your tasks"
                 enableVibration(true)
             }
         )
@@ -58,7 +58,20 @@ object NotificationHelper {
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    fun showTask(context: Context, task: TaskEntity, kind: String, snoozeMinutes: Int, use24h: Boolean) {
+    private fun activityIntent(context: Context, mode: String, taskId: Long): PendingIntent {
+        val intent = Intent(context, NotificationActionActivity::class.java)
+            .setAction(mode)
+            .setData(Uri.parse("taskflow://dialog/$mode/$taskId"))
+            .putExtra(ReminderReceiver.EXTRA_TASK_ID, taskId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+        return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    /**
+     * Shows (or replaces) the single notification for a task. Actions: Complete, Snooze (choose a duration) and Delete
+     * (asks to confirm). Tapping the notification opens the task.
+     */
+    fun showTask(context: Context, task: TaskEntity, kind: String, use24h: Boolean) {
         if (!canNotify(context)) return
         val timeFmt = DateTimeFormatter.ofPattern(if (use24h) "HH:mm" else "h:mm a")
         val now = System.currentTimeMillis()
@@ -83,10 +96,13 @@ object NotificationHelper {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body.ifBlank { heading }))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
+            .setWhen(now)
             .setContentIntent(openTaskIntent(context, task.id))
             .addAction(0, "Complete", actionIntent(context, NotificationActionReceiver.ACTION_COMPLETE, task.id))
-            .addAction(0, "Snooze ${snoozeMinutes} min", actionIntent(context, NotificationActionReceiver.ACTION_SNOOZE, task.id))
+            .addAction(0, "Snooze", activityIntent(context, NotificationActionActivity.MODE_SNOOZE, task.id))
+            .addAction(0, "Delete", activityIntent(context, NotificationActionActivity.MODE_DELETE, task.id))
             .build()
         try {
             NotificationManagerCompat.from(context).notify(notificationId(task.id), notification)

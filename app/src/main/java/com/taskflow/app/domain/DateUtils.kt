@@ -24,6 +24,8 @@ object DateUtils {
     fun millisOf(date: LocalDate, minutes: Int): Long =
         LocalDateTime.of(date, timeOf(minutes)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-    fun isOverdue(a: Activity, now: Long = System.currentTimeMillis()): Boolean =
+    fun isOverdueDate(dueDate: Long, dueTime: Int?, now: Long = System.currentTimeMillis()): Boolean = dueInstant(dueDate, dueTime) < now
+
+    fun isOverdue(a: TaskItem, now: Long = System.currentTimeMillis()): Boolean =
         !a.completed && a.dueDate != null && dueInstant(a.dueDate, a.dueTime) < now
 }
