@@ -33,12 +33,12 @@ data class SpeechModel(
     val files: List<String>,
     val multilingual: Boolean = false,
     val featureDim: Int = 80,
+    /** Full download link for models added by the user (otherwise the k2-fsa release). */
+    val url: String? = null,
     /** Live model: words appear while you speak. */
     val streaming: ((dir: String) -> OnlineModelConfig)? = null,
     /** Phrase model: text appears after each pause. */
     val config: ((dir: String, language: String) -> OfflineModelConfig)? = null,
-    /** Full download link for models added by the user (otherwise the k2-fsa release). */
-    val url: String? = null,
 ) {
     val isCustom get() = url != null
     val isStreaming get() = streaming != null
