@@ -34,13 +34,19 @@ class SegmentBarView(context: Context, private val heightDp: Float = 18f) : View
 }
 
 /** 24-hour activity histogram for "which part of the day" insights. */
-class HourChartView(context: Context, private val pal: Pal) : View(context) {
+class HourChartView(
+    context: Context,
+    private val pal: Pal,
+    private val barColor: Int = pal.accent,
+    private val emptyColor: Int = pal.surface2,
+    labelColor: Int = pal.text3,
+) : View(context) {
     private var values = LongArray(24)
     private var highlight = -1
     private val bar = Paint(Paint.ANTI_ALIAS_FLAG)
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        color = pal.text3
+        color = labelColor
         textSize = 10.5f * context.resources.displayMetrics.scaledDensity
     }
     private val r = RectF()
@@ -68,9 +74,9 @@ class HourChartView(context: Context, private val pal: Pal) : View(context) {
             val bh = (chartH - 4 * d) * frac
             r.set(cx - bw / 2, chartH - bh.coerceAtLeast(3 * d), cx + bw / 2, chartH)
             bar.color = when {
-                values[h] == 0L -> pal.surface2
-                h == highlight -> pal.accent
-                else -> (pal.accent and 0x00FFFFFF) or 0x66000000
+                values[h] == 0L -> emptyColor
+                h == highlight -> barColor
+                else -> (barColor and 0x00FFFFFF) or 0x80000000.toInt()
             }
             canvas.drawRoundRect(r, bw / 2.5f, bw / 2.5f, bar)
             if (h % 6 == 0) canvas.drawText(Fmt.hourShort(h), cx, height - 3 * d, txt)

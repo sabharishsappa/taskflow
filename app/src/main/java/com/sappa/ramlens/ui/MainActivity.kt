@@ -307,15 +307,17 @@ class MainActivity : Activity() {
             col.addView(c, k.lp(bottom = 14))
         }
 
-        // Hero
-        val hero = k.card()
-        hero.addView(k.label("Memory in use"))
+        // Hero: gradient card, the in-app twin of the notification
+        val white = 0xFFFFFFFF.toInt()
+        val soft = 0xCCFFFFFF.toInt()
+        val hero = k.gradientCard(p.heroGradient)
+        hero.addView(k.text("MEMORY IN USE", 11.5f, soft, k.medium).apply { letterSpacing = 0.1f })
         val top = k.hbox().apply { gravity = Gravity.BOTTOM }
-        top.addView(k.text("${Math.round(m.usedFraction * 100)}", 64f, p.text, k.light).apply { includeFontPadding = false })
-        top.addView(k.text("%", 26f, p.text2, k.light).apply { setPadding(k.dp(2), 0, 0, k.dp(8)) })
+        top.addView(k.text("${Math.round(m.usedFraction * 100)}", 68f, white, k.light).apply { includeFontPadding = false })
+        top.addView(k.text("%", 28f, soft, k.light).apply { setPadding(k.dp(2), 0, 0, k.dp(8)) })
         val right = k.vbox().apply { gravity = Gravity.END }
-        right.addView(k.text(Fmt.size(m.usedBytes, prefs.unitGb), 20f, p.text, k.medium).apply { gravity = Gravity.END })
-        right.addView(k.text("of ${Fmt.size(m.totalBytes)} usable", 13f, p.text3).apply { gravity = Gravity.END })
+        right.addView(k.text(Fmt.size(m.usedBytes, prefs.unitGb), 22f, white, k.medium).apply { gravity = Gravity.END })
+        right.addView(k.text("of ${Fmt.size(m.totalBytes)} usable", 13f, soft).apply { gravity = Gravity.END })
         top.addView(View(this), k.weightLp())
         top.addView(right, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = k.dp(10) })
         hero.addView(top, k.lp(top = 6))
@@ -323,32 +325,37 @@ class MainActivity : Activity() {
         val pressure = m.lowMemory || m.availBytes < m.thresholdBytes * 1.5
         val tight = !pressure && m.availFraction < 0.15
         val (stTxt, stCol) = when {
-            pressure -> "Under pressure · Android is closing background apps" to p.bad
-            tight -> "Getting tight · background apps may be reclaimed" to p.warn
-            else -> "Healthy · plenty of memory available" to p.good
+            pressure -> "Under pressure · Android is closing background apps" to 0xFFFCA5A5.toInt()
+            tight -> "Getting tight · background apps may be reclaimed" to 0xFFFDE68A.toInt()
+            else -> "Healthy · plenty of memory available" to 0xFF86EFAC.toInt()
         }
         hero.addView(k.hbox().apply {
-            addView(k.dot(stCol, 8))
-            addView(k.text(stTxt, 13f, p.text2))
-        }, k.lp(top = 2, bottom = 14))
+            background = k.rounded(0x26FFFFFF, 12f)
+            setPadding(k.dp(10), k.dp(5), k.dp(12), k.dp(5))
+            addView(k.dot(stCol, 8).apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = k.dp(8) })
+            addView(k.text(stTxt, 12.5f, white))
+        }, k.lp(LinearLayout.LayoutParams.WRAP_CONTENT, top = 4, bottom = 16))
 
         val segs = Monitor.segments(s, 5)
-        hero.addView(SegmentBarView(this, 20f).apply { set(segs, m.totalBytes, availColor()) })
+        val heroAvail = 0x40FFFFFF
+        hero.addView(SegmentBarView(this, 22f).apply { set(segs, m.totalBytes, heroAvail) })
         val legend = k.vbox()
-        for (seg in segs) legend.addView(legendRow(seg.color, seg.label, seg.bytes, m.totalBytes))
-        legend.addView(legendRow(availColor(), "Available", m.availBytes, m.totalBytes))
+        for (seg in segs) legend.addView(legendRow(seg.color, seg.label, seg.bytes, m.totalBytes, white, soft))
+        legend.addView(legendRow(0x99FFFFFF.toInt(), "Available", m.availBytes, m.totalBytes, white, soft))
         hero.addView(legend, k.lp(top = 12))
-        hero.addView(k.divider())
-        val stats = k.hbox()
-        stats.addView(k.stat("Total", Fmt.size(m.installedBytes, true)), k.weightLp())
-        stats.addView(k.stat("Used", Fmt.size(m.usedBytes, prefs.unitGb)), k.weightLp())
-        stats.addView(k.stat("Available", Fmt.size(m.availBytes, prefs.unitGb), p.good), k.weightLp())
-        hero.addView(stats)
-        col.addView(hero, k.lp(bottom = 14))
+        col.addView(hero, k.lp(bottom = 12))
+
+        val tiles = k.hbox()
+        tiles.addView(k.tile("Total", Fmt.size(m.installedBytes, true), 0xFF6366F1.toInt()), k.weightLp())
+        tiles.addView(View(this), LinearLayout.LayoutParams(k.dp(10), 1))
+        tiles.addView(k.tile("Used", Fmt.size(m.usedBytes, prefs.unitGb), 0xFFEC4899.toInt()), k.weightLp())
+        tiles.addView(View(this), LinearLayout.LayoutParams(k.dp(10), 1))
+        tiles.addView(k.tile("Available", Fmt.size(m.availBytes, prefs.unitGb), 0xFF10B981.toInt()), k.weightLp())
+        col.addView(tiles, k.lp(bottom = 14))
 
         // Top apps
         val apps = k.card()
-        apps.addView(k.label("Top apps by memory"))
+        apps.addView(k.cardTitle("Top apps by memory", R.drawable.ic_tab_apps, 0xFFF97316.toInt()))
         if (s.appsAvailable) {
             for (a in s.apps.take(5)) apps.addView(appRow(a, m.totalBytes, compact = true), k.lp(top = 12))
             apps.addView(k.button("See all apps", primary = false) { selectTab(1) }, k.lp(top = 14))
@@ -360,8 +367,9 @@ class MainActivity : Activity() {
         col.addView(apps, k.lp(bottom = 14))
 
         // Explanation
+        explainIdx = 0
         val ex = k.card()
-        ex.addView(k.label("What these numbers mean"))
+        ex.addView(k.cardTitle("What these numbers mean", R.drawable.ic_tab_memory, 0xFF8B5CF6.toInt()))
         explain(ex, "Used", Fmt.size(m.usedBytes, prefs.unitGb), "Usable RAM minus Available. Includes apps, the system, the kernel, graphics and the part of the cache Android can't drop quickly.")
         explain(ex, "Available", Fmt.size(m.availBytes, prefs.unitGb), "What Android can give to apps right now without closing anything: free memory plus cache it can reclaim instantly.")
         if (m.cachedKb >= 0) explain(ex, "Cached", Fmt.size((m.cachedKb + m.buffersKb.coerceAtLeast(0)) * 1024, prefs.unitGb), "Files kept in RAM so apps open faster. Most of it is counted inside Available, because it's dropped the moment memory is needed.")
@@ -374,23 +382,28 @@ class MainActivity : Activity() {
         col.addView(ex, k.lp(bottom = 14))
     }
 
-    private fun legendRow(color: Int, label: String, bytes: Long, total: Long): View = k.hbox().apply {
+    private fun legendRow(color: Int, label: String, bytes: Long, total: Long, fg: Int = p.text, fg2: Int = p.text3): View = k.hbox().apply {
         setPadding(0, k.dp(5), 0, k.dp(5))
         addView(k.dot(color, 10))
-        addView(k.text(label, 14f, p.text, lines = 1), k.weightLp())
-        addView(k.text(Fmt.mb(bytes), 14f, p.text, k.medium))
-        addView(k.text(Fmt.pct1(if (total > 0) bytes.toDouble() / total else 0.0), 13f, p.text3).apply {
+        addView(k.text(label, 14f, fg, lines = 1), k.weightLp())
+        addView(k.text(Fmt.mb(bytes), 14f, fg, k.medium))
+        addView(k.text(Fmt.pct1(if (total > 0) bytes.toDouble() / total else 0.0), 13f, fg2).apply {
             gravity = Gravity.END; minWidth = k.dp(44)
         })
     }
 
+    private var explainIdx = 0
+    private val explainColors = intArrayOf(0xFFEC4899.toInt(), 0xFF10B981.toInt(), 0xFF38BDF8.toInt(), 0xFFF59E0B.toInt(),
+        0xFF8B5CF6.toInt(), 0xFFF472B6.toInt(), 0xFF06B6D4.toInt(), 0xFFEF4444.toInt(), 0xFF6366F1.toInt())
+
     private fun explain(parent: LinearLayout, title: String, value: String, body: String) {
         val box = k.vbox()
         val row = k.hbox()
+        row.addView(k.dot(explainColors[explainIdx++ % explainColors.size], 8))
         row.addView(k.text(title, 14.5f, p.text, k.medium), k.weightLp())
         row.addView(k.text(value, 14.5f, p.text, k.medium))
         box.addView(row)
-        box.addView(k.text(body, 13f, p.text2), k.lp(top = 3))
+        box.addView(k.text(body, 13f, p.text2), k.lp(top = 3, start = 18))
         parent.addView(box, k.lp(top = 14))
     }
 
@@ -450,19 +463,23 @@ class MainActivity : Activity() {
             else -> s.apps
         }
         val sum = s.apps.sumOf { it.bytes }
-        val info = k.card()
-        info.addView(k.label(if (s.apps.any { it.isRss }) "Measured by Android · RSS" else "Measured by Android · PSS"))
+        val info = k.gradientCard(p.warmGradient)
+        val apr = k.hbox().apply { gravity = Gravity.BOTTOM }
+        apr.addView(k.text(Fmt.size(sum, prefs.unitGb), 34f, 0xFFFFFFFF.toInt(), k.light))
+        apr.addView(k.text("  in ${s.apps.size} running apps", 14f, 0xDDFFFFFF.toInt()).apply { setPadding(0, 0, 0, k.dp(7)) })
+        info.addView(k.text(if (s.apps.any { it.isRss }) "MEASURED BY ANDROID · RSS" else "MEASURED BY ANDROID · PSS", 11.5f, 0xCCFFFFFF.toInt(), k.medium).apply { letterSpacing = 0.1f })
+        info.addView(apr, k.lp(top = 4))
         info.addView(k.text(
             "Running apps account for ${Fmt.size(sum, prefs.unitGb)} of the ${Fmt.size(s.mem.usedBytes, prefs.unitGb)} in use. " +
                 "The rest is the kernel, graphics buffers and native system services. " +
                 (if (s.apps.any { it.isRss }) "This Android version only reports RSS, which counts shared libraries in every app, so figures run high. "
                 else "PSS splits shared memory fairly between the apps that share it. ") +
                 "Android refreshes these readings every few minutes per app, so a value can be up to a few minutes old.",
-            13f, p.text2), k.lp(top = 6))
+            13f, 0xEEFFFFFF.toInt()), k.lp(top = 6))
         col.addView(info, k.lp(bottom = 14))
 
         val card = k.card()
-        card.addView(k.label("${list.size} ${when (appFilter) { 1 -> "user apps"; 2 -> "system apps"; else -> "running apps" }} · highest first"))
+        card.addView(k.cardTitle("${list.size} ${when (appFilter) { 1 -> "user apps"; 2 -> "system apps"; else -> "running apps" }} · highest first", R.drawable.ic_tab_apps, 0xFFEC4899.toInt()))
         if (list.isEmpty()) card.addView(k.text("Nothing in this group is running right now.", 14f, p.text2), k.lp(top = 10))
         list.forEachIndexed { i, a ->
             if (i > 0) card.addView(k.divider().apply { (layoutParams as LinearLayout.LayoutParams).setMargins(k.dp(54), k.dp(12), 0, k.dp(12)) })
@@ -474,7 +491,10 @@ class MainActivity : Activity() {
 
     private fun lockedCard(col: LinearLayout, s: Snapshot) {
         val c = k.card()
-        c.addView(k.text("Per-app memory is locked by Android", 18f, p.text, k.medium))
+        c.addView(k.hbox().apply {
+            addView(k.badge(R.drawable.ic_tab_apps, 0xFFF97316.toInt(), 34))
+            addView(k.text("Per-app memory is locked by Android", 17f, p.text, k.medium), k.weightLp())
+        })
         c.addView(k.text(
             "Since Android 10, apps can't read how much memory other apps use. RAM Lens never shows guessed numbers, " +
                 "so by default it lists only what it can measure exactly. A one-time grant lets it read Android's own per-app memory report " +
@@ -506,7 +526,7 @@ class MainActivity : Activity() {
         col.addView(c, k.lp(bottom = 14))
 
         val own = k.card()
-        own.addView(k.label("Measured exactly"))
+        own.addView(k.cardTitle("Measured exactly", R.drawable.ic_tab_memory, 0xFF10B981.toInt()))
         own.addView(View(this), k.lp(h = k.dp(10)))
         own.addView(appRow(s.own, s.mem.totalBytes, compact = false))
         own.addView(k.text("RAM Lens can always measure its own memory directly (PSS, read just now).", 12.5f, p.text3), k.lp(top = 12))
@@ -552,23 +572,25 @@ class MainActivity : Activity() {
             return
         }
         val perDay = if (u.days > 1) u.days else 1
-        val active = k.card()
-        active.addView(k.label(if (u.days > 1) "Average screen time per day" else "Screen time today"))
-        active.addView(k.text(Fmt.duration(u.totalMs / perDay), 40f, p.text, k.light), k.lp(top = 4))
+        val active = k.gradientCard(p.insightGradient)
+        active.addView(k.text((if (u.days > 1) "Average screen time per day" else "Screen time today").uppercase(), 11.5f, 0xCCFFFFFF.toInt(), k.medium).apply { letterSpacing = 0.1f })
+        active.addView(k.text(Fmt.duration(u.totalMs / perDay), 44f, 0xFFFFFFFF.toInt(), k.light), k.lp(top = 4))
         if (u.totalMs > 0) {
             active.addView(k.hbox().apply {
-                addView(k.dot(p.accent, 8))
-                addView(k.text("Most active ${Fmt.hourRange(u.peakHour)}", 14f, p.text2))
-            }, k.lp(top = 2))
+                background = k.rounded(0x26FFFFFF, 12f)
+                setPadding(k.dp(10), k.dp(5), k.dp(12), k.dp(5))
+                addView(k.dot(0xFFFDE68A.toInt(), 8).apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = k.dp(8) })
+                addView(k.text("Most active ${Fmt.hourRange(u.peakHour)}", 13f, 0xFFFFFFFF.toInt()))
+            }, k.lp(LinearLayout.LayoutParams.WRAP_CONTENT, top = 4))
         }
-        val chart = HourChartView(this, p)
+        val chart = HourChartView(this, p, 0xFFFFFFFF.toInt(), 0x33FFFFFF, 0xCCFFFFFF.toInt())
         chart.set(LongArray(24) { u.hourly[it] / perDay })
         active.addView(chart, k.lp(top = 16))
-        active.addView(k.text(daypartSummary(u), 13f, p.text2), k.lp(top = 10))
+        active.addView(k.text(daypartSummary(u), 13f, 0xEEFFFFFF.toInt()), k.lp(top = 10))
         col.addView(active, k.lp(bottom = 14))
 
         val apps = k.card()
-        apps.addView(k.label("Most used apps"))
+        apps.addView(k.cardTitle("Most used apps", R.drawable.ic_tab_insights, 0xFF3B82F6.toInt()))
         if (u.apps.isEmpty()) apps.addView(k.text("No app use recorded yet in this period.", 14f, p.text2), k.lp(top = 10))
         for ((i, a) in u.apps.take(12).withIndex()) {
             if (i > 0) apps.addView(k.divider().apply { (layoutParams as LinearLayout.LayoutParams).setMargins(k.dp(54), k.dp(12), 0, k.dp(12)) })
@@ -607,15 +629,19 @@ class MainActivity : Activity() {
 
     private fun batteryCard(col: LinearLayout) {
         val c = k.card()
-        c.addView(k.label("Battery"))
+        c.addView(k.cardTitle("Battery", R.drawable.ic_tab_insights, 0xFF10B981.toInt()))
         battery?.let { b ->
+            val lvlColor = when { b.percent >= 50 -> 0xFF10B981.toInt(); b.percent >= 20 -> 0xFFF59E0B.toInt(); else -> 0xFFEF4444.toInt() }
             val row = k.hbox()
-            row.addView(k.text("${b.percent}%", 34f, p.text, k.light))
+            row.addView(k.text("${b.percent}%", 36f, lvlColor, k.light))
             val info = k.vbox().apply { setPadding(k.dp(14), 0, 0, 0) }
             info.addView(k.text(if (b.charging) "Charging${b.plugged?.let { " · $it" } ?: ""}" else "On battery", 14f, p.text, k.medium))
             info.addView(k.text(listOfNotNull(b.tempC?.let { String.format(Locale.US, "%.1f °C", it) }, "Health ${b.health.lowercase()}").joinToString(" · "), 12.5f, p.text3))
             row.addView(info)
-            c.addView(row, k.lp(top = 4))
+            c.addView(row, k.lp(top = 8))
+            c.addView(SegmentBarView(this, 10f).apply {
+                set(listOf(Segment("Battery", b.percent.toLong().coerceAtLeast(0), lvlColor)), 100, k.tint(lvlColor, if (p.dark) 0x33 else 0x22))
+            }, k.lp(top = 10))
         }
         val pw = power
         if (pw != null && pw.ok && pw.apps.isNotEmpty()) {
@@ -710,7 +736,17 @@ class MainActivity : Activity() {
     }
 
     private fun section(col: LinearLayout, title: String): LinearLayout {
-        col.addView(k.label(title), k.lp(top = 6, bottom = 8, start = 4))
+        val (icon, color) = when (title) {
+            "Notification" -> R.drawable.ic_stat_ram to 0xFF6366F1.toInt()
+            "Appearance" -> R.drawable.ic_tab_settings to 0xFFEC4899.toInt()
+            "Access" -> R.drawable.ic_tab_apps to 0xFFF59E0B.toInt()
+            "Privacy" -> R.drawable.ic_tab_memory to 0xFF10B981.toInt()
+            else -> R.drawable.ic_tab_insights to 0xFF06B6D4.toInt()
+        }
+        col.addView(k.hbox().apply {
+            addView(k.badge(icon, color, 26))
+            addView(k.text(title, 15f, p.text, k.medium))
+        }, k.lp(top = 6, bottom = 10, start = 2))
         val c = k.card().apply { setPadding(k.dp(18), k.dp(6), k.dp(18), k.dp(14)) }
         col.addView(c, k.lp(bottom = 18))
         return c

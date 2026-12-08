@@ -26,6 +26,10 @@ class Pal(
     val text: Int, val text2: Int, val text3: Int,
     val accent: Int, val accentSoft: Int, val divider: Int, val avail: Int,
     val good: Int, val warn: Int, val bad: Int,
+    val accent2: Int,
+    val heroGradient: IntArray,
+    val insightGradient: IntArray,
+    val warmGradient: IntArray,
 ) {
     companion object {
         val LIGHT = Pal(
@@ -33,12 +37,20 @@ class Pal(
             0xFF0E1116.toInt(), 0xFF5A6170.toInt(), 0xFF8C93A0.toInt(),
             0xFF4F6BED.toInt(), 0x1A4F6BED, 0xFFE8EAEF.toInt(), 0xFFE4E7EC.toInt(),
             0xFF16A34A.toInt(), 0xFFD97706.toInt(), 0xFFDC2626.toInt(),
+            0xFF8B5CF6.toInt(),
+            intArrayOf(0xFF4F6BED.toInt(), 0xFF7C4DFF.toInt(), 0xFFC04FD8.toInt()),
+            intArrayOf(0xFF06B6D4.toInt(), 0xFF3B82F6.toInt(), 0xFF6366F1.toInt()),
+            intArrayOf(0xFFF97316.toInt(), 0xFFEC4899.toInt()),
         )
         val DARK = Pal(
             true, 0xFF0A0C0F.toInt(), 0xFF14171C.toInt(), 0xFF1B1F26.toInt(),
             0xFFF3F4F6.toInt(), 0xFFA6ACB8.toInt(), 0xFF6E7582.toInt(),
             0xFF8DA2FF.toInt(), 0x268DA2FF, 0xFF242932.toInt(), 0xFF3A404A.toInt(),
             0xFF4ADE80.toInt(), 0xFFFBBF24.toInt(), 0xFFF87171.toInt(),
+            0xFFB18CFF.toInt(),
+            intArrayOf(0xFF3B4FD8.toInt(), 0xFF6236E0.toInt(), 0xFF9C35B8.toInt()),
+            intArrayOf(0xFF0891B2.toInt(), 0xFF2563EB.toInt(), 0xFF4F46E5.toInt()),
+            intArrayOf(0xFFEA580C.toInt(), 0xFFDB2777.toInt()),
         )
 
         fun resolve(context: Context, prefs: Prefs): Pal = when (prefs.theme) {
@@ -95,6 +107,54 @@ class Kit(val ctx: Context, val p: Pal) {
         elevation = if (p.dark) 0f else dp(1).toFloat()
     }
 
+    fun gradient(colors: IntArray, radiusDp: Float): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply { cornerRadius = dp(radiusDp).toFloat() }
+
+    /** Hero card with a rich gradient and white text. */
+    fun gradientCard(colors: IntArray): LinearLayout = vbox().apply {
+        background = gradient(colors, 26f)
+        setPadding(dp(20), dp(20), dp(20), dp(20))
+        elevation = dp(if (p.dark) 0 else 6).toFloat()
+        applyShadowTint(colors.last())
+    }
+
+    private fun View.applyShadowTint(c: Int) {
+        if (android.os.Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = c; outlineAmbientShadowColor = c }
+    }
+
+    fun tint(color: Int, alpha: Int): Int = (color and 0x00FFFFFF) or (alpha shl 24)
+
+    /** Coloured rounded-square icon badge. */
+    fun badge(iconRes: Int, color: Int, sizeDp: Int = 30): View {
+        val f = FrameLayout(ctx)
+        f.background = rounded(tint(color, if (p.dark) 0x33 else 0x1F), 10f)
+        val pad = dp(sizeDp / 5)
+        f.setPadding(pad, pad, pad, pad)
+        f.addView(ImageView(ctx).apply {
+            setImageResource(iconRes); imageTintList = ColorStateList.valueOf(color)
+        }, FrameLayout.LayoutParams(-1, -1))
+        f.layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)).apply { marginEnd = dp(12) }
+        return f
+    }
+
+    fun cardTitle(title: String, iconRes: Int, color: Int): LinearLayout = hbox().apply {
+        addView(badge(iconRes, color, 30))
+        addView(text(title, 15.5f, p.text, medium))
+    }
+
+    /** Colourful stat tile: tinted background, coloured label, large value. */
+    fun tile(labelText: String, value: String, color: Int): LinearLayout = vbox().apply {
+        background = rounded(tint(color, if (p.dark) 0x2E else 0x1A), 18f)
+        setPadding(dp(14), dp(12), dp(14), dp(14))
+        addView(hbox().apply {
+            addView(View(ctx).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+            }, LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(6) })
+            addView(text(labelText, 12f, color, medium))
+        })
+        addView(text(value, 19f, p.text, medium), lp(top = 6))
+    }
+
     fun lp(w: Int = ViewGroup.LayoutParams.MATCH_PARENT, h: Int = ViewGroup.LayoutParams.WRAP_CONTENT,
            top: Int = 0, bottom: Int = 0, start: Int = 0, end: Int = 0, weight: Float = 0f): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(w, h, weight).apply { topMargin = dp(top); bottomMargin = dp(bottom); marginStart = dp(start); marginEnd = dp(end) }
@@ -120,7 +180,7 @@ class Kit(val ctx: Context, val p: Pal) {
 
     fun button(s: String, primary: Boolean = true, onClick: () -> Unit): TextView = text(s, 14f, if (primary) 0xFFFFFFFF.toInt() else p.accent, medium).apply {
         gravity = Gravity.CENTER
-        background = ripple(rounded(if (primary) p.accent else p.accentSoft, 14f), 14f)
+        background = ripple(if (primary) gradient(intArrayOf(p.accent, p.accent2), 14f) else rounded(p.accentSoft, 14f), 14f)
         setPadding(dp(16), dp(11), dp(16), dp(11))
         isClickable = true
         setOnClickListener { onClick() }
@@ -167,8 +227,9 @@ class Kit(val ctx: Context, val p: Pal) {
                 gravity = Gravity.CENTER
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 if (i == selected) {
-                    background = rounded(p.surface, 11f)
-                    elevation = if (p.dark) 0f else dp(1).toFloat()
+                    background = gradient(intArrayOf(p.accent, p.accent2), 11f)
+                    setTextColor(0xFFFFFFFF.toInt())
+                    elevation = if (p.dark) 0f else dp(2).toFloat()
                 }
                 setOnClickListener { if (i != selected) onSelect(i) }
             }

@@ -21,9 +21,9 @@ object AppCatalog {
     )
     const val COLOR_SYSTEM = 0xFF64748B.toInt()
     const val COLOR_OTHER_APPS = 0xFFA0A9B8.toInt()
-    const val COLOR_KERNEL = 0xFF475569.toInt()
-    const val COLOR_ANON = 0xFF5B7CFA.toInt()
-    const val COLOR_MISC = 0xFF94A3B8.toInt()
+    const val COLOR_KERNEL = 0xFFF472B6.toInt()
+    const val COLOR_ANON = 0xFF38BDF8.toInt()
+    const val COLOR_MISC = 0xFFFBBF24.toInt()
     const val AVAIL_LIGHT = 0xFFE4E7EC.toInt()
     const val AVAIL_DARK = 0xFF3A404A.toInt()
 
