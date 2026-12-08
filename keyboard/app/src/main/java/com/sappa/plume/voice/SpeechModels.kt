@@ -37,7 +37,10 @@ data class SpeechModel(
     val streaming: ((dir: String) -> OnlineModelConfig)? = null,
     /** Phrase model: text appears after each pause. */
     val config: ((dir: String, language: String) -> OfflineModelConfig)? = null,
+    /** Full download link for models added by the user (otherwise the k2-fsa release). */
+    val url: String? = null,
 ) {
+    val isCustom get() = url != null
     val isStreaming get() = streaming != null
 }
 
@@ -55,7 +58,7 @@ object SpeechModels {
         numThreads = 4,
     )
 
-    val all: List<SpeechModel> = listOf(
+    private val builtIn: List<SpeechModel> = listOf(
         SpeechModel(
             DEFAULT_ID, "Kroko live", "English · words appear as you speak · punctuation · recommended", 57,
             "sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06",
@@ -153,6 +156,50 @@ object SpeechModels {
         },
     )
 
+    @Volatile private var custom: List<SpeechModel> = emptyList()
+    val all: List<SpeechModel> get() = builtIn + custom
+
+    private fun customFile(context: Context) = File(context.filesDir, "models/custom.tsv")
+
+    private fun customModel(id: String, name: String, url: String, live: Boolean): SpeechModel {
+        val archive = url.substringAfterLast('/').substringBefore('?').removeSuffix(".tar.bz2")
+        val kind = if (live) "live" else "after each pause"
+        return SpeechModel(id, name, "Added from link · $kind", 0, archive, emptyList(), multilingual = !live && "whisper" in archive.lowercase(),
+            streaming = if (live) { dir -> CustomSpeech.online(dir, archive) } else null,
+            config = if (live) null else { dir, lang -> CustomSpeech.offline(dir, lang, archive) },
+            url = url)
+    }
+
+    /** Loads the models the user added from links. Call once from each entry point. */
+    fun init(context: Context) {
+        val f = customFile(context)
+        custom = if (!f.exists()) emptyList() else f.readLines().mapNotNull { line ->
+            val p = line.split('\t'); if (p.size < 4) null else customModel(p[0], p[1], p[2], p[3] == "1")
+        }
+    }
+
+    /** Adds a sherpa-onnx model archive from a link (.tar.bz2). Returns an error message or null. */
+    fun addCustom(context: Context, name: String, link: String): String? {
+        val url = link.trim().replace("/blob/", "/resolve/")
+        if (!url.startsWith("https://")) return "Use an https:// link"
+        val file = url.substringAfterLast('/').substringBefore('?')
+        if (!file.endsWith(".tar.bz2")) return "Use a link to a sherpa-onnx model archive ending in .tar.bz2"
+        if (all.any { it.url == url || "${it.archive}.tar.bz2" == file }) return "That model is already in the list"
+        val live = "streaming" in file.lowercase() || "nemotron" in file.lowercase() || "kroko" in file.lowercase()
+        val id = "custom-" + Integer.toHexString(url.hashCode())
+        val m = customModel(id, name.trim().ifEmpty { file.removeSuffix(".tar.bz2") }, url, live)
+        custom = custom + m
+        saveCustom(context)
+        _changes.update { it + 1 }
+        downloadAsync(context, m)
+        return null
+    }
+
+    private fun saveCustom(context: Context) {
+        val f = customFile(context); f.parentFile?.mkdirs()
+        f.writeText(custom.joinToString("") { "${it.id}\t${it.name}\t${it.url}\t${if (it.isStreaming) 1 else 0}\n" })
+    }
+
     fun byId(id: String): SpeechModel = all.firstOrNull { it.id == id } ?: all.first()
 
     fun dir(context: Context, model: SpeechModel): File = File(context.filesDir, "models/${model.id}")
@@ -184,7 +231,7 @@ object SpeechModels {
         val archive = File(root, "${model.id}.tar.bz2.download")
         try {
             root.mkdirs()
-            fetch(BASE_URL + "${model.archive}.tar.bz2", archive) { setProgress(model.id, "Downloading $it%") }
+            fetch(model.url ?: (BASE_URL + "${model.archive}.tar.bz2"), archive) { setProgress(model.id, "Downloading $it%") }
             setProgress(model.id, "Unpacking…")
             target.deleteRecursively(); target.mkdirs()
             unpack(archive.inputStream(), target, model.files)
@@ -203,6 +250,7 @@ object SpeechModels {
     fun delete(context: Context, model: SpeechModel) {
         dir(context, model).deleteRecursively()
         File(context.filesDir, "models/${model.id}.tar.bz2.download").delete()
+        if (model.isCustom) { custom = custom.filter { it.id != model.id }; saveCustom(context) }
         _changes.update { it + 1 }
     }
 
@@ -238,9 +286,12 @@ object SpeechModels {
             while (true) {
                 val e = tar.nextEntry ?: break
                 if (e.isDirectory) continue
-                val rel = e.name.substringAfter('/', "")
+                val name = e.name.removePrefix("./")
+                val rel = if ('/' in name) name.substringAfter('/') else name
                 if (rel.isEmpty() || rel.contains("..")) continue
-                if (!keep.any { k -> if (k.endsWith("/")) rel.startsWith(k) else rel == k }) continue
+                if (keep.isEmpty()) {
+                    if (rel.startsWith("test_wavs/") || rel.endsWith(".wav") || rel.startsWith("README")) continue
+                } else if (!keep.any { k -> if (k.endsWith("/")) rel.startsWith(k) else rel == k }) continue
                 val out = File(target, rel); out.parentFile?.mkdirs()
                 FileOutputStream(out).use { tar.copyTo(it, 1 shl 16) }
             }

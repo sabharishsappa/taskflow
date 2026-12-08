@@ -39,7 +39,7 @@ class Prefs(context: Context) {
 
     // AI correction
     val aiModel get() = s(AI_MODEL, "qwen2.5-1.5b")
-    val aiVoiceTidy get() = b(AI_VOICE_TIDY, false)
+    val aiVoiceTidy get() = b(AI_VOICE_TIDY, true)
     val aiFixButton get() = b(AI_FIX_BUTTON, true)
 
     // Clipboard
@@ -55,6 +55,7 @@ class Prefs(context: Context) {
     val voicePreferOffline get() = b(VOICE_OFFLINE, false)
     val voiceLivePreview get() = b(VOICE_LIVE, true)
     val voiceSpokenPunctuation get() = b(VOICE_PUNCT, true)
+    val voiceAutoPunctuation get() = b(VOICE_AUTO_PUNCT, true)
     val voiceAutoFormat get() = b(VOICE_FORMAT, true)
     val voiceMaskOffensive get() = b(VOICE_MASK, false)
     val voiceContinuous get() = b(VOICE_CONTINUOUS, true)
@@ -94,7 +95,7 @@ class Prefs(context: Context) {
         const val LEARN_WORDS = "learn_words"
         const val CLIPBOARD = "clipboard_history"
         const val AI_MODEL = "ai_model"
-        const val AI_VOICE_TIDY = "ai_voice_tidy"
+        const val AI_VOICE_TIDY = "ai_voice_polish"
         const val AI_FIX_BUTTON = "ai_fix_button"
         const val VOICE_ENABLED = "voice_enabled"
         const val VOICE_ENGINE = "voice_engine"
@@ -104,6 +105,7 @@ class Prefs(context: Context) {
         const val VOICE_OFFLINE = "voice_offline"
         const val VOICE_LIVE = "voice_live"
         const val VOICE_PUNCT = "voice_punct"
+        const val VOICE_AUTO_PUNCT = "voice_auto_punct"
         const val VOICE_FORMAT = "voice_format"
         const val VOICE_MASK = "voice_mask"
         const val VOICE_CONTINUOUS = "voice_continuous"

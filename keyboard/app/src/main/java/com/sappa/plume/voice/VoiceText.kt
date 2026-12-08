@@ -11,8 +11,10 @@ object VoiceText {
         "heart emoji" to "❤️", "thumbs up emoji" to "👍",
     )
 
-    fun process(raw: String, before: CharSequence?, spokenPunctuation: Boolean, autoFormat: Boolean): String {
+    fun process(raw: String, before: CharSequence?, spokenPunctuation: Boolean, autoFormat: Boolean, autoPunctuation: Boolean = true): String {
         var t = raw.trim()
+        // Auto punctuation off: drop the marks the speech model adds itself (spoken commands still work).
+        if (!autoPunctuation) t = t.replace(Regex("[.,?!;:]+(?=\\s|$)"), "").trim()
         if (t.isEmpty()) return ""
         if (spokenPunctuation) {
             for ((spoken, mark) in commands) {

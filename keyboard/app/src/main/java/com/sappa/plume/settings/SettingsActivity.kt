@@ -122,6 +122,7 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         intent?.getStringExtra(EXTRA_PAGE)?.let { page.value = it }
         val prefs = Prefs(this)
+        SpeechModels.init(this); AiModels.init(this)
         setContent {
             PlumeAppTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -221,12 +222,12 @@ private fun SettingsRoot(prefs: Prefs, page: MutableState<String>, tick: Int) {
             "voice" -> Page("Voice typing", { page.value = "home" }) { VoicePage(prefs, tick) }
             "themes" -> Page("Theme", { page.value = "home" }) { ThemePage(prefs) }
             "prefs" -> Page("Keys & layout", { page.value = "home" }) { KeysPage(prefs) }
-            "correction" -> Page("Text correction", { page.value = "home" }) { CorrectionPage(prefs) }
+            "correction" -> Page("Autocorrect & punctuation", { page.value = "home" }) { CorrectionPage(prefs) }
             "ai" -> Page("AI correction", { page.value = "home" }) { AiPage(prefs) }
             "feedback" -> Page("Sound & vibration", { page.value = "home" }) { FeedbackPage(prefs) }
             "clipboard" -> Page("Clipboard", { page.value = "home" }) { ClipboardPage(prefs) }
             "about" -> Page("About", { page.value = "home" }) { AboutPage() }
-            else -> HomePage(tick) { page.value = it }
+            else -> HomePage(prefs, tick) { page.value = it }
         }
     }
 }
@@ -267,7 +268,7 @@ private fun hasMic(ctx: Context) =
     ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
 @Composable
-private fun HomePage(tick: Int, open: (String) -> Unit) {
+private fun HomePage(prefs: Prefs, tick: Int, open: (String) -> Unit) {
     val ctx = LocalContext.current
     var focusTick by remember { mutableIntStateOf(0) }
     val enabled = remember(tick, focusTick) { isEnabled(ctx) }
@@ -293,6 +294,17 @@ private fun HomePage(tick: Int, open: (String) -> Unit) {
                     Spacer(Modifier.height(16.dp))
                     Text("Plume Keyboard", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                     Text("Fast, beautiful typing with voice built in.", color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp)
+                    Spacer(Modifier.height(14.dp))
+                    val speechChanges by SpeechModels.changes.collectAsState()
+                    val aiChanges by AiModels.changes.collectAsState()
+                    val voiceModel = SpeechModels.byId(prefs.voiceModel)
+                    val aiModel = AiModels.byId(prefs.aiModel)
+                    val voiceReady = remember(speechChanges, tick) { SpeechModels.isInstalled(ctx, voiceModel) }
+                    val aiReady = remember(aiChanges, tick) { AiModels.isInstalled(ctx, aiModel) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HeroChip(Icons.Rounded.Mic, if (voiceReady) voiceModel.name else "Online voice") { open("voice") }
+                        HeroChip(Icons.Rounded.AutoFixHigh, if (aiReady) aiModel.name.substringBefore(" (") else "Add AI model") { open("ai") }
+                    }
                 }
             }
         }
@@ -326,10 +338,20 @@ private fun HomePage(tick: Int, open: (String) -> Unit) {
                 NavRow(Icons.Rounded.Palette, "Theme", "7 themes, key borders") { open("themes") }
                 NavRow(Icons.Rounded.Keyboard, "Keys & layout", "Number row, height, one-handed") { open("prefs") }
                 NavRow(Icons.Rounded.AutoFixHigh, "AI correction", "On-phone AI model fixes grammar & spelling", highlight = true) { open("ai") }
-                NavRow(Icons.Rounded.Spellcheck, "Text correction", "Suggestions, autocorrect, capitals") { open("correction") }
+                NavRow(Icons.Rounded.Spellcheck, "Autocorrect & punctuation", "Suggestions, autocorrect, capitals, full stops") { open("correction") }
                 NavRow(Icons.Rounded.Vibration, "Sound & vibration", "Key haptics and clicks") { open("feedback") }
                 NavRow(Icons.Rounded.ContentPaste, "Clipboard", "History and pinned items") { open("clipboard") }
                 NavRow(Icons.Rounded.Info, "About", "Version and licences") { open("about") }
+            }
+        }
+        item {
+            Card(padding = 4.dp) {
+                Text("Quick settings", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 2.dp))
+                SwitchRow("Autocorrect", "Fix typos as you type", boolPref(prefs, Prefs.AUTO_CORRECT, true))
+                SwitchRow("Auto punctuation", "Full stops, commas and question marks in voice typing", boolPref(prefs, Prefs.VOICE_AUTO_PUNCT, true))
+                SwitchRow("Double-space full stop", "Tap space twice to end a sentence", boolPref(prefs, Prefs.DOUBLE_SPACE, true))
+                SwitchRow("AI polishes what you say", "Rewrites each finished spoken sentence in place when it finds a better version", boolPref(prefs, Prefs.AI_VOICE_TIDY, true))
             }
         }
     }
@@ -531,6 +553,14 @@ private fun VoicePage(prefs: Prefs, tick: Int) {
         }
     }
 
+    Section("Add your own model") {
+        AddFromLinkRow(
+            "Add a speech model from a link",
+            "Paste a link to a sherpa-onnx model archive (.tar.bz2), for example from github.com/k2-fsa/sherpa-onnx/releases (asr-models). Names with \"streaming\" become live models. Supported: Zipformer, Kroko, Nemotron, Parakeet, Whisper, Moonshine, SenseVoice and single-file CTC models.",
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/….tar.bz2",
+        ) { name, url -> SpeechModels.addCustom(ctx, name, url) }
+    }
+
     Section("Language") {
         SwitchRow("Voice typing", "Show the mic icon on the keyboard", enabled)
         ChoiceRow("Language", strPref(prefs, Prefs.VOICE_LANG, ""), Languages.all)
@@ -560,6 +590,8 @@ private fun VoicePage(prefs: Prefs, tick: Int) {
     }
 
     Section("Text formatting") {
+        SwitchRow("Auto punctuation", "The speech model adds full stops, commas and question marks", boolPref(prefs, Prefs.VOICE_AUTO_PUNCT, true), enabled.value)
+        SwitchRow("AI polishes what you say", "With an AI correction model downloaded, each finished sentence is rewritten in place when a better version is found", boolPref(prefs, Prefs.AI_VOICE_TIDY, true), enabled.value)
         SwitchRow("Show words while speaking", "Words appear underlined in the text box as you speak and settle when you pause. You can keep typing at the same time", boolPref(prefs, Prefs.VOICE_LIVE, true), enabled.value)
         SwitchRow("Spoken punctuation", "Say \"comma\", \"period\", \"question mark\", \"new line\"", boolPref(prefs, Prefs.VOICE_PUNCT, true), enabled.value)
         SwitchRow("Auto capitals & spacing", "Capitalise sentences and add spaces between phrases", boolPref(prefs, Prefs.VOICE_FORMAT, true), enabled.value)
@@ -609,7 +641,7 @@ private fun ModelRow(m: SpeechModel, installed: Boolean, progress: String?, sele
                     modifier = Modifier.padding(start = 6.dp).size(16.dp))
             }
             Text(m.description, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(progress ?: if (installed) "Downloaded" else "${m.downloadMb} MB",
+            Text(progress ?: if (installed) "Downloaded" else if (m.isCustom) "Not downloaded" else "${m.downloadMb} MB",
                 fontSize = 12.sp, color = if (progress != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         when {
@@ -624,10 +656,51 @@ private fun ModelRow(m: SpeechModel, installed: Boolean, progress: String?, sele
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("Delete ${m.name}?") },
-        text = { Text("You can download it again later (${m.downloadMb} MB).") },
+        text = { Text(if (m.isCustom) "This removes the model and its link from the list." else "You can download it again later (${m.downloadMb} MB).") },
         confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun HeroChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.18f)).clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
+@Composable
+private fun AddFromLinkRow(title: String, help: String, placeholder: String, onAdd: (name: String, url: String) -> String?) {
+    var open by remember { mutableStateOf(false) }
+    ActionRow(title, "Any model you choose, downloaded to your phone") { open = true }
+    if (open) {
+        var name by remember { mutableStateOf("") }
+        var url by remember { mutableStateOf("") }
+        var problem by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(title) },
+            text = {
+                Column {
+                    Text(help, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(url, { url = it; problem = null }, label = { Text("Download link") },
+                        placeholder = { Text(placeholder, fontSize = 12.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(name, { name = it }, label = { Text("Name (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    problem?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp)) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { problem = onAdd(name, url); if (problem == null) open = false }) { Text("Add & download") } },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+        )
+    }
 }
 
 @Composable
@@ -758,9 +831,15 @@ private fun CorrectionPage(prefs: Prefs) {
             Dictionary.get(ctx).clearLearned(); cleared = true
         }
     }
-    Section("Corrections") {
+    Section("Punctuation & capitals") {
         SwitchRow("Auto-capitalisation", "Capitalise the first word of each sentence", boolPref(prefs, Prefs.AUTO_CAP, true))
-        SwitchRow("Double-space period", "Tap space twice to type a full stop and space", boolPref(prefs, Prefs.DOUBLE_SPACE, true))
+        SwitchRow("Double-space full stop", "Tap space twice to type a full stop and space", boolPref(prefs, Prefs.DOUBLE_SPACE, true))
+        SwitchRow("Auto punctuation in voice typing", "The speech model adds full stops, commas and question marks", boolPref(prefs, Prefs.VOICE_AUTO_PUNCT, true))
+        SwitchRow("Spoken punctuation", "Say \"comma\", \"full stop\", \"question mark\", \"new line\"", boolPref(prefs, Prefs.VOICE_PUNCT, true))
+    }
+    Section("AI correction") {
+        SwitchRow("AI polishes what you say", "Rewrites each finished spoken sentence in place (needs an AI model)", boolPref(prefs, Prefs.AI_VOICE_TIDY, true))
+        SwitchRow("Show the AI fix button", "Magic-wand icon above the keys fixes the sentence you're typing", boolPref(prefs, Prefs.AI_FIX_BUTTON, true))
     }
 }
 
@@ -802,11 +881,16 @@ private fun AiPage(prefs: Prefs) {
         }
         Text("Download once, ideally on Wi-Fi, and keep this screen open until it finishes. If it stops, tap Download again to resume. After that it works offline.",
             fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp))
+        AddFromLinkRow(
+            "Add a model from a link",
+            "Paste the download link of one .gguf file, for example from Hugging Face (open the file, then copy the link of its download button). Works best with Qwen 2.5 instruct models under 3 GB (Q4_K_M), because Plume talks to the model in Qwen's chat format. Other chat models may give weaker fixes.",
+            "https://huggingface.co/…/resolve/main/model-q4_k_m.gguf",
+        ) { name, url -> AiModels.addCustom(ctx, name, url) }
     }
 
     Section("Options") {
         SwitchRow("Show the fix button", "Magic-wand icon in the row above the keys", boolPref(prefs, Prefs.AI_FIX_BUTTON, true))
-        SwitchRow("Tidy voice typing", "Phrase models only: removes fillers and fixes grammar in each spoken phrase before it's inserted (adds about a second)", boolPref(prefs, Prefs.AI_VOICE_TIDY, false))
+        SwitchRow("Polish voice typing", "After each spoken sentence, the model fixes grammar and fillers and swaps the better version in place. You can keep speaking and typing", boolPref(prefs, Prefs.AI_VOICE_TIDY, true))
     }
     ModelStorageSection()
     Text("Corrections as you type (autocorrect and suggestions) still use the fast built-in dictionary, because an AI model is too slow to run on every key press. The AI fix button and voice tidy-up use the model. English only for now.",
@@ -830,7 +914,7 @@ private fun AiModelRow(m: AiModel, installed: Boolean, progress: String?, select
                     modifier = Modifier.padding(start = 6.dp).size(16.dp))
             }
             Text(m.description, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(progress ?: if (installed) "Downloaded" else m.size, fontSize = 12.sp,
+            Text(progress ?: if (installed) "Downloaded" else m.size.ifEmpty { "Not downloaded" }, fontSize = 12.sp,
                 color = if (progress != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         when {
@@ -845,7 +929,7 @@ private fun AiModelRow(m: AiModel, installed: Boolean, progress: String?, select
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("Delete ${m.name.substringBefore(" (")}?") },
-        text = { Text("You can download it again later (${m.size}).") },
+        text = { Text(if (m.isCustom) "This removes the model and its link from the list." else "You can download it again later (${m.size}).") },
         confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
     )

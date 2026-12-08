@@ -125,6 +125,7 @@ class SuggestionStrip(context: Context) : View(context) {
     fun showVoice(text: String) { mode = Mode.VOICE; voiceText = text; invalidate() }
 
     val isVoice get() = mode == Mode.VOICE
+    val isAction get() = mode == Mode.TOOLBAR && actionLabel != null
 
     private val micW get() = if (showMic && mode != Mode.PANEL) dp(52f) else 0f
     private val leftW get() = dp(48f)

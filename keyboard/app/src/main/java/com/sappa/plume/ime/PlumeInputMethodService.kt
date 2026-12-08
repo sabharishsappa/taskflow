@@ -117,6 +117,7 @@ class PlumeInputMethodService : InputMethodService(),
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
+        SpeechModels.init(this); AiModels.init(this)
         dict = Dictionary.get(this).also { it.loadAsync() }
         clips = ClipStore.get(this)
         voice = VoiceInput(this, prefs, this)
@@ -782,7 +783,7 @@ class PlumeInputMethodService : InputMethodService(),
         }
         val (rest, total) = unfixedWords(text)
         if (rest.isEmpty()) return
-        val out = VoiceText.process(rest, textBeforeVoice(ic), prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat)
+        val out = VoiceText.process(rest, textBeforeVoice(ic), prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat, prefs.voiceAutoPunctuation)
         if (out.isBlank()) return
         ic.setComposingText(out, 1)
         voiceLive = out
@@ -797,15 +798,16 @@ class PlumeInputMethodService : InputMethodService(),
         val ic = currentInputConnection
         if (voiceLive.isNotEmpty() && ic != null) {
             val out = if (rest.isEmpty()) "" else
-                VoiceText.process(rest, textBeforeVoice(ic), prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat)
+                VoiceText.process(rest, textBeforeVoice(ic), prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat, prefs.voiceAutoPunctuation)
             ic.setComposingText(out, 1)
             ic.finishComposingText()
             voiceLive = ""; voiceLiveWords = 0
             pickedSuggestion = false
             updateShift()
             updateSuggestions()
+            if (out.isNotBlank()) polishLater(out)
         } else if (rest.isNotEmpty()) {
-            insertVoice(rest)
+            insertVoice(rest)?.let { polishLater(it) }
         }
     }
 
@@ -834,29 +836,77 @@ class PlumeInputMethodService : InputMethodService(),
 
     /** Insert a recognised phrase at the cursor, even if the user is typing at the same time. */
     private fun commitVoice(text: String) {
-        val model = AiModels.byId(prefs.aiModel)
-        if (prefs.aiVoiceTidy && AiModels.isInstalled(this, model)) {
-            // Tidy the phrase with the AI model first (fillers, grammar), then insert it.
-            aiWorker.execute {
-                val ok = AiEngine.load(applicationContext, model)
-                val fixed = if (ok) AiEngine.fix(text) else null
-                main.post { insertVoice(fixed ?: text) }
-            }
-            return
-        }
-        insertVoice(text)
+        insertVoice(text)?.let { polishLater(it) }
     }
 
-    private fun insertVoice(text: String) {
-        val ic = currentInputConnection ?: return
+    private fun insertVoice(text: String): String? {
+        val ic = currentInputConnection ?: return null
         commitComposing(false)
-        val out = VoiceText.process(text, ic.getTextBeforeCursor(64, 0), prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat)
-        if (out.isBlank()) return
+        val out = VoiceText.process(text, ic.getTextBeforeCursor(64, 0), prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat, prefs.voiceAutoPunctuation)
+        if (out.isBlank()) return null
         ic.commitText(out, 1)
         pickedSuggestion = false
         updateShift()
         updateSuggestions()
+        return out
     }
+
+    /** Absolute cursor position in the field, or -1 if the app doesn't share its text. */
+    private fun cursorAndText(ic: android.view.inputmethod.InputConnection): Pair<Int, CharSequence>? {
+        val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest().apply { hintMaxChars = 20000 }, 0) ?: return null
+        if (et.text == null || et.selectionStart < 0) return null
+        return (et.startOffset + et.selectionStart) to et.text
+    }
+
+    /**
+     * Gboard-style refresh: after a spoken phrase is in the text, the AI model polishes it in the
+     * background and swaps the better version in place. Speaking and typing carry on meanwhile;
+     * if the phrase was edited in the meantime it is left alone.
+     */
+    private fun polishLater(inserted: String) {
+        if (!prefs.aiVoiceTidy) return
+        val model = AiModels.byId(prefs.aiModel)
+        if (!AiModels.isInstalled(this, model)) return
+        val ic = currentInputConnection ?: return
+        val (cursor, _) = cursorAndText(ic) ?: return
+        val lead = inserted.length - inserted.trimStart().length
+        val body = inserted.trim()
+        if (body.split(' ').size < 2 || !body.any { it.isLetter() }) return
+        val start = cursor - inserted.length + lead
+        if (start < 0) return
+        aiWorker.execute {
+            if (!AiEngine.load(applicationContext, model)) return@execute
+            val fixed = AiEngine.fix(body) ?: return@execute
+            if (fixed == body) return@execute
+            main.post { swapPolished(start, body, fixed, 0) }
+        }
+    }
+
+    private fun swapPolished(start: Int, body: String, fixed: String, attempt: Int) {
+        val ic = currentInputConnection ?: return
+        // Wait while a word is being typed or live words are still forming.
+        if (composing.isNotEmpty() || voiceLive.isNotEmpty() || swipeAnchor >= 0) {
+            if (attempt < 20) main.postDelayed({ swapPolished(start, body, fixed, attempt + 1) }, 300)
+            return
+        }
+        val (cursor, text) = cursorAndText(ic) ?: return
+        val end = start + body.length
+        if (end > text.length || text.subSequence(start, end).toString() != body) return
+        ic.beginBatchEdit()
+        ic.setComposingRegion(start, end)
+        ic.commitText(fixed, 1)
+        val newCursor = if (cursor >= end) cursor + fixed.length - body.length else cursor
+        ic.setSelection(newCursor, newCursor)
+        ic.endBatchEdit()
+        Log.i("PlumeAI", "polished in place")
+        if (panel == Panel.KEYS && composing.isEmpty()) {
+            lastPolish = Triple(start, fixed, body)
+            strip.showAction("Polished by AI · tap to undo")
+            main.postDelayed({ if (lastPolish?.second == fixed && composing.isEmpty()) { lastPolish = null; if (strip.isAction) showToolbar() } }, 5000)
+        }
+    }
+
+    private var lastPolish: Triple<Int, String, String>? = null
 
     override fun onMicLongPress() {
         feedback(null)
@@ -964,6 +1014,22 @@ class PlumeInputMethodService : InputMethodService(),
 
     override fun onActionChip() {
         val ic = currentInputConnection ?: return
+        lastPolish?.let { (start, fixed, body) ->
+            feedback(null)
+            lastPolish = null
+            val (cursor, text) = cursorAndText(ic) ?: return showToolbar()
+            val end = start + fixed.length
+            if (end <= text.length && text.subSequence(start, end).toString() == fixed) {
+                ic.beginBatchEdit()
+                ic.setComposingRegion(start, end)
+                ic.commitText(body, 1)
+                val c = if (cursor >= end) cursor + body.length - fixed.length else cursor
+                ic.setSelection(c, c)
+                ic.endBatchEdit()
+            }
+            showToolbar()
+            return
+        }
         val (fixed, original) = lastFix ?: return showToolbar()
         feedback(null)
         if (ic.getTextBeforeCursor(fixed.length, 0)?.toString() == fixed) {
