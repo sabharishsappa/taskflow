@@ -53,6 +53,7 @@ class OfflineEngine(
                 sampleRate = SAMPLE_RATE, numThreads = 1,
             ),
         )
+        Log.i(TAG, "Loaded ${model.id} (language '$language')")
     }
 
     val isListening get() = running
@@ -73,6 +74,7 @@ class OfflineEngine(
                     AudioFormat.ENCODING_PCM_16BIT, maxOf(min, SAMPLE_RATE * 2))
             } catch (e: Exception) { null }
             if (record == null || record.state != AudioRecord.STATE_INITIALIZED) {
+                Log.w(TAG, "Microphone could not be opened")
                 record?.release()
                 if (generation == my) running = false
                 onMicError()
@@ -80,6 +82,7 @@ class OfflineEngine(
             }
             vad.reset()
             record.startRecording()
+            Log.i(TAG, "Listening")
             val buf = ShortArray(512)
             while (running && generation == my) {
                 val n = record.read(buf, 0, buf.size)
