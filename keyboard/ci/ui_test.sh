@@ -16,12 +16,13 @@ adb logcat -c
 
 shot() { sleep "${2:-1.5}"; adb exec-out screencap -p > "$OUT/$1.png"; }
 
-# Tap the centre of the first UI element whose text/desc contains $1.
+# Tap the centre of the first (or $2-th) UI element whose text is $1 (else contains $1).
 tap_text() {
+  local nth=${2:-1}
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   adb shell cat /sdcard/ui.xml > /tmp/ui.xml
   # Prefer an exact text match, then any element containing the text.
-  b=$( (grep -o "<node[^>]*text=\"$1\"[^>]*>" /tmp/ui.xml; grep -o "<node[^>]*\(text\|content-desc\)=\"[^\"]*$1[^\"]*\"[^>]*>" /tmp/ui.xml) | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+  b=$( (grep -o "<node[^>]*text=\"$1\"[^>]*>" /tmp/ui.xml; grep -o "<node[^>]*\(text\|content-desc\)=\"[^\"]*$1[^\"]*\"[^>]*>" /tmp/ui.xml) | sed -n "${nth}p" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
   set -- $b
   [ -n "$4" ] && adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
 }
@@ -41,6 +42,7 @@ for g in "${groups[@]}"; do
   for c in $coords; do
     case "$c" in
       H:*) xy=${c#H:}; adb shell input swipe ${xy/,/ } ${xy/,/ } 3500 & sleep 1.2 ;;
+      T2:*) tap_text "$(echo ${c#T2:} | tr '_' ' ')" 2; sleep 1.5 ;;
       T:*) tap_text "$(echo ${c#T:} | tr '_' ' ')"; sleep 1.5 ;;
       K:*) adb shell input keyevent ${c#K:}; sleep 1 ;;
       W:*) sleep ${c#W:} ;;

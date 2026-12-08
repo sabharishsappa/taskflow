@@ -44,6 +44,12 @@ jobs:
           curl -fsSL -o app/src/main/assets/silero_vad.onnx \
             https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx
 
+      - name: Get llama.cpp (on-phone AI correction engine)
+        run: |
+          git init -q app/llama.cpp
+          git -C app/llama.cpp fetch -q --depth 1 https://github.com/ggml-org/llama.cpp d4adfb478e8f217a971686ed37a8cedd7c9cc7dd
+          git -C app/llama.cpp checkout -q FETCH_HEAD
+
       - name: Build release APK
         run: gradle assembleRelease --stacktrace
 

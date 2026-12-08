@@ -54,6 +54,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -105,6 +106,8 @@ import com.sappa.plume.data.ClipStore
 import com.sappa.plume.data.Dictionary
 import com.sappa.plume.data.KbTheme
 import com.sappa.plume.data.Prefs
+import com.sappa.plume.ai.AiModel
+import com.sappa.plume.ai.AiModels
 import com.sappa.plume.voice.Languages
 import com.sappa.plume.voice.SpeechModel
 import com.sappa.plume.voice.SpeechModels
@@ -218,6 +221,7 @@ private fun SettingsRoot(prefs: Prefs, page: MutableState<String>, tick: Int) {
             "themes" -> Page("Theme", { page.value = "home" }) { ThemePage(prefs) }
             "prefs" -> Page("Keys & layout", { page.value = "home" }) { KeysPage(prefs) }
             "correction" -> Page("Text correction", { page.value = "home" }) { CorrectionPage(prefs) }
+            "ai" -> Page("AI correction", { page.value = "home" }) { AiPage(prefs) }
             "feedback" -> Page("Sound & vibration", { page.value = "home" }) { FeedbackPage(prefs) }
             "clipboard" -> Page("Clipboard", { page.value = "home" }) { ClipboardPage(prefs) }
             "about" -> Page("About", { page.value = "home" }) { AboutPage() }
@@ -320,6 +324,7 @@ private fun HomePage(tick: Int, open: (String) -> Unit) {
                 NavRow(Icons.Rounded.Mic, "Voice typing", "On-phone model or online, language", highlight = true) { open("voice") }
                 NavRow(Icons.Rounded.Palette, "Theme", "7 themes, key borders") { open("themes") }
                 NavRow(Icons.Rounded.Keyboard, "Keys & layout", "Number row, height, one-handed") { open("prefs") }
+                NavRow(Icons.Rounded.AutoFixHigh, "AI correction", "On-phone AI model fixes grammar & spelling", highlight = true) { open("ai") }
                 NavRow(Icons.Rounded.Spellcheck, "Text correction", "Suggestions, autocorrect, capitals") { open("correction") }
                 NavRow(Icons.Rounded.Vibration, "Sound & vibration", "Key haptics and clicks") { open("feedback") }
                 NavRow(Icons.Rounded.ContentPaste, "Clipboard", "History and pinned items") { open("clipboard") }
@@ -732,6 +737,92 @@ private fun CorrectionPage(prefs: Prefs) {
 }
 
 @Composable
+private fun AiPage(prefs: Prefs) {
+    val ctx = LocalContext.current
+    val modelId = strPref(prefs, Prefs.AI_MODEL, AiModels.DEFAULT_ID)
+    val progress by AiModels.progress.collectAsState()
+    val changes by AiModels.changes.collectAsState()
+    val error by AiModels.error.collectAsState()
+    val selected = AiModels.byId(modelId.value)
+    val ready = remember(changes, modelId.value) { AiModels.isInstalled(ctx, selected) }
+
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.AutoFixHigh, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text("Fix grammar & spelling with AI", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text("Tap the magic-wand icon above the keys. It corrects the sentence you're writing, or the text you've selected. Runs fully on your phone.",
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        StatusLine("AI model", if (ready) "${selected.name.substringBefore(" (")} ready" else "Not downloaded", ready)
+    }
+
+    Section("Models") {
+        error?.let {
+            Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+        }
+        AiModels.all.forEach { m ->
+            val installed = remember(changes) { AiModels.isInstalled(ctx, m) }
+            AiModelRow(m, installed, progress[m.id], m.id == modelId.value,
+                onUse = { modelId.value = m.id },
+                onDownload = { modelId.value = m.id; AiModels.downloadAsync(ctx, m) },
+                onDelete = { AiModels.delete(ctx, m) })
+        }
+        Text("Download once, ideally on Wi-Fi, and keep this screen open until it finishes. If it stops, tap Download again to resume. After that it works offline.",
+            fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp))
+    }
+
+    Section("Options") {
+        SwitchRow("Show the fix button", "Magic-wand icon in the row above the keys", boolPref(prefs, Prefs.AI_FIX_BUTTON, true))
+        SwitchRow("Tidy voice typing", "Removes fillers and fixes grammar in each spoken phrase before it's inserted (adds about a second)", boolPref(prefs, Prefs.AI_VOICE_TIDY, false))
+    }
+    Text("Corrections as you type (autocorrect and suggestions) still use the fast built-in dictionary, because an AI model is too slow to run on every key press. The AI fix button and voice tidy-up use the model. English only for now.",
+        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+}
+
+@Composable
+private fun AiModelRow(m: AiModel, installed: Boolean, progress: String?, selected: Boolean,
+                       onUse: () -> Unit, onDownload: () -> Unit, onDelete: () -> Unit) {
+    var confirmDelete by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(if (selected && installed) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else Color.Transparent)
+            .clickable(enabled = installed) { onUse() }.padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(m.name, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                if (selected && installed) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 6.dp).size(16.dp))
+            }
+            Text(m.description, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(progress ?: if (installed) "Downloaded" else m.size, fontSize = 12.sp,
+                color = if (progress != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        when {
+            progress != null -> Text("…", fontSize = 18.sp, modifier = Modifier.padding(horizontal = 12.dp))
+            installed -> {
+                if (!selected) FilledTonalButton(onClick = onUse, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Use") }
+                TextButton(onClick = { confirmDelete = true }) { Text("Delete") }
+            }
+            else -> FilledTonalButton(onClick = onDownload, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Download") }
+        }
+    }
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("Delete ${m.name.substringBefore(" (")}?") },
+        text = { Text("You can download it again later (${m.size}).") },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+    )
+}
+
+@Composable
 private fun FeedbackPage(prefs: Prefs) {
     val vib = boolPref(prefs, Prefs.VIBRATE, true)
     val snd = boolPref(prefs, Prefs.SOUND, false)
@@ -766,11 +857,11 @@ private fun AboutPage() {
     Card {
         Text("Plume Keyboard $version", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
         Spacer(Modifier.height(6.dp))
-        Text("Everything you type stays on your phone. Plume only goes online to download a speech model you pick. With an on-phone model, your voice never leaves the phone; with the online service, it goes to your phone's speech provider.",
+        Text("Everything you type stays on your phone. Plume only goes online to download a speech or AI model you pick. With an on-phone model, your voice never leaves the phone; with the online service, it goes to your phone's speech provider.",
             fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Section("Open-source licences") {
-        Text("Icons: Material Icons by Google, Apache License 2.0.\nWord list: wordfreq by Robyn Speer, data under CC BY-SA 4.0.\nSpeech: sherpa-onnx (Apache 2.0) with Moonshine, Whisper, Parakeet, Qwen3-ASR and Omnilingual models under their own open licences.",
+        Text("Icons: Material Icons by Google, Apache License 2.0.\nWord list: wordfreq by Robyn Speer, data under CC BY-SA 4.0.\nSpeech: sherpa-onnx (Apache 2.0) with Moonshine, Whisper, Parakeet, Qwen3-ASR and Omnilingual models under their own open licences.\nAI correction: llama.cpp (MIT) with Qwen 2.5 models (Qwen licence / Apache 2.0).",
             fontSize = 13.5.sp, modifier = Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         ActionRow("wordfreq on GitHub") {
             runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/rspeer/wordfreq"))) }

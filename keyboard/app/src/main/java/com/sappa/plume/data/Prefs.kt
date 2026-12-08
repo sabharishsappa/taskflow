@@ -37,6 +37,11 @@ class Prefs(context: Context) {
     val doubleSpacePeriod get() = b(DOUBLE_SPACE, true)
     val learnWords get() = b(LEARN_WORDS, true)
 
+    // AI correction
+    val aiModel get() = s(AI_MODEL, "qwen2.5-1.5b")
+    val aiVoiceTidy get() = b(AI_VOICE_TIDY, false)
+    val aiFixButton get() = b(AI_FIX_BUTTON, true)
+
     // Clipboard
     val clipboardHistory get() = b(CLIPBOARD, true)
 
@@ -88,6 +93,9 @@ class Prefs(context: Context) {
         const val DOUBLE_SPACE = "double_space"
         const val LEARN_WORDS = "learn_words"
         const val CLIPBOARD = "clipboard_history"
+        const val AI_MODEL = "ai_model"
+        const val AI_VOICE_TIDY = "ai_voice_tidy"
+        const val AI_FIX_BUTTON = "ai_fix_button"
         const val VOICE_ENABLED = "voice_enabled"
         const val VOICE_ENGINE = "voice_engine"
         const val VOICE_MODEL = "voice_model"

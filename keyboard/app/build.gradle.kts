@@ -11,8 +11,15 @@ android {
     applicationId = "com.sappa.plume"
     minSdk = 26
     targetSdk = 35
-    versionCode = 2
-    versionName = "1.1.0"
+    versionCode = 3
+    versionName = "1.2.0"
+    externalNativeBuild {
+      cmake { arguments += listOf("-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_shared") }
+    }
+  }
+  // On-phone AI correction engine (llama.cpp, downloaded by CI into app/llama.cpp).
+  externalNativeBuild {
+    cmake { path = file("src/main/cpp/CMakeLists.txt") }
   }
 
   // One APK per CPU type: arm64-v8a for phones, x86_64 for the emulator test.
@@ -56,7 +63,9 @@ android {
     jniLibs {
       // Only the JNI library and ONNX Runtime are needed; the C/C++ API libraries are not loaded.
       excludes += listOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
-      useLegacyPackaging = true // store native libraries compressed: smaller download
+      // Stored compressed and unpacked on install; llama.cpp also loads its CPU variants from there.
+      useLegacyPackaging = true
+      pickFirsts += "**/libc++_shared.so"
     }
   }
   dependenciesInfo { includeInApk = false; includeInBundle = false }

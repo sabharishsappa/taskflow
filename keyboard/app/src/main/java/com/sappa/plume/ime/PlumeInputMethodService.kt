@@ -25,6 +25,8 @@ import android.widget.Toast
 import androidx.core.view.WindowCompat
 import java.util.concurrent.Executors
 import com.sappa.plume.R
+import com.sappa.plume.ai.AiEngine
+import com.sappa.plume.ai.AiModels
 import com.sappa.plume.data.ClipStore
 import com.sappa.plume.data.Dictionary
 import com.sappa.plume.data.KbTheme
@@ -88,7 +90,8 @@ class PlumeInputMethodService : InputMethodService(),
 
     private var viewDirty = true
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key != Prefs.ONE_HANDED && key != "emoji_recents" && key?.startsWith("voice") != true) viewDirty = true
+        if (key != Prefs.ONE_HANDED && key != "emoji_recents" && key?.startsWith("voice") != true &&
+            key != Prefs.AI_MODEL && key != Prefs.AI_VOICE_TIDY) viewDirty = true
         if (key == Prefs.VOICE_ENABLED) viewDirty = true
     }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
@@ -134,7 +137,10 @@ class PlumeInputMethodService : InputMethodService(),
         theme = KbTheme.resolve(this, prefs.theme)
         val r = KeyboardRoot(this, theme)
         r.setBackgroundColor(theme.bg)
-        strip = SuggestionStrip(this).also { it.theme = theme; it.listener = this; it.showMic = prefs.voiceEnabled; it.listening = listening }
+        strip = SuggestionStrip(this).also {
+            it.theme = theme; it.listener = this; it.showMic = prefs.voiceEnabled; it.listening = listening
+            it.showFix = prefs.aiFixButton
+        }
         kb = KeyboardView(this, r).also {
             it.theme = theme
             it.listener = this
@@ -599,6 +605,7 @@ class PlumeInputMethodService : InputMethodService(),
     override fun onTool(tool: SuggestionStrip.Tool) {
         feedback(null)
         when (tool) {
+            SuggestionStrip.Tool.FIX -> fixText()
             SuggestionStrip.Tool.CLIPBOARD -> showPanel(Panel.CLIPBOARD)
             SuggestionStrip.Tool.TEXT_EDIT -> showPanel(Panel.TEXT_EDIT)
             SuggestionStrip.Tool.ONE_HANDED -> {
@@ -726,6 +733,20 @@ class PlumeInputMethodService : InputMethodService(),
 
     /** Insert a recognised phrase at the cursor, even if the user is typing at the same time. */
     private fun commitVoice(text: String) {
+        val model = AiModels.byId(prefs.aiModel)
+        if (prefs.aiVoiceTidy && AiModels.isInstalled(this, model)) {
+            // Tidy the phrase with the AI model first (fillers, grammar), then insert it.
+            aiWorker.execute {
+                val ok = AiEngine.load(applicationContext, model)
+                val fixed = if (ok) AiEngine.fix(text) else null
+                main.post { insertVoice(fixed ?: text) }
+            }
+            return
+        }
+        insertVoice(text)
+    }
+
+    private fun insertVoice(text: String) {
         val ic = currentInputConnection ?: return
         commitComposing(false)
         val out = VoiceText.process(text, ic.getTextBeforeCursor(64, 0), prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat)
@@ -776,5 +797,81 @@ class PlumeInputMethodService : InputMethodService(),
             strip.listening = false
             if (strip.isVoice) updateSuggestions()
         }
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // AI correction: fix grammar and spelling of the current sentence/paragraph or the selection.
+    // ------------------------------------------------------------------------------------------
+
+    private val aiWorker = Executors.newSingleThreadExecutor()
+    private var aiBusy = false
+    private var lastFix: Pair<String, String>? = null // corrected to original
+
+    private fun fixText() {
+        val ic = currentInputConnection ?: return
+        if (aiBusy) return
+        val model = AiModels.byId(prefs.aiModel)
+        if (!AiModels.isInstalled(this, model)) {
+            toast("Download an AI correction model first")
+            openSettings("ai")
+            return
+        }
+        commitComposing(false)
+        val selected = ic.getSelectedText(0)?.toString()
+        val original: String
+        val fromSelection: Boolean
+        if (!selected.isNullOrBlank()) {
+            original = selected; fromSelection = true
+        } else {
+            val before = ic.getTextBeforeCursor(600, 0)?.toString().orEmpty()
+            original = before.substring(before.lastIndexOf('\n') + 1)
+            fromSelection = false
+        }
+        if (original.isBlank()) { toast("Type something first, then tap fix"); return }
+        aiBusy = true
+        strip.showVoice(if (AiEngine.loadedId == model.id) "Fixing grammar & spelling…" else "Loading ${model.name}…")
+        strip.listening = listening
+        aiWorker.execute {
+            val loaded = AiEngine.load(applicationContext, model)
+            if (loaded) main.post { if (aiBusy) strip.showVoice("Fixing grammar & spelling…") }
+            val fixed = if (loaded) AiEngine.fix(original) else null
+            main.post {
+                aiBusy = false
+                applyFix(original, fixed, fromSelection, loaded)
+            }
+        }
+    }
+
+    private fun applyFix(original: String, fixed: String?, fromSelection: Boolean, loaded: Boolean) {
+        val ic = currentInputConnection
+        if (ic == null) { showToolbar(); return }
+        when {
+            !loaded -> { toast("Couldn't load the AI model. Try downloading it again"); showToolbar(); return }
+            fixed == null || fixed == original -> { toast("Looks good, nothing to fix"); showToolbar(); return }
+        }
+        val still = if (fromSelection) ic.getSelectedText(0)?.toString()
+        else ic.getTextBeforeCursor(original.length, 0)?.toString()
+        if (still != original) { toast("Text changed while fixing; tap fix again"); showToolbar(); return }
+        ic.beginBatchEdit()
+        if (!fromSelection) ic.deleteSurroundingText(original.length, 0)
+        ic.commitText(fixed!!, 1)
+        ic.endBatchEdit()
+        lastFix = fixed to original
+        strip.showAction("Fixed · tap to undo")
+        main.postDelayed({ if (lastFix?.first == fixed && composing.isEmpty()) { lastFix = null; showToolbar() } }, 6000)
+        updateShift()
+    }
+
+    override fun onActionChip() {
+        val ic = currentInputConnection ?: return
+        val (fixed, original) = lastFix ?: return showToolbar()
+        feedback(null)
+        if (ic.getTextBeforeCursor(fixed.length, 0)?.toString() == fixed) {
+            ic.deleteSurroundingText(fixed.length, 0)
+            ic.commitText(original, 1)
+        }
+        lastFix = null
+        showToolbar()
+        updateShift()
     }
 }

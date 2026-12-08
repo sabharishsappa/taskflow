@@ -1,20 +1,25 @@
-# name:x,y x,y  (one screenshot per line). H:=hold, T:=tap text (_ for space), K:=keyevent, W:=wait, S:=swipe up to y
+# name:x,y x,y  (one screenshot per line). H:=hold, T:=tap text (_ for space), T2:=2nd match, K:=keyevent, W:=wait, S:=swipe up to y
 typing:646,1903 274,1760 965,1903 912,1760
 autocorrect:593,2186 805,1760 593,2186 114,1903 858,2045
 symbols:88,2186
 popup:88,2186 H:274,1760
 emoji:W:3 326,2186
-clipboard:92,2180 89,1616
+clipboard:92,2180 236,1616
 micListening:63,1616 593,2186 1012,1616 W:1
 typingWhileListening:486,1760 646,1903 274,1760 W:1
 micStopped:1012,1616 W:1
-oneHanded:384,1616
-themePage:384,1616 529,1616 W:2
+oneHanded:530,1616
+themePage:530,1616 677,1616 W:2
 graphite:T:Graphite
 darkKeyboard:K:4 W:1 T:Try_your_keyboard W:2 646,1903 274,1760 965,1903 912,1760 593,2186 486,1760 646,1903 274,1760 593,2186
 voiceSettings:K:4 W:1 T:Voice_typing W:2
 voiceSettings2:S:1250 W:1
 modelDownload:T:Download W:45
-modelDone:W:30
+modelDone:W:20
 offlineListening:K:4 W:2 T:Try_your_keyboard W:2 1012,1616 W:6
 offlineStopped:1012,1616 W:3
+aiPage:K:4 W:2 T:AI_correction W:2
+aiDownload:T2:Download W:100
+aiDone:W:20
+aiTyped:K:4 W:2 T:Try_your_keyboard W:2 805,1760 593,2186 326,1903 912,1760 752,2045 486,1760 593,2186 752,2045 912,1760 593,2186 167,1760 114,1903 486,1760 W:1
+aiFixed:89,1616 W:40

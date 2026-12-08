@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
 @SuppressLint("ViewConstructor")
 class SuggestionStrip(context: Context) : View(context) {
 
-    enum class Tool { CLIPBOARD, TEXT_EDIT, ONE_HANDED, THEMES, SETTINGS, HIDE }
+    enum class Tool { FIX, CLIPBOARD, TEXT_EDIT, ONE_HANDED, THEMES, SETTINGS, HIDE }
 
     interface Listener {
         fun onSuggestion(index: Int, word: String)
@@ -35,6 +35,7 @@ class SuggestionStrip(context: Context) : View(context) {
         fun onPasteChip(text: String)
         fun onSuggestionLongPress(word: String)
         fun onMicLongPress()
+        fun onActionChip()
     }
 
     var listener: Listener? = null
@@ -84,13 +85,18 @@ class SuggestionStrip(context: Context) : View(context) {
     private val icons = HashMap<Int, Drawable>()
     private fun icon(res: Int) = icons.getOrPut(res) { ContextCompat.getDrawable(context, res)!!.mutate() }
 
-    private val tools = listOf(
+    var showFix = true
+        set(v) { field = v; invalidate() }
+    private val allTools = listOf(
+        Tool.FIX to R.drawable.ic_auto_fix_high,
         Tool.CLIPBOARD to R.drawable.ic_content_paste,
         Tool.TEXT_EDIT to R.drawable.ic_open_with,
         Tool.ONE_HANDED to R.drawable.ic_pan_tool,
         Tool.THEMES to R.drawable.ic_palette,
         Tool.SETTINGS to R.drawable.ic_settings,
     )
+    private val tools get() = if (showFix) allTools else allTools.drop(1)
+    private var actionLabel: String? = null
 
     private var pressedSlot = -1 // 0..n suggestions, 100+ tools, 200 mic, 300 back/left, 400 chip
     private var downTime = 0L
@@ -106,7 +112,12 @@ class SuggestionStrip(context: Context) : View(context) {
     }
 
     fun showToolbar(chip: String?) {
-        mode = Mode.TOOLBAR; words = emptyList(); pasteChip = chip; invalidate()
+        mode = Mode.TOOLBAR; words = emptyList(); pasteChip = chip; actionLabel = null; invalidate()
+    }
+
+    /** A one-tap action chip (e.g. "Undo fix") in place of the toolbar. */
+    fun showAction(label: String) {
+        mode = Mode.TOOLBAR; words = emptyList(); pasteChip = null; actionLabel = label; invalidate()
     }
 
     fun showPanel(title: String) { mode = Mode.PANEL; panelTitle = title; invalidate() }
@@ -148,7 +159,7 @@ class SuggestionStrip(context: Context) : View(context) {
                 }
             }
             Mode.TOOLBAR -> {
-                val chip = pasteChip
+                val chip = actionLabel ?: pasteChip
                 if (chip != null) {
                     // Recently copied text: one tap pastes it.
                     paint.typeface = normal; paint.textSize = sp(14f)
@@ -158,7 +169,7 @@ class SuggestionStrip(context: Context) : View(context) {
                     val r = RectF(dp(10f), dp(7f), dp(10f) + tw, h - dp(7f))
                     bg.color = if (pressedSlot == 400) ColorUtils.blendARGB(t.key, t.accent, 0.25f) else t.key
                     canvas.drawRoundRect(r, r.height() / 2, r.height() / 2, bg)
-                    drawIcon(canvas, R.drawable.ic_content_paste, r.left + dp(20f), cy, t.accent, 18f, false)
+                    drawIcon(canvas, if (actionLabel != null) R.drawable.ic_undo else R.drawable.ic_content_paste, r.left + dp(20f), cy, t.accent, 18f, false)
                     paint.color = t.text; paint.textAlign = Paint.Align.LEFT
                     canvas.drawText(label, r.left + dp(36f), cy - (paint.ascent() + paint.descent()) / 2, paint)
                     paint.textAlign = Paint.Align.CENTER
@@ -218,7 +229,7 @@ class SuggestionStrip(context: Context) : View(context) {
         if (micW > 0f && x > width - micW) return 200
         return when (mode) {
             Mode.SUGGESTIONS -> if (x < leftW) 300 else ((x - leftW) / ((width - leftW - micW) / 3)).toInt().coerceIn(0, 2)
-            Mode.TOOLBAR -> if (pasteChip != null) 400 else {
+            Mode.TOOLBAR -> if (pasteChip != null || actionLabel != null) (if (x < width - micW - dp(4f)) 400 else -1) else {
                 val slot = minOf(dp(56f), (width - micW) / tools.size)
                 val i = ((x - dp(6f)) / slot).toInt()
                 if (i in tools.indices) 100 + i else -1
@@ -254,7 +265,7 @@ class SuggestionStrip(context: Context) : View(context) {
                 when {
                     s == 200 -> listener?.onMic()
                     s == 300 -> if (mode == Mode.SUGGESTIONS) showToolbar(pasteChip) else listener?.onBack()
-                    s == 400 -> pasteChip?.let { listener?.onPasteChip(it) }
+                    s == 400 -> if (actionLabel != null) listener?.onActionChip() else pasteChip?.let { listener?.onPasteChip(it) }
                     s >= 100 -> listener?.onTool(tools[s - 100].first)
                     else -> words.getOrNull(s)?.let { listener?.onSuggestion(s, it) }
                 }
