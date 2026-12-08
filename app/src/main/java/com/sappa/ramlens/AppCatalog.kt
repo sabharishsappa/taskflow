@@ -14,10 +14,16 @@ object AppCatalog {
 
     /** Curated palette. A package always maps to the same colour, so segments stay stable across refreshes. */
     val PALETTE = intArrayOf(
-        0xFF5B7CFA.toInt(), 0xFF2EC4B6.toInt(), 0xFFF5A524.toInt(), 0xFFEF6F6C.toInt(),
-        0xFF9B6CF6.toInt(), 0xFF22B07D.toInt(), 0xFFE5609B.toInt(), 0xFF2D9CDB.toInt(),
-        0xFFB8892E.toInt(), 0xFFF0843C.toInt(), 0xFF6C7BD9.toInt(), 0xFF17A398.toInt(),
-        0xFFC75C9E.toInt(), 0xFF4FA3A5.toInt(), 0xFFD2694B.toInt(), 0xFF7E8F3A.toInt(),
+        0xFF5B7CFA.toInt(), // blue
+        0xFFF5A524.toInt(), // amber
+        0xFFEC4899.toInt(), // pink
+        0xFF22C55E.toInt(), // green
+        0xFF9B6CF6.toInt(), // violet
+        0xFFF97316.toInt(), // orange
+        0xFF06B6D4.toInt(), // cyan
+        0xFFEF4444.toInt(), // red
+        0xFF84CC16.toInt(), // lime
+        0xFFD946EF.toInt(), // magenta
     )
     const val COLOR_SYSTEM = 0xFF64748B.toInt()
     const val COLOR_OTHER_APPS = 0xFFA0A9B8.toInt()

@@ -470,8 +470,12 @@ class MainActivity : Activity() {
         info.addView(k.text(if (s.apps.any { it.isRss }) "MEASURED BY ANDROID · RSS" else "MEASURED BY ANDROID · PSS", 11.5f, 0xCCFFFFFF.toInt(), k.medium).apply { letterSpacing = 0.1f })
         info.addView(apr, k.lp(top = 4))
         info.addView(k.text(
-            "Running apps account for ${Fmt.size(sum, prefs.unitGb)} of the ${Fmt.size(s.mem.usedBytes, prefs.unitGb)} in use. " +
-                "The rest is the kernel, graphics buffers and native system services. " +
+            (if (sum <= s.mem.usedBytes)
+                "Running apps account for ${Fmt.size(sum, prefs.unitGb)} of the ${Fmt.size(s.mem.usedBytes, prefs.unitGb)} in use. " +
+                    "The rest is the kernel, graphics buffers and native system services. "
+            else
+                "App figures add up to more than the ${Fmt.size(s.mem.usedBytes, prefs.unitGb)} in use because they include app files held in RAM, " +
+                    "which Android counts as reclaimable cache (part of Available), and older readings. ") +
                 (if (s.apps.any { it.isRss }) "This Android version only reports RSS, which counts shared libraries in every app, so figures run high. "
                 else "PSS splits shared memory fairly between the apps that share it. ") +
                 "Android refreshes these readings every few minutes per app, so a value can be up to a few minutes old.",
