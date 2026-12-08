@@ -94,10 +94,24 @@ class Dictionary private constructor(private val appContext: Context) {
         }
 
         val known = isKnown(lower)
-        if (!known && corrections.isNotEmpty()) {
+        val typedFreq = freq[lower]
+        val trusted = learned.containsKey(lower)
+        // Missing apostrophe: dont -> don't, im -> I'm (only when the contraction is clearly more common).
+        val contraction = (1 until lower.length).map { lower.substring(0, it) + "'" + lower.substring(it) }
+            .filter { freq.containsKey(it) }.maxByOrNull { freq[it]!! }
+        if (!trusted && contraction != null && (typedFreq == null ||
+                (typedFreq < 55 && freq[contraction]!! >= typedFreq + 5))) {
+            out[contraction] = Suggestion(contraction, score(contraction), isCorrection = true)
+        } else if (!known && corrections.isNotEmpty()) {
             val (w, s) = corrections[0]
             val topPrefix = best.firstOrNull()?.second ?: 0.0
             out[w] = Suggestion(w, s, isCorrection = s > topPrefix - 8 && lower.length >= 2)
+        } else if (known && !trusted && typedFreq != null && typedFreq < 35 && corrections.isNotEmpty() &&
+            corrections[0].second >= typedFreq + 12) {
+            // The word list contains common misspellings (teh, recieve, realy); fix them when a
+            // far more common word is one typo away.
+            val (w, s) = corrections[0]
+            out[w] = Suggestion(w, s, isCorrection = true)
         }
         for ((w, s) in best) { if (out.size >= limit + 1) break; out.putIfAbsent(w, Suggestion(w, s, false)) }
         for ((w, s) in corrections) { if (out.size >= limit + 1) break; out.putIfAbsent(w, Suggestion(w, s, false)) }
