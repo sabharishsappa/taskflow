@@ -9,5 +9,5 @@ voice:63,1616 1012,1616 W:2
 oneHanded:100,2168 384,1616
 themePage:384,1616 529,1616 W:2
 graphite:T:Graphite
-darkKeyboard:K:4 W:1 T:Try_your_keyboard W:2 646,1903 274,1760 965,1903
+darkKeyboard:K:4 W:1 T:Try_your_keyboard W:2 646,1903 274,1760 965,1903 912,1760 593,2186 486,1760 646,1903 274,1760 593,2186
 voiceSettings:K:4 W:1 T:Voice_typing W:2
