@@ -7,6 +7,8 @@ PKG=com.sappa.plume
 IME=$PKG/.ime.PlumeInputMethodService
 adb install -r "$APK"
 adb shell pm grant $PKG android.permission.RECORD_AUDIO
+for n in 1 2 3 4 5 6 7 8 9 10; do adb shell ime list -a -s | grep -q plume && break; sleep 3; done
+adb shell ime list -a -s
 adb shell ime enable $IME
 adb shell ime set $IME
 adb shell settings put system pointer_location 0

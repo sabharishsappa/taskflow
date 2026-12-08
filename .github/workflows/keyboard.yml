@@ -83,8 +83,15 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash keyboard/ci/ui_test.sh /tmp/apk/plume-keyboard.apk /tmp/shots keyboard/ci/taps.txt
-      - uses: actions/upload-artifact@v4
+      - name: Zip screenshots
         if: always()
+        run: cd /tmp/shots && zip -qr /tmp/keyboard-screenshots.zip .
+      - name: Publish screenshots
+        if: always()
+        uses: softprops/action-gh-release@v2
         with:
-          name: keyboard-screenshots
-          path: /tmp/shots
+          tag_name: keyboard-ci-screenshots
+          name: Plume Keyboard emulator screenshots
+          prerelease: true
+          make_latest: false
+          files: /tmp/keyboard-screenshots.zip
