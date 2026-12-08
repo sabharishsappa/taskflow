@@ -1,6 +1,6 @@
 # name:x,y x,y  (one screenshot per line). H:=hold, T:=tap text (_ for space), K:=keyevent, W:=wait
 typing:646,1903 274,1760 965,1903 912,1760
-autocorrect:593,2186 805,1760 593,2186 858,2045 274,2045
+autocorrect:593,2186 805,1760 593,2186 114,1903 858,2045
 symbols:88,2186
 popup:88,2186 H:274,1760
 emoji:W:3 326,2186
