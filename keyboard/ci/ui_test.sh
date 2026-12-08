@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the APK on the emulator, turns on Plume, and captures screenshots of each screen.
 set -x
-APK="$1"; OUT="$2"; TAPS="${3:-}"
+APK="$1"; OUT="$2"; TAPS=$(cat "${3:-/dev/null}" 2>/dev/null | grep -v "^#" | tr "\n" ";" | sed "s/;*$//")
 mkdir -p "$OUT"
 PKG=com.sappa.plume
 IME=$PKG/.ime.PlumeInputMethodService

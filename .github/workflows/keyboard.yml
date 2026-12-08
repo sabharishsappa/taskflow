@@ -58,3 +58,33 @@ jobs:
           make_latest: false
           body: Plume Keyboard APK built from the premium-keyboard branch.
           files: keyboard/plume-keyboard.apk
+
+  # Installs the APK on an Android emulator and captures screenshots (see keyboard/ci/ui_test.sh).
+  ui-test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: plume-keyboard-apk
+          path: /tmp/apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash keyboard/ci/ui_test.sh /tmp/apk/plume-keyboard.apk /tmp/shots keyboard/ci/taps.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: keyboard-screenshots
+          path: /tmp/shots
