@@ -165,8 +165,8 @@ object SpeechModels {
         val archive = url.substringAfterLast('/').substringBefore('?').removeSuffix(".tar.bz2")
         val kind = if (live) "live" else "after each pause"
         return SpeechModel(id, name, "Added from link · $kind", 0, archive, emptyList(), multilingual = !live && "whisper" in archive.lowercase(),
-            streaming = if (live) { dir -> CustomSpeech.online(dir, archive) } else null,
-            config = if (live) null else { dir, lang -> CustomSpeech.offline(dir, lang, archive) },
+            streaming = if (live) ({ dir: String -> CustomSpeech.online(dir, archive) }) else null,
+            config = if (live) null else ({ dir: String, lang: String -> CustomSpeech.offline(dir, lang, archive) }),
             url = url)
     }
 
