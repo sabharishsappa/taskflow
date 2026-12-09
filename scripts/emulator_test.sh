@@ -33,7 +33,7 @@ adb shell am start -W -n $PKG/com.example.MainActivity
 shot 01-launch 10
 scroll; shot 02-launch-scroll 2
 scroll; shot 03-launch-scroll2 2
-tap_text "Performance"; shot 04-memory 4
+tap_text "Speed"; shot 04-memory 4
 scroll; shot 05-memory-scroll 2
 tap_text "Vitals"; shot 06-resources 4
 tap_text "Storage"; shot 06b-storage 4
@@ -41,6 +41,10 @@ tap_text "Usage"; shot 07-usage 4
 tap_text "Customize"; shot 08-notify 4
 tap_text "Settings"; shot 09-settings 4
 tap_text "Home"; shot 10-home-again 3
+tap_text "Switch to light theme"; shot 13-light-home 3
+tap_text "Vitals"; shot 14-light-battery 3
+tap_text "Home"; sleep 1
+tap_text "Switch to dark theme"; sleep 2
 adb shell input swipe 540 700 540 1500 300; shot 10b-pull-refresh 1
 adb shell input keyevent KEYCODE_BACK
 adb shell cmd uimode night yes; sleep 2

@@ -554,7 +554,7 @@ fun DashboardScreen(
                     ) {
                         ColorfulStatChipCard(
                             label = "CPU Load",
-                            value = cpu.cpuUtilizationPercent?.let { Formatters.formatPercent(it) } ?: "Restricted",
+                            value = cpu.cpuUtilizationPercent?.let { Formatters.formatPercent(it) } ?: "Locked",
                             accentColor = accents.ram,
                             modifier = Modifier.weight(1f)
                         )

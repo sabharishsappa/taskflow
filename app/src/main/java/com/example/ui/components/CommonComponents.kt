@@ -136,19 +136,30 @@ fun ProvenanceBadge(
         DataProvenance.ESTIMATED -> accents.thermalWarn to accents.thermalWarn.copy(alpha = 0.14f)
         DataProvenance.RESTRICTED -> MaterialTheme.colorScheme.onSurfaceVariant to MaterialTheme.colorScheme.surfaceVariant
     }
-    Box(
+    Row(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(bg)
-            .padding(horizontal = 7.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(50))
+            .background(bg.copy(alpha = 0.6f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            modifier = Modifier
+                .size(5.dp)
+                .clip(RoundedCornerShape(50))
+                .background(fg)
+        )
+        Spacer(modifier = Modifier.width(5.dp))
         Text(
-            text = provenance.badge,
-            fontFamily = MonoFontFamily,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = fg,
-            letterSpacing = 0.6.sp
+            text = when (provenance) {
+                DataProvenance.MEASURED -> "Measured"
+                DataProvenance.OS_STATS -> "Android stats"
+                DataProvenance.ESTIMATED -> "Estimated"
+                DataProvenance.RESTRICTED -> "Unavailable"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = fg
         )
     }
 }

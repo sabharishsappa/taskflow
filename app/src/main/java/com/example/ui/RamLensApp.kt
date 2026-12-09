@@ -53,6 +53,8 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.BatteryStd
 import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.DeveloperBoard
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Notifications
@@ -132,7 +134,7 @@ enum class MainModule(
     val unselectedIcon: ImageVector
 ) {
     OVERVIEW("Home", "Home", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
-    MEMORY("Performance", "Performance", Icons.Filled.Memory, Icons.Outlined.Memory),
+    MEMORY("Performance", "Speed", Icons.Filled.Memory, Icons.Outlined.Memory),
     RESOURCES("Battery, Network & Storage", "Vitals", Icons.Filled.Storage, Icons.Outlined.Storage),
     USAGE("Usage & Device", "Usage", Icons.Filled.Schedule, Icons.Outlined.Schedule),
     EXTENSIONS("Customize", "Customize", Icons.Filled.Tune, Icons.Outlined.Tune)
@@ -252,6 +254,7 @@ fun RamLensApp(viewModel: SystemMonitorViewModel) {
                     .fillMaxSize()
                     .auroraBackground(),
                 containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onBackground,
                 topBar = {
                     TopAppBar(
                         navigationIcon = {
@@ -295,6 +298,21 @@ fun RamLensApp(viewModel: SystemMonitorViewModel) {
                             }
                         },
                         actions = {
+                            IconButton(
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.setThemeMode(
+                                        if (accents.isDark) com.example.data.local.AppThemeMode.LIGHT
+                                        else com.example.data.local.AppThemeMode.DARK
+                                    )
+                                },
+                                modifier = Modifier.testTag("topbar_theme_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (accents.isDark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                                    contentDescription = if (accents.isDark) "Switch to light theme" else "Switch to dark theme"
+                                )
+                            }
                             IconButton(
                                 onClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
