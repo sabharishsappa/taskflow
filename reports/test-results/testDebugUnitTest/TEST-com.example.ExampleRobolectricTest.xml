@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.example.ExampleRobolectricTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-09T08:55:12.500Z" hostname="runnervm5g69j" time="6.672">
+  <properties/>
+  <testcase name="read app name from context" classname="com.example.ExampleRobolectricTest" time="4.143"/>
+  <testcase name="formatters format bytes and speeds accurately" classname="com.example.ExampleRobolectricTest" time="0.047"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
