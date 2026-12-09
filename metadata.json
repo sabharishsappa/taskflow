@@ -1,0 +1,6 @@
+{
+  "name": "DevicePulse",
+  "description": "Offline-first Android system intelligence and hardware telemetry for RAM, battery, storage, network, CPU, thermals, and screen time.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

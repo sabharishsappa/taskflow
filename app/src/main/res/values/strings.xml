@@ -1,0 +1,38 @@
+<resources>
+    <string name="app_name">DevicePulse</string>
+    <string name="app_tagline">Offline Android System Intelligence</string>
+
+    <!-- Navigation -->
+    <string name="nav_dashboard">Overview</string>
+    <string name="nav_usage">Screen Time</string>
+    <string name="nav_system">System</string>
+    <string name="nav_control">Control</string>
+
+    <!-- Sections -->
+    <string name="section_ram">RAM &amp; Memory</string>
+    <string name="section_battery">Battery Analytics</string>
+    <string name="section_network">Network Monitor</string>
+    <string name="section_storage">Storage Intelligence</string>
+    <string name="section_usage">Screen Time &amp; Usage</string>
+    <string name="section_cpu">CPU &amp; Thermals</string>
+    <string name="section_device">Device &amp; Hardware</string>
+    <string name="section_privacy">Privacy &amp; Permissions</string>
+
+    <!-- Notification -->
+    <string name="notif_channel_name">Live System Telemetry</string>
+    <string name="notif_channel_desc">Optional local resource monitoring notification for RAM, battery, network speed, CPU, and storage.</string>
+    <string name="notif_action_stop">Stop Monitor</string>
+    <string name="notif_title_compact">DevicePulse</string>
+
+    <!-- Widgets -->
+    <string name="widget_compact_label">DevicePulse Compact (2×2)</string>
+    <string name="widget_compact_desc">Live RAM utilization bar, battery level, temperature, and free storage.</string>
+    <string name="widget_dashboard_label">DevicePulse System Pulse (4×2)</string>
+    <string name="widget_dashboard_desc">Four-tile offline hardware dashboard for RAM, Battery, Storage, and Thermal status.</string>
+
+    <!-- Accessibility -->
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_menu">Open modules navigation drawer</string>
+    <string name="cd_refresh">Refresh live telemetry</string>
+    <string name="cd_header_art">DevicePulse precision hardware graphic</string>
+</resources>
