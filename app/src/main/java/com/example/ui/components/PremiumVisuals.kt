@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +55,11 @@ fun RadialArcGauge(
     strokeWidth: Dp = 10.dp
 ) {
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val animatedProgress by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 900),
+        label = "gauge_progress"
+    )
     Box(
         modifier = modifier.size(size),
         contentAlignment = Alignment.Center
@@ -76,7 +82,7 @@ fun RadialArcGauge(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
 
-            val clamped = progress.coerceIn(0f, 1f)
+            val clamped = animatedProgress
             if (clamped > 0.005f) {
                 drawArc(
                     brush = Brush.sweepGradient(

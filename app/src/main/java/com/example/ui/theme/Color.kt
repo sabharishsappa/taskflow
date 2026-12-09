@@ -3,11 +3,11 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // Obsidian Dark Palette
-val ObsidianBg = Color(0xFF0B0E14)
-val ObsidianSurface = Color(0xFF121722)
-val ObsidianSurfaceVariant = Color(0xFF1A2232)
-val ObsidianSurfaceHigh = Color(0xFF222C40)
-val ObsidianBorder = Color(0xFF28344A)
+val ObsidianBg = Color(0xFF080A11)
+val ObsidianSurface = Color(0xFF10141F)
+val ObsidianSurfaceVariant = Color(0xFF181F2E)
+val ObsidianSurfaceHigh = Color(0xFF202A3D)
+val ObsidianBorder = Color(0xFF263248)
 val ObsidianTextPrimary = Color(0xFFF1F5F9)
 val ObsidianTextSecondary = Color(0xFF94A3B8)
 
@@ -21,7 +21,7 @@ val AmberWarnDark = Color(0xFFFBBF24)
 val CoralAlertDark = Color(0xFFFB7185)
 
 // Studio Light Palette
-val StudioBg = Color(0xFFF3F6FB)
+val StudioBg = Color(0xFFF4F6FB)
 val StudioSurface = Color(0xFFFFFFFF)
 val StudioSurfaceVariant = Color(0xFFE9EFF8)
 val StudioSurfaceHigh = Color(0xFFDDE6F4)

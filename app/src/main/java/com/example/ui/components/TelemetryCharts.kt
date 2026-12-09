@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -296,6 +297,11 @@ fun LinearUtilizationBar(
     height: Dp = 8.dp
 ) {
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val animatedFraction by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = fraction.coerceIn(0f, 1f),
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 800),
+        label = "bar_fraction"
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -305,10 +311,14 @@ fun LinearUtilizationBar(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .fillMaxWidth(animatedFraction)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(height / 2))
-                .background(fillColor)
+                .background(
+                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        listOf(fillColor.copy(alpha = 0.75f), fillColor)
+                    )
+                )
         )
     }
 }

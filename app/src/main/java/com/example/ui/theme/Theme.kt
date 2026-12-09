@@ -27,7 +27,12 @@ data class RamLensAccents(
     val thermalAlert: Color,
     val cardBorder: Color,
     val segmentPalette: List<Color>,
-    val systemSegment: Color
+    val systemSegment: Color,
+    val isDark: Boolean = true,
+    val brandStart: Color = Color(0xFF38BDF8),
+    val brandEnd: Color = Color(0xFFA78BFA),
+    val auroraA: Color = Color(0xFF38BDF8),
+    val auroraB: Color = Color(0xFFA78BFA)
 )
 
 private val DarkAccents = RamLensAccents(
@@ -41,7 +46,12 @@ private val DarkAccents = RamLensAccents(
     thermalAlert = CoralAlertDark,
     cardBorder = ObsidianBorder,
     segmentPalette = SegmentPaletteDark,
-    systemSegment = SystemSegmentDark
+    systemSegment = SystemSegmentDark,
+    isDark = true,
+    brandStart = Color(0xFF38BDF8),
+    brandEnd = Color(0xFFA78BFA),
+    auroraA = Color(0xFF1D4ED8),
+    auroraB = Color(0xFF7C3AED)
 )
 
 private val LightAccents = RamLensAccents(
@@ -55,7 +65,12 @@ private val LightAccents = RamLensAccents(
     thermalAlert = CoralAlertLight,
     cardBorder = StudioBorder,
     segmentPalette = SegmentPaletteLight,
-    systemSegment = SystemSegmentLight
+    systemSegment = SystemSegmentLight,
+    isDark = false,
+    brandStart = Color(0xFF0284C7),
+    brandEnd = Color(0xFF7C3AED),
+    auroraA = Color(0xFF7DD3FC),
+    auroraB = Color(0xFFC4B5FD)
 )
 
 val LocalRamLensAccents = staticCompositionLocalOf { DarkAccents }

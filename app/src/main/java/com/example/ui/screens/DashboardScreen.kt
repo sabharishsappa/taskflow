@@ -51,6 +51,11 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.TelemetrySnapshotEntity
 import com.example.model.DataProvenance
 import com.example.model.Formatters
+import com.example.model.HealthInsights
+import com.example.model.TipTarget
+import com.example.ui.components.DeviceHealthHeroCard
+import com.example.ui.components.SmartTipsCard
+import com.example.ui.components.rememberUpdatedAgoText
 import com.example.ui.SystemUiState
 import com.example.ui.components.BarSegmentSpec
 import com.example.ui.components.ColorfulStatChipCard
@@ -92,6 +97,20 @@ fun DashboardScreen(
         ramTrend.maxOrNull() ?: uiState.ram.utilizationPercent
     }
 
+    val hasUsageAccess = uiState.permissionMatrix
+        .firstOrNull { it.permissionKey == "PACKAGE_USAGE_STATS" }
+        ?.isGranted ?: true
+    val health = remember(uiState.ram, uiState.storage, uiState.battery, uiState.cpuThermal, hasUsageAccess) {
+        HealthInsights.summarize(
+            ram = uiState.ram,
+            storage = uiState.storage,
+            battery = uiState.battery,
+            cpu = uiState.cpuThermal,
+            hasUsageAccess = hasUsageAccess
+        )
+    }
+    val updatedText = rememberUpdatedAgoText(uiState.lastUpdatedMillis)
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -101,8 +120,49 @@ fun DashboardScreen(
                 .fillMaxSize()
                 .widthIn(max = 760.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Device health hero: one friendly score, greeting and live status
+            item(key = "hero_health") {
+                DeviceHealthHeroCard(
+                    summary = health,
+                    deviceName = listOf(uiState.deviceInfo.manufacturer, uiState.deviceInfo.model)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ")
+                        .replaceFirstChar { it.uppercase() }
+                        .ifBlank { "Your device" },
+                    updatedText = updatedText
+                )
+            }
+
+            // Plain-language suggestions that link to the right screen
+            item(key = "smart_tips") {
+                SmartTipsCard(
+                    tips = health.tips,
+                    onTipClick = { tip ->
+                        when (tip.target) {
+                            TipTarget.RAM -> onOpenRam()
+                            TipTarget.STORAGE -> onOpenStorage()
+                            TipTarget.BATTERY -> onOpenBattery()
+                            TipTarget.CPU_THERMAL -> onOpenCpuThermal()
+                            TipTarget.SCREEN_TIME -> onOpenScreenTime()
+                            TipTarget.NONE -> Unit
+                        }
+                    }
+                )
+            }
+
+            item(key = "section_live") {
+                Text(
+                    text = "LIVE VITALS",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                )
+            }
+
             // Hero Colorful RAM Lens Card with Radial Arc Gauge + Segmented Bar
             item(key = "hero_ram") {
                 val ram = uiState.ram
@@ -121,10 +181,10 @@ fun DashboardScreen(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(24.dp))
                         .clickable(onClick = onOpenRam)
                         .testTag("card_ram_overview"),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, accents.ram.copy(alpha = 0.42f))
                 ) {
@@ -514,7 +574,7 @@ fun DashboardScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(12.dp)) }
+            item { Spacer(modifier = Modifier.height(24.dp)) }
         }
     }
 }

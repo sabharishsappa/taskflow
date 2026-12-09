@@ -1,6 +1,24 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,6 +49,7 @@ import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.BatteryStd
 import androidx.compose.material.icons.outlined.Dashboard
@@ -112,11 +131,11 @@ enum class MainModule(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    OVERVIEW("Intelligence Hub", "Overview", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
-    MEMORY("Memory & Compute", "Memory", Icons.Filled.Memory, Icons.Outlined.Memory),
-    RESOURCES("Power & Resources", "Resources", Icons.Filled.Storage, Icons.Outlined.Storage),
-    USAGE("Usage & Hardware", "Usage", Icons.Filled.Schedule, Icons.Outlined.Schedule),
-    EXTENSIONS("Notify & Widgets", "Notify", Icons.Filled.Notifications, Icons.Outlined.Notifications)
+    OVERVIEW("Home", "Home", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
+    MEMORY("Performance", "Performance", Icons.Filled.Memory, Icons.Outlined.Memory),
+    RESOURCES("Battery, Network & Storage", "Vitals", Icons.Filled.Storage, Icons.Outlined.Storage),
+    USAGE("Usage & Device", "Usage", Icons.Filled.Schedule, Icons.Outlined.Schedule),
+    EXTENSIONS("Customize", "Customize", Icons.Filled.Tune, Icons.Outlined.Tune)
 }
 
 enum class SubModule(
@@ -125,22 +144,22 @@ enum class SubModule(
     val shortLabel: String,
     val icon: ImageVector
 ) {
-    LIVE_PULSE(MainModule.OVERVIEW, "Live Overview", "Live Pulse", Icons.Outlined.Dashboard),
-    REPORTS(MainModule.OVERVIEW, "Daily & Weekly Reports", "Reports", Icons.Outlined.Assessment),
+    LIVE_PULSE(MainModule.OVERVIEW, "Overview", "Today", Icons.Outlined.Dashboard),
+    REPORTS(MainModule.OVERVIEW, "Reports", "Reports", Icons.Outlined.Assessment),
 
-    RAM(MainModule.MEMORY, "RAM & Memory", "RAM", Icons.Outlined.Memory),
-    CPU_THERMAL(MainModule.MEMORY, "CPU & Thermals", "CPU & Thermal", Icons.Outlined.DeveloperBoard),
+    RAM(MainModule.MEMORY, "Memory", "Memory", Icons.Outlined.Memory),
+    CPU_THERMAL(MainModule.MEMORY, "CPU & Temperature", "CPU & Temp", Icons.Outlined.DeveloperBoard),
 
-    BATTERY(MainModule.RESOURCES, "Battery Analytics", "Battery", Icons.Outlined.BatteryStd),
-    NETWORK(MainModule.RESOURCES, "Network Monitor", "Network", Icons.Outlined.Speed),
-    STORAGE(MainModule.RESOURCES, "Storage Intelligence", "Storage", Icons.Outlined.Storage),
+    BATTERY(MainModule.RESOURCES, "Battery", "Battery", Icons.Outlined.BatteryStd),
+    NETWORK(MainModule.RESOURCES, "Network", "Network", Icons.Outlined.Speed),
+    STORAGE(MainModule.RESOURCES, "Storage", "Storage", Icons.Outlined.Storage),
 
-    SCREEN_TIME(MainModule.USAGE, "Screen Time & Usage", "Screen Time", Icons.Outlined.Schedule),
-    DEVICE_INFO(MainModule.USAGE, "Device & Sensors", "Device Info", Icons.Outlined.PhoneAndroid),
+    SCREEN_TIME(MainModule.USAGE, "Screen Time", "Screen Time", Icons.Outlined.Schedule),
+    DEVICE_INFO(MainModule.USAGE, "About Device", "Device", Icons.Outlined.PhoneAndroid),
 
-    NOTIFICATION(MainModule.EXTENSIONS, "Notification Area", "Notification", Icons.Outlined.NotificationsActive),
-    WIDGETS(MainModule.EXTENSIONS, "Home Widgets", "Widgets", Icons.Outlined.Widgets),
-    PRIVACY_CONTROL(MainModule.EXTENSIONS, "Privacy & Control", "Privacy", Icons.Outlined.Tune);
+    NOTIFICATION(MainModule.EXTENSIONS, "Status Bar Notification", "Notification", Icons.Outlined.NotificationsActive),
+    WIDGETS(MainModule.EXTENSIONS, "Home Screen Widgets", "Widgets", Icons.Outlined.Widgets),
+    PRIVACY_CONTROL(MainModule.EXTENSIONS, "Settings & Privacy", "Settings", Icons.Outlined.Tune);
 
     companion object {
         fun forModule(module: MainModule): List<SubModule> = entries.filter { it.parent == module }
@@ -173,6 +192,14 @@ fun RamLensApp(viewModel: SystemMonitorViewModel) {
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    var pullRefreshing by remember { mutableStateOf(false) }
+    var refreshSpins by remember { mutableIntStateOf(0) }
+    val refreshRotation by animateFloatAsState(
+        targetValue = refreshSpins * 360f,
+        animationSpec = tween(700),
+        label = "refresh_spin"
+    )
 
     fun selectSubModule(sub: SubModule) {
         activeModule = sub.parent
@@ -221,8 +248,10 @@ fun RamLensApp(viewModel: SystemMonitorViewModel) {
             val useNavRail = maxWidth >= 640.dp
 
             Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                containerColor = MaterialTheme.colorScheme.background,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .auroraBackground(),
+                containerColor = Color.Transparent,
                 topBar = {
                     TopAppBar(
                         navigationIcon = {
@@ -238,53 +267,51 @@ fun RamLensApp(viewModel: SystemMonitorViewModel) {
                         },
                         title = {
                             Column {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = activeSubModule.title,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(accents.thermalGood.copy(alpha = 0.14f))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = "OFFLINE",
-                                            fontFamily = MonoFontFamily,
-                                            fontSize = 8.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = accents.thermalGood
-                                        )
-                                    }
-                                }
                                 Text(
-                                    text = "${activeModule.title} · ${uiState.deviceInfo.model.ifBlank { "DevicePulse" }}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = if (activeSubModule == SubModule.LIVE_PULSE) "DevicePulse" else activeSubModule.title,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Shield,
+                                        contentDescription = null,
+                                        tint = accents.thermalGood,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = "Private · works offline",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         },
                         actions = {
                             IconButton(
-                                onClick = { viewModel.refreshAllModules() },
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    refreshSpins += 1
+                                    viewModel.refreshAllModules()
+                                },
                                 modifier = Modifier.testTag("topbar_refresh_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Refresh,
-                                    contentDescription = stringResource(R.string.cd_refresh)
+                                    contentDescription = stringResource(R.string.cd_refresh),
+                                    modifier = Modifier.rotate(refreshRotation)
                                 )
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background
+                            containerColor = Color.Transparent
                         )
                     )
                 },
@@ -295,14 +322,7 @@ fun RamLensApp(viewModel: SystemMonitorViewModel) {
                                 .fillMaxWidth()
                                 .background(MaterialTheme.colorScheme.surface)
                         ) {
-                            // Lower-screen Sub-Module Switcher Bar inside the active Main Module
-                            if (currentSubs.size > 1) {
-                                SubModuleSwitcherBar(
-                                    subModules = currentSubs,
-                                    activeSubModule = activeSubModule,
-                                    onSelect = ::selectSubModule
-                                )
-                            }
+                            HorizontalDivider(color = accents.cardBorder.copy(alpha = 0.5f))
                             NavigationBar(
                                 windowInsets = WindowInsets.navigationBars,
                                 containerColor = MaterialTheme.colorScheme.surface,
@@ -312,7 +332,17 @@ fun RamLensApp(viewModel: SystemMonitorViewModel) {
                                     val selected = activeModule == module
                                     NavigationBarItem(
                                         selected = selected,
-                                        onClick = { selectMainModule(module) },
+                                        onClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            selectMainModule(module)
+                                        },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = accents.brandStart,
+                                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                            indicatorColor = accents.brandStart.copy(alpha = 0.16f),
+                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        ),
                                         icon = {
                                             Icon(
                                                 imageVector = if (selected) module.selectedIcon else module.unselectedIcon,
@@ -362,8 +392,39 @@ fun RamLensApp(viewModel: SystemMonitorViewModel) {
                     }
 
                     Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            when (activeSubModule) {
+                        if (currentSubs.size > 1) {
+                            SubModuleSwitcherBar(
+                                subModules = currentSubs,
+                                activeSubModule = activeSubModule,
+                                onSelect = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectSubModule(it)
+                                }
+                            )
+                        }
+                        PullToRefreshBox(
+                            isRefreshing = pullRefreshing,
+                            onRefresh = {
+                                pullRefreshing = true
+                                viewModel.refreshAllModules()
+                                scope.launch {
+                                    delay(900)
+                                    pullRefreshing = false
+                                }
+                            },
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        ) {
+                        AnimatedContent(
+                            targetState = activeSubModule,
+                            transitionSpec = {
+                                (fadeIn(tween(220, delayMillis = 60)) +
+                                    slideInVertically(tween(260)) { it / 24 })
+                                    .togetherWith(fadeOut(tween(120)))
+                            },
+                            label = "screen_transition",
+                            modifier = Modifier.fillMaxSize()
+                        ) { shownSub ->
+                            when (shownSub) {
                                 SubModule.LIVE_PULSE -> DashboardScreen(
                                     uiState = uiState,
                                     history = history,
@@ -462,16 +523,6 @@ fun RamLensApp(viewModel: SystemMonitorViewModel) {
                                 )
                             }
                         }
-
-                        // On wide screens with NavigationRail, still show the lower Sub-Module Switcher Bar!
-                        if (useNavRail && currentSubs.size > 1) {
-                            Box(modifier = Modifier.navigationBarsPadding()) {
-                                SubModuleSwitcherBar(
-                                    subModules = currentSubs,
-                                    activeSubModule = activeSubModule,
-                                    onSelect = ::selectSubModule
-                                )
-                            }
                         }
                     }
                 }
@@ -487,55 +538,91 @@ private fun SubModuleSwitcherBar(
     onSelect: (SubModule) -> Unit
 ) {
     val accents = LocalRamLensAccents.current
-    Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalDivider(color = accents.cardBorder.copy(alpha = 0.65f))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            subModules.forEachIndexed { idx, sub ->
-                val selected = sub == activeSubModule
-                val accent = accents.segmentPalette[idx % accents.segmentPalette.size]
-                Surface(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelect(sub) }
-                        .testTag("submodule_${sub.name.lowercase()}"),
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (selected) accent.copy(alpha = 0.18f)
-                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (selected) accent.copy(alpha = 0.7f) else Color.Transparent
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (accents.isDark) 0.06f else 0.05f))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        subModules.forEach { sub ->
+            val selected = sub == activeSubModule
+            val bg by animateColorAsState(
+                targetValue = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                animationSpec = tween(220),
+                label = "seg_bg"
+            )
+            val fg by animateColorAsState(
+                targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                animationSpec = tween(220),
+                label = "seg_fg"
+            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(bg)
+                    .then(
+                        if (selected) Modifier.drawBehind {
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    listOf(accents.brandStart.copy(alpha = 0.16f), accents.brandEnd.copy(alpha = 0.12f))
+                                )
+                            )
+                        } else Modifier
                     )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = sub.icon,
-                            contentDescription = null,
-                            tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = sub.shortLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.onSurface
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                    .clickable { onSelect(sub) }
+                    .padding(horizontal = 6.dp, vertical = 9.dp)
+                    .testTag("submodule_${sub.name.lowercase()}"),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = sub.icon,
+                    contentDescription = null,
+                    tint = if (selected) accents.brandStart else fg,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = sub.shortLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
+    }
+}
+
+/** Soft colour glow behind the whole app, so screens feel layered instead of flat. */
+@Composable
+fun Modifier.auroraBackground(): Modifier {
+    val accents = LocalRamLensAccents.current
+    val base = MaterialTheme.colorScheme.background
+    val alphaA = if (accents.isDark) 0.30f else 0.45f
+    val alphaB = if (accents.isDark) 0.22f else 0.35f
+    return this.drawBehind {
+        drawRect(base)
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(accents.auroraA.copy(alpha = alphaA), Color.Transparent),
+                center = Offset(size.width * 0.1f, 0f),
+                radius = size.width * 0.95f
+            )
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(accents.auroraB.copy(alpha = alphaB), Color.Transparent),
+                center = Offset(size.width * 0.95f, size.height * 0.12f),
+                radius = size.width * 0.8f
+            )
+        )
     }
 }
 
