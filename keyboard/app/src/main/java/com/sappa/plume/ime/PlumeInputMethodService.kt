@@ -201,7 +201,7 @@ class PlumeInputMethodService : InputMethodService(),
         viewDirty = false
         floatCard = null
         // Keep room for the system's hide/switch buttons even before the first insets arrive.
-        if (Build.VERSION.SDK_INT >= 30 && !prefs.floating) r.setPadding(0, 0, 0, (44 * resources.displayMetrics.density).toInt())
+        if (Build.VERSION.SDK_INT >= 35 && !prefs.floating) r.setPadding(0, 0, 0, minNavStrip())
         if (prefs.floating) return floatingFrame(r)
         r.setOnApplyWindowInsetsListener { v, insets ->
             v.setPadding(0, 0, 0, navStripHeight(insets))
@@ -298,7 +298,17 @@ class PlumeInputMethodService : InputMethodService(),
             insets.getInsets(WindowInsets.Type.tappableElement()).bottom,
             insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom,
         )
-        return maxOf(reported, (44 * d).toInt())
+        // Android 15+ draws keyboards edge to edge, behind the system's hide/switch buttons. Older
+        // versions place the keyboard above them already, so no extra room is needed there.
+        if (Build.VERSION.SDK_INT < 35) return reported
+        return maxOf(reported, minNavStrip())
+    }
+
+    private fun minNavStrip(): Int {
+        val d = resources.displayMetrics.density
+        val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        val sys = if (id != 0) runCatching { resources.getDimensionPixelSize(id) }.getOrDefault(0) else 0
+        return maxOf(sys, (44 * d).toInt())
     }
 
     private fun styleNavBar() {
