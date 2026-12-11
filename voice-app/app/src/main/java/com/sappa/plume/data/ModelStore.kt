@@ -81,7 +81,7 @@ object ModelStore {
                 val doc = parent.createFile("application/octet-stream", f.name) ?: error("can't write ${f.name}")
                 copy(f.inputStream(), context.contentResolver.openOutputStream(doc.uri)!!, "Saving ${m.name}", f.length())
             }
-            dst.findFile("done")?.delete(); dst.createFile("text/plain", "done")
+            dst.findFile("done")?.delete(); dst.findFile("done.txt")?.delete(); dst.createFile("application/octet-stream", "done")
             count++
         }
         for (m in AiModels.all) {
@@ -114,13 +114,13 @@ object ModelStore {
             for (m in SpeechModels.all) {
                 if (SpeechModels.isInstalled(context, m)) continue
                 val src = speech.findFile(m.id)?.takeIf { it.isDirectory } ?: continue
-                if (src.findFile("done") == null) continue
+                // The "done" marker may have been saved as "done.txt" by the file picker; the file check below decides.
                 val dst = SpeechModels.dir(context, m)
                 dst.deleteRecursively(); dst.mkdirs()
                 fun copyDir(d: DocumentFile, to: File) {
                     for (c in d.listFiles()) {
                         if (c.isDirectory) { copyDir(c, File(to, c.name!!).apply { mkdirs() }); continue }
-                        if (c.name == "done") continue
+                        if (c.name == "done" || c.name == "done.txt") continue
                         copy(context.contentResolver.openInputStream(c.uri)!!, File(to, c.name!!).outputStream(), "Restoring ${m.name}", c.length())
                     }
                 }

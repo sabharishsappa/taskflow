@@ -28,9 +28,35 @@ class NodeTarget(
         if (node.refresh() && node.isEditable) node else null
     } catch (t: Throwable) { null }
 
+    /**
+     * The real text in the box. An empty box often reports its placeholder (WhatsApp's "Message",
+     * "Type a message"…) as its text; that must never be kept in front of what you say.
+     */
     private fun textOf(n: AccessibilityNodeInfo): String {
         if (Build.VERSION.SDK_INT >= 26 && n.isShowingHintText) return ""
-        return n.text?.toString().orEmpty()
+        val t = n.text?.toString().orEmpty()
+        if (t.isEmpty()) return ""
+        val hint = if (Build.VERSION.SDK_INT >= 26) n.hintText?.toString() else null
+        if (!hint.isNullOrEmpty() && t == hint) return ""
+        if (t == n.contentDescription?.toString()) return ""
+        // The placeholder seen while the box was empty (some apps don't report it as a hint).
+        if (t == emptyPlaceholder) return ""
+        return t
+    }
+
+    /** Text the box showed when we first saw it with no cursor inside text (a placeholder), if any. */
+    private val emptyPlaceholder: String? = run {
+        val t = node.text?.toString().orEmpty()
+        val placeholder = t.isNotEmpty() && (
+            (Build.VERSION.SDK_INT >= 26 && (node.isShowingHintText || t == node.hintText?.toString())) ||
+            (node.textSelectionStart <= 0 && node.textSelectionEnd <= 0 && t.length < 40 && looksLikePlaceholder(t)))
+        if (placeholder) t else null
+    }
+
+    private fun looksLikePlaceholder(t: String): Boolean {
+        val l = t.lowercase()
+        return listOf("message", "type", "write", "search", "reply", "comment", "say something", "ask", "enter", "add a", "what's on your mind", "post")
+            .any { l.startsWith(it) || l.contains(" $it") } && !l.contains('\n')
     }
 
     private fun selection(n: AccessibilityNodeInfo, len: Int): Pair<Int, Int> {
