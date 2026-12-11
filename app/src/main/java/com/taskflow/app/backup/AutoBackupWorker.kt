@@ -29,7 +29,29 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 wm.cancelUniqueWork(NAME)
                 return
             }
-            val request = PeriodicWorkRequestBuilder<AutoBackupWorker>(frequency.days.toLong(), TimeUnit.DAYS)
+            val request = PeriodicWorkRequestBuilder<AutoBackupWorker>(frequency.hours.toLong(), TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
+                .addTag("freq-${frequency.name}")
+                .build()
+            wm.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+        }
+    }
+}
+
+/** Writes a scheduled Excel export of all tasks to the chosen folder, or Downloads/Taskflow. */
+class AutoExcelWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val container = (applicationContext as TaskflowApp).container
+        return if (container.excel.runAutomaticExport(container.settings).isSuccess) Result.success() else Result.retry()
+    }
+
+    companion object {
+        private const val NAME = "auto_excel_export"
+
+        fun schedule(context: Context, frequency: BackupFrequency) {
+            val wm = WorkManager.getInstance(context)
+            if (frequency == BackupFrequency.OFF) { wm.cancelUniqueWork(NAME); return }
+            val request = PeriodicWorkRequestBuilder<AutoExcelWorker>(frequency.hours.toLong(), TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
                 .addTag("freq-${frequency.name}")
                 .build()

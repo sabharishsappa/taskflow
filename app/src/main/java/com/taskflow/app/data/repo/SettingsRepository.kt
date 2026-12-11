@@ -20,7 +20,11 @@ import java.time.DayOfWeek
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
-enum class BackupFrequency(val label: String, val days: Int) { OFF("Off", 0), DAILY("Daily", 1), WEEKLY("Weekly", 7), MONTHLY("Monthly", 30) }
+/** How often a scheduled backup or Excel export runs. Names are stored, so keep existing ones. */
+enum class BackupFrequency(val label: String, val hours: Int) {
+    OFF("Off", 0), HOURS_6("Every 6 hours", 6), HOURS_12("Every 12 hours", 12), DAILY("Daily", 24), DAYS_3("Every 3 days", 72),
+    WEEKLY("Weekly", 168), WEEKS_2("Every 2 weeks", 336), MONTHLY("Monthly", 720)
+}
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -36,6 +40,10 @@ data class AppSettings(
     val backupFolder: String? = null,
     val lastBackupAt: Long? = null,
     val lastBackupMessage: String? = null,
+    val excelFrequency: BackupFrequency = BackupFrequency.OFF,
+    val excelFolder: String? = null,
+    val lastExcelAt: Long? = null,
+    val lastExcelMessage: String? = null,
 ) {
     companion object {
         val SNOOZE_CHOICES = listOf(5, 10, 15, 30, 60)
@@ -56,6 +64,10 @@ class SettingsRepository(private val context: Context) {
         val backupFolder = stringPreferencesKey("backup_folder")
         val lastBackupAt = longPreferencesKey("last_backup_at")
         val lastBackupMsg = stringPreferencesKey("last_backup_message")
+        val excelFreq = stringPreferencesKey("excel_frequency")
+        val excelFolder = stringPreferencesKey("excel_folder")
+        val lastExcelAt = longPreferencesKey("last_excel_at")
+        val lastExcelMsg = stringPreferencesKey("last_excel_message")
     }
 
     private inline fun <reified E : Enum<E>> Preferences.enum(key: Preferences.Key<String>, default: E): E =
@@ -75,6 +87,10 @@ class SettingsRepository(private val context: Context) {
             backupFolder = p[K.backupFolder],
             lastBackupAt = p[K.lastBackupAt],
             lastBackupMessage = p[K.lastBackupMsg],
+            excelFrequency = p.enum(K.excelFreq, BackupFrequency.OFF),
+            excelFolder = p[K.excelFolder],
+            lastExcelAt = p[K.lastExcelAt],
+            lastExcelMessage = p[K.lastExcelMsg],
         )
     }
 
@@ -89,5 +105,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSavedViews(v: List<SavedView>) = context.dataStore.edit { it[K.views] = SavedViewsCodec.encode(v) }
     suspend fun setBackupFrequency(v: BackupFrequency) = context.dataStore.edit { it[K.backupFreq] = v.name }
     suspend fun setBackupFolder(v: String?) = context.dataStore.edit { if (v == null) it.remove(K.backupFolder) else it[K.backupFolder] = v }
+    suspend fun setExcelFrequency(v: BackupFrequency) = context.dataStore.edit { it[K.excelFreq] = v.name }
+    suspend fun setExcelFolder(v: String?) = context.dataStore.edit { if (v == null) it.remove(K.excelFolder) else it[K.excelFolder] = v }
+    suspend fun setLastExcel(at: Long, message: String) = context.dataStore.edit { it[K.lastExcelAt] = at; it[K.lastExcelMsg] = message }
     suspend fun setLastBackup(at: Long, message: String) = context.dataStore.edit { it[K.lastBackupAt] = at; it[K.lastBackupMsg] = message }
 }

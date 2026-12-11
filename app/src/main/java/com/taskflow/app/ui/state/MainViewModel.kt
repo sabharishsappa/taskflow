@@ -300,6 +300,15 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setBackupFolder(uri: String?) = viewModelScope.launch { settingsRepo.setBackupFolder(uri) }
 
+    fun setExcelFrequency(f: BackupFrequency, context: android.content.Context) = viewModelScope.launch {
+        settingsRepo.setExcelFrequency(f)
+        com.taskflow.app.backup.AutoExcelWorker.schedule(context.applicationContext, f)
+    }
+    fun setExcelFolder(uri: String?) = viewModelScope.launch { settingsRepo.setExcelFolder(uri) }
+    fun excelExportNow() = work("Exporting…") {
+        container.excel.runAutomaticExport(settingsRepo).fold({ say(it) }, { say("Export failed: ${it.message}") })
+    }
+
     // ---------------------------------------------------------------- Excel
 
     private val _importPreview = MutableStateFlow<ImportPreview?>(null)

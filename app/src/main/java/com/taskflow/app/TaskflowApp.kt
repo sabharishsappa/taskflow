@@ -40,6 +40,7 @@ class TaskflowApp : Application() {
             }
             container.scheduler.rescheduleAll()
             runCatching { AutoBackupWorker.schedule(this@TaskflowApp, container.settings.current().backupFrequency) }
+            runCatching { com.taskflow.app.backup.AutoExcelWorker.schedule(this@TaskflowApp, container.settings.current().excelFrequency) }
         }
     }
 }

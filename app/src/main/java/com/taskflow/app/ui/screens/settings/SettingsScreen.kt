@@ -130,6 +130,14 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
             viewModel.setBackupFolder(uri.toString())
         }
     }
+    val pickExcelFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }
+            viewModel.setExcelFolder(uri.toString())
+        }
+    }
     val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(XLSX)) { uri -> uri?.let(viewModel::exportExcel) }
     val templateFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(XLSX)) { uri -> uri?.let(viewModel::saveTemplate) }
     val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.readExcel(it, onOpenImport) } }
@@ -241,6 +249,34 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
                     NavRow(Icons.Rounded.FileDownload, "Import from Excel", "Preview and check rows before anything is saved") { importFile.launch(arrayOf(XLSX, "application/octet-stream", "*/*")) }
                     Divider()
                     NavRow(Icons.Rounded.TableChart, "Download sample template", "Example rows plus a sheet explaining every column") { templateFile.launch("taskflow-template.xlsx") }
+                    Divider()
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RowIcon(Icons.Rounded.Schedule)
+                            Column {
+                                Text("Automatic Excel export", style = MaterialTheme.typography.bodyLarge)
+                                Text("Saves all tasks as a new .xlsx file on a schedule. Keeps the 10 most recent.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 40.dp)) {
+                            BackupFrequency.entries.forEach { f -> ChoiceChip(f.label, prefs.excelFrequency == f) { viewModel.setExcelFrequency(f, context) } }
+                        }
+                    }
+                    Divider()
+                    NavRow(
+                        Icons.Rounded.Folder, "Export location",
+                        prefs.excelFolder?.let { folderName(it) } ?: "Downloads/Taskflow. Tap to choose another folder.",
+                    ) { pickExcelFolder.launch(null) }
+                    if (prefs.excelFolder != null) {
+                        TextButton(onClick = { viewModel.setExcelFolder(null) }, modifier = Modifier.padding(start = 48.dp)) { Text("Use Downloads/Taskflow instead") }
+                    }
+                    Divider()
+                    NavRow(
+                        Icons.Rounded.History, "Last automatic export",
+                        prefs.lastExcelAt?.let { "${formats.dateTime(it)}: ${prefs.lastExcelMessage ?: ""}" } ?: "None yet",
+                    ) { viewModel.excelExportNow() }
+                    TextButton(onClick = viewModel::excelExportNow, modifier = Modifier.padding(start = 48.dp)) { Text("Run export now") }
                 }
             }
             item {

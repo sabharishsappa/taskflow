@@ -1,6 +1,14 @@
 package com.taskflow.app.excel
 
+import android.content.ContentValues
 import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import com.taskflow.app.data.repo.SettingsRepository
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import android.net.Uri
 import com.taskflow.app.data.db.AppDatabase
 import com.taskflow.app.data.repo.SubtaskDraft
@@ -41,12 +49,69 @@ data class ImportOutcome(val created: Int, val updated: Int, val skipped: Int, v
 
 /** Export, sample template and import of .xlsx files through the system file picker. */
 class ExcelManager(private val context: Context, private val db: AppDatabase, private val repo: TaskRepository) {
+    private companion object {
+        const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        const val KEEP = 10
+    }
+
 
     suspend fun export(uri: Uri): Int = withContext(Dispatchers.IO) {
         val tasks = repo.tasks.first()
         context.contentResolver.openOutputStream(uri, "wt")?.use { XlsxWriter.write(it, TaskSheet.exportSheets(tasks)) }
             ?: error("Couldn't open the file for writing.")
         tasks.size
+    }
+
+    /**
+     * Scheduled export: writes taskflow-tasks-<date>.xlsx to the folder the user chose, or to Downloads/Taskflow
+     * (Android 10+, no permission needed) and keeps the 10 newest files.
+     */
+    suspend fun runAutomaticExport(settings: SettingsRepository): kotlin.Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val tasks = repo.tasks.first()
+            val name = "taskflow-tasks-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm")) + ".xlsx"
+            val folder = settings.current().excelFolder
+            val r = context.contentResolver
+            val where = if (folder != null) {
+                val tree = Uri.parse(folder)
+                val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+                val doc = DocumentsContract.createDocument(r, parent, XLSX_MIME, name) ?: error("Couldn't create a file in the chosen folder.")
+                r.openOutputStream(doc, "wt")?.use { XlsxWriter.write(it, TaskSheet.exportSheets(tasks)) } ?: error("Couldn't write to the chosen folder.")
+                runCatching {
+                    val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+                    val found = mutableListOf<Pair<String, String>>()
+                    r.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
+                        ?.use { c -> while (c.moveToNext()) found += c.getString(0) to c.getString(1) }
+                    found.filter { it.second.startsWith("taskflow-tasks-") && it.second.endsWith(".xlsx") }.sortedByDescending { it.second }.drop(KEEP)
+                        .forEach { (id, _) -> DocumentsContract.deleteDocument(r, DocumentsContract.buildDocumentUriUsingTree(tree, id)) }
+                }
+                "chosen folder"
+            } else if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, XLSX_MIME)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Taskflow")
+                }
+                val uri = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("Couldn't create the file in Downloads.")
+                r.openOutputStream(uri, "wt")?.use { XlsxWriter.write(it, TaskSheet.exportSheets(tasks)) } ?: error("Couldn't write to Downloads.")
+                runCatching {
+                    val found = mutableListOf<Pair<Long, String>>()
+                    r.query(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
+                        "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE 'taskflow-tasks-%'", null, null,
+                    )?.use { c -> while (c.moveToNext()) found += c.getLong(0) to c.getString(1) }
+                    found.sortedByDescending { it.second }.drop(KEEP)
+                        .forEach { (id, _) -> r.delete(android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id), null, null) }
+                }
+                "Downloads/Taskflow"
+            } else {
+                val dir = java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "exports").apply { mkdirs() }
+                java.io.File(dir, name).outputStream().use { XlsxWriter.write(it, TaskSheet.exportSheets(tasks)) }
+                dir.listFiles()?.sortedByDescending { it.name }?.drop(KEEP)?.forEach { it.delete() }
+                "app folder"
+            }
+            "Exported ${tasks.size} tasks to $where"
+        }.also { res -> settings.setLastExcel(System.currentTimeMillis(), res.fold({ it }, { "Failed: ${it.message}" })) }
     }
 
     suspend fun writeTemplate(uri: Uri) = withContext(Dispatchers.IO) {
