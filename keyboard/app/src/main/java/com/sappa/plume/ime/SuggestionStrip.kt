@@ -142,6 +142,8 @@ class SuggestionStrip(context: Context) : View(context) {
                 val area = width - leftW - micW
                 val n = maxOf(3, words.size)
                 val slotW = area / n
+                val baseSize = paint.textSize
+                if (n > 3) paint.textSize = baseSize * 0.86f
                 for (i in 0 until n) {
                     val w = words.getOrNull(i) ?: continue
                     val l = leftW + i * slotW
@@ -158,6 +160,7 @@ class SuggestionStrip(context: Context) : View(context) {
                         canvas.drawRect(l + slotW - dp(0.5f), h * 0.3f, l + slotW + dp(0.5f), h * 0.7f, bg)
                     }
                 }
+                paint.textSize = baseSize
             }
             Mode.TOOLBAR -> {
                 val chip = actionLabel ?: pasteChip
