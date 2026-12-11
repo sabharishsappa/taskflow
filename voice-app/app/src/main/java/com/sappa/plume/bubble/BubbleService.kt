@@ -64,6 +64,22 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
     private var imeTop = Int.MAX_VALUE
     private var hiddenFor: String? = null
     private var lastFocusKey: Int = 0
+    /** The editable box from the last focus event (some apps, such as Compose ones, don't answer findFocus). */
+    private var focusedHint: AccessibilityNodeInfo? = null
+    private var focusedHintPkg = ""
+
+    /** Looks for a focused editable box by walking the window's nodes (bounded). */
+    private fun findFocusedEditable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var seen = 0
+        while (queue.isNotEmpty() && seen < 1500) {
+            val n = queue.removeFirst(); seen++
+            if (n.isEditable && n.isFocused && !n.isPassword) return n
+            for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
+        }
+        return null
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -126,6 +142,10 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val e = event ?: return
         if (e.packageName == packageName && e.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
+        if (e.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED || e.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED) {
+            val src = try { e.source } catch (t: Throwable) { null }
+            if (src != null && src.isEditable && !src.isPassword) { focusedHint = src; focusedHintPkg = e.packageName?.toString().orEmpty() }
+        }
         main.removeCallbacks(scanLater)
         main.postDelayed(scanLater, 120)
     }
@@ -141,15 +161,20 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
             if (w.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) { w.getBoundsInScreen(r); ime = minOf(ime, r.top); continue }
             if (w.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY || found != null) continue
             val root = try { w.root } catch (t: Throwable) { null } ?: continue
-            val f = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-            if (f != null && f.isEditable && !f.isPassword) { found = f; pkg = root.packageName?.toString().orEmpty() }
+            val f = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable && !it.isPassword }
+                ?: if (w.isFocused || w.isActive) findFocusedEditable(root) else null
+            if (f != null) { found = f; pkg = root.packageName?.toString().orEmpty() }
+        }
+        if (found == null) {
+            val h = focusedHint
+            if (h != null && runCatching { h.refresh() && h.isFocused && h.isEditable }.getOrDefault(false)) { found = h; pkg = focusedHintPkg }
         }
         if (found == null) {
             val f = try { rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) } catch (t: Throwable) { null }
             if (f != null && f.isEditable && !f.isPassword) { found = f; pkg = f.packageName?.toString().orEmpty() }
         }
         imeTop = ime
-        android.util.Log.d("PlumeVoice", "scan: ${ws.size} windows, text box=${found != null} in '$pkg', keyboard top=$ime")
+        android.util.Log.d("PlumeVoice", "scan: ${ws.joinToString { "${it.type}" }} windows, text box=${found != null} in '$pkg', keyboard top=$ime")
         if (pkg != targetPkg && hiddenFor != null && hiddenFor != pkg) hiddenFor = null
         if (found == null) {
             // Keep typing into the last box while listening (the keyboard may hide meanwhile).
