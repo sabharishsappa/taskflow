@@ -19,6 +19,22 @@ class Prefs(context: Context) {
     val symbolHints get() = b(SYMBOL_HINTS, true)
     val showEmojiKey get() = b(EMOJI_KEY, true)
     val oneHanded get() = s(ONE_HANDED, "off")
+    /** "rounded", "square" or "round" keys. */
+    val keyShape get() = s(KEY_SHAPE, "rounded")
+    val keyTextPct get() = i(KEY_TEXT, 100)
+    val floating get() = b(FLOATING, false)
+    val floatX get() = i(FLOAT_X, 0)
+    val floatLift get() = i(FLOAT_LIFT, 24)
+    val floatWidthPct get() = i(FLOAT_WIDTH, 88)
+    // Custom theme
+    val customDark get() = b(CUSTOM_DARK, false)
+    val customKey get() = i(CUSTOM_KEY, 0xFFFFFFFF.toInt())
+    val customAccent get() = i(CUSTOM_ACCENT, 0xFF4F5BD5.toInt())
+    val customBg get() = i(CUSTOM_BG, 0xFFE9ECF2.toInt())
+    val bgImage get() = b(BG_IMAGE, false)
+    val bgDim get() = i(BG_DIM, 25)
+    /** Toolbar buttons, in order. */
+    val toolbar get() = s(TOOLBAR, DEFAULT_TOOLBAR).split(',').filter { it.isNotEmpty() }
 
     // Keys
     val popupOnPress get() = b(POPUP_ON_PRESS, true)
@@ -98,6 +114,20 @@ class Prefs(context: Context) {
         const val SYMBOL_HINTS = "symbol_hints"
         const val EMOJI_KEY = "emoji_key"
         const val ONE_HANDED = "one_handed"
+        const val KEY_SHAPE = "key_shape"
+        const val KEY_TEXT = "key_text"
+        const val FLOATING = "floating"
+        const val FLOAT_X = "float_x"
+        const val FLOAT_LIFT = "float_lift"
+        const val FLOAT_WIDTH = "float_width"
+        const val CUSTOM_DARK = "custom_dark"
+        const val CUSTOM_KEY = "custom_key"
+        const val CUSTOM_ACCENT = "custom_accent"
+        const val CUSTOM_BG = "custom_bg"
+        const val BG_IMAGE = "bg_image"
+        const val BG_DIM = "bg_dim"
+        const val TOOLBAR = "toolbar"
+        const val DEFAULT_TOOLBAR = "FIX,CLIPBOARD,TEXT_EDIT,ONE_HANDED,THEMES,SETTINGS"
         const val POPUP_ON_PRESS = "popup_on_press"
         const val LONG_PRESS_MS = "long_press_ms"
         const val VIBRATE = "vibrate"

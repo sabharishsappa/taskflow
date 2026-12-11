@@ -112,7 +112,8 @@ class PlumeInputMethodService : InputMethodService(),
     private var viewDirty = true
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key != Prefs.ONE_HANDED && key != "emoji_recents" && key?.startsWith("voice") != true &&
-            key != Prefs.AI_MODEL && key != Prefs.AI_VOICE_TIDY && key != Prefs.CURRENT_LANG) viewDirty = true
+            key != Prefs.AI_MODEL && key != Prefs.AI_VOICE_TIDY && key != Prefs.CURRENT_LANG &&
+            key != Prefs.FLOAT_X && key != Prefs.FLOAT_LIFT) viewDirty = true
         if (key == Prefs.LANGUAGES) TypingLanguages.preload(this, prefs.languages)
         if (key == Prefs.VOICE_ENABLED) viewDirty = true
     }
@@ -163,9 +164,16 @@ class PlumeInputMethodService : InputMethodService(),
         theme = KbTheme.resolve(this, prefs.theme)
         val r = KeyboardRoot(this, theme)
         r.setBackgroundColor(theme.bg)
+        // Custom theme photo behind the keys: the strip goes see-through so the photo shows.
+        val photo = if (prefs.theme == "custom" && prefs.bgImage) runCatching {
+            android.graphics.BitmapFactory.decodeFile(java.io.File(filesDir, BG_FILE).path)
+        }.getOrNull() else null
+        r.bgImage = photo; r.bgDim = prefs.bgDim
         strip = SuggestionStrip(this).also {
-            it.theme = theme; it.listener = this; it.showMic = prefs.voiceEnabled; it.listening = listening
+            it.theme = if (photo != null) theme.copy(strip = 0) else theme
+            it.listener = this; it.showMic = prefs.voiceEnabled; it.listening = listening
             it.showFix = prefs.aiFixButton
+            it.setTools(prefs.toolbar)
         }
         kb = KeyboardView(this, r).also {
             it.theme = theme
@@ -175,29 +183,108 @@ class PlumeInputMethodService : InputMethodService(),
             it.glideEnabled = prefs.glide && translitScript == null
             it.longPressMs = prefs.longPressMs.toLong()
             it.heightScale = prefs.keyHeightPct / 100f
-            it.oneHanded = prefs.oneHanded
+            it.oneHanded = if (prefs.floating) "off" else prefs.oneHanded
+            it.keyShape = prefs.keyShape
+            it.textScale = prefs.keyTextPct / 100f
         }
         content = FrameLayout(this)
         content.addView(kb, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         r.addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         r.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root = r
+        panel = Panel.KEYS
+        viewDirty = false
+        floatCard = null
+        if (prefs.floating) return floatingFrame(r)
         r.setOnApplyWindowInsetsListener { v, insets ->
             val bottom = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.navigationBars()).bottom
             else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
             v.setPadding(0, 0, 0, bottom)
             insets
         }
-        root = r
-        panel = Panel.KEYS
-        viewDirty = false
         return r
     }
+
+    // ------------------------------------------------------------------------------------------
+    // Floating keyboard: a smaller rounded card you can drag anywhere along the bottom of the screen.
+    // The app underneath is not resized, and touches outside the card reach the app.
+    // ------------------------------------------------------------------------------------------
+
+    private var floatCard: View? = null
+    private var floatFrame: FrameLayout? = null
+
+    private fun floatingFrame(card: KeyboardRoot): View {
+        val d = resources.displayMetrics.density
+        val frame = FrameLayout(this)
+        // Drag handle on top of the card.
+        val handle = object : View(this) {
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            override fun onDraw(c: android.graphics.Canvas) {
+                p.color = androidx.core.graphics.ColorUtils.setAlphaComponent(theme.stripText, 110)
+                val w = 36 * d; val h = 4 * d
+                c.drawRoundRect(width / 2f - w / 2, height / 2f - h / 2, width / 2f + w / 2, height / 2f + h / 2, h, h, p)
+            }
+        }
+        card.addView(handle, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (18 * d).toInt()))
+        card.background = android.graphics.drawable.GradientDrawable().apply { setColor(theme.bg); cornerRadius = 22 * d }
+        card.clipToOutline = true
+        card.elevation = 14 * d
+        val screenW = resources.displayMetrics.widthPixels
+        val cardW = (screenW * prefs.floatWidthPct / 100f).toInt().coerceAtMost((520 * d).toInt())
+        val lp = FrameLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL)
+        lp.bottomMargin = (prefs.floatLift * d).toInt()
+        frame.addView(card, lp)
+        val maxX = (screenW - cardW) / 2f
+        card.translationX = (prefs.floatX * d).coerceIn(-maxX, maxX)
+        var downX = 0f; var downY = 0f; var startTx = 0f; var startLift = 0
+        handle.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startTx = card.translationX; startLift = lp.bottomMargin }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    card.translationX = (startTx + e.rawX - downX).coerceIn(-maxX, maxX)
+                    val maxLift = (resources.displayMetrics.heightPixels * 0.45f).toInt()
+                    lp.bottomMargin = (startLift - (e.rawY - downY)).toInt().coerceIn(0, maxLift)
+                    card.layoutParams = lp
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    prefs.put(Prefs.FLOAT_X, (card.translationX / d).toInt())
+                    prefs.put(Prefs.FLOAT_LIFT, (lp.bottomMargin / d).toInt())
+                }
+            }
+            true
+        }
+        frame.setOnApplyWindowInsetsListener { v, insets ->
+            val bottom = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+            else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
+            v.setPadding(0, 0, 0, bottom)
+            insets
+        }
+        floatCard = card; floatFrame = frame
+        return frame
+    }
+
+    override fun onComputeInsets(outInsets: InputMethodService.Insets) {
+        super.onComputeInsets(outInsets)
+        val card = floatCard ?: return
+        val frame = floatFrame ?: return
+        if (!card.isAttachedToWindow || frame.height == 0) return
+        // Don't push the app up, and let touches outside the card through.
+        val loc = IntArray(2); card.getLocationInWindow(loc)
+        val frameLoc = IntArray(2); frame.getLocationInWindow(frameLoc)
+        val bottomOfWindow = frameLoc[1] + frame.height
+        outInsets.contentTopInsets = bottomOfWindow
+        outInsets.visibleTopInsets = bottomOfWindow
+        outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+        outInsets.touchableRegion.set(loc[0], loc[1], loc[0] + card.width, loc[1] + card.height)
+    }
+
+    companion object { const val BG_FILE = "kb_background.jpg" }
 
     private fun styleNavBar() {
         val w = window?.window ?: return
         runCatching {
             @Suppress("DEPRECATION")
-            w.navigationBarColor = theme.bg
+            w.navigationBarColor = if (floatCard != null) 0 else theme.bg
             root?.let { WindowCompat.getInsetsController(w, it).isAppearanceLightNavigationBars = !theme.dark }
         }
     }
@@ -916,6 +1003,12 @@ class PlumeInputMethodService : InputMethodService(),
                 kb.oneHanded = mode; prefs.put(Prefs.ONE_HANDED, mode)
             }
             SuggestionStrip.Tool.THEMES -> openSettings("themes")
+            SuggestionStrip.Tool.EMOJI -> { commitComposing(false); showPanel(Panel.EMOJI) }
+            SuggestionStrip.Tool.FLOAT -> {
+                prefs.put(Prefs.FLOATING, !prefs.floating)
+                setInputView(onCreateInputView())
+                onStartInputView(currentInputEditorInfo ?: return, true)
+            }
             SuggestionStrip.Tool.SETTINGS -> openSettings(null)
             SuggestionStrip.Tool.HIDE -> requestHideSelf(0)
         }

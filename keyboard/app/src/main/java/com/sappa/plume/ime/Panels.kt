@@ -123,8 +123,16 @@ class EmojiPanel(context: Context, private val theme: KbTheme, private val onEmo
             setOnClickListener { onSearch() }
         })
         val scroller = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(tabRow) }
+        // Direct references (looking icons up by name lets the release build strip them).
+        val iconRes = mapOf(
+            "ic_sentiment_satisfied" to R.drawable.ic_sentiment_satisfied, "ic_emoji_people" to R.drawable.ic_emoji_people,
+            "ic_emoji_nature" to R.drawable.ic_emoji_nature, "ic_emoji_food_beverage" to R.drawable.ic_emoji_food_beverage,
+            "ic_emoji_events" to R.drawable.ic_emoji_events, "ic_emoji_transportation" to R.drawable.ic_emoji_transportation,
+            "ic_emoji_objects" to R.drawable.ic_emoji_objects, "ic_emoji_symbols" to R.drawable.ic_emoji_symbols,
+            "ic_flag" to R.drawable.ic_flag,
+        )
         val cats = listOf("recent" to R.drawable.ic_history) + Emoji.categories.map {
-            it.id to context.resources.getIdentifier(it.icon, "drawable", context.packageName)
+            it.id to (iconRes[it.icon] ?: R.drawable.ic_sentiment_satisfied)
         }
         cats.forEach { (id, res) ->
             val iv = iconView(context, res, theme.textFn, dpi(40f), dpi(9f))

@@ -82,7 +82,29 @@ data class KbTheme(
 
         val ALL = listOf(PEARL, GRAPHITE, MIDNIGHT, OCEAN, ROSE, FOREST, SAND)
 
+        /** The user's own colours (theme id "custom"). */
+        fun custom(context: Context): KbTheme {
+            val p = Prefs(context)
+            val base = if (p.customDark) GRAPHITE else PEARL
+            fun lum(c: Int) = androidx.core.graphics.ColorUtils.calculateLuminance(c)
+            fun blend(a: Int, b: Int, r: Float) = androidx.core.graphics.ColorUtils.blendARGB(a, b, r)
+            val key = p.customKey or 0xFF000000.toInt()
+            val bg = p.customBg or 0xFF000000.toInt()
+            val accent = p.customAccent or 0xFF000000.toInt()
+            val text = if (lum(key) > 0.45) 0xFF1A1C22.toInt() else 0xFFF3F4F8.toInt()
+            val keyFn = blend(key, bg, 0.55f).let { if (kotlin.math.abs(lum(it) - lum(key)) < 0.04) blend(key, text, 0.12f) else it }
+            val stripText = if (lum(bg) > 0.45) 0xFF2A2E38.toInt() else 0xFFE6E8EF.toInt()
+            return base.copy(
+                id = "custom", name = "Custom", dark = lum(bg) < 0.4,
+                bg = bg, key = key, keyFn = keyFn, keyPressed = blend(key, text, 0.18f),
+                text = text, textFn = blend(text, keyFn, 0.15f), hint = blend(text, key, 0.5f),
+                accent = accent, onAccent = if (lum(accent) > 0.5) 0xFF111111.toInt() else 0xFFFFFFFF.toInt(),
+                strip = bg, stripText = stripText, preview = key,
+            )
+        }
+
         fun resolve(context: Context, id: String): KbTheme {
+            if (id == "custom") return custom(context)
             if (id == "system") {
                 val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                     Configuration.UI_MODE_NIGHT_YES

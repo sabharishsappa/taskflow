@@ -62,6 +62,9 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
     var popupOnPress = true
     var longPressMs = 300L
     var heightScale = 1f
+    /** "rounded", "square" or "round". */
+    var keyShape = "rounded"
+    var textScale = 1f
         set(v) { field = v; requestLayout() }
     var oneHanded = "off"
         set(v) { field = v; requestLayout(); computeBoxes() }
@@ -171,8 +174,8 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
         val t = theme
         val gapX = dp(3f)
         val gapY = dp(4.5f)
-        val radius = dp(8.5f)
-        textPaint.textSize = sp(23f) * min(1.12f, max(0.9f, heightScale))
+        val radius = when (keyShape) { "square" -> dp(3f); "round" -> dp(20f); else -> dp(8.5f) }
+        textPaint.textSize = sp(23f) * min(1.12f, max(0.9f, heightScale)) * textScale
         fnTextPaint.textSize = sp(15f)
         hintPaint.textSize = sp(10.5f)
         val upper = shift != ShiftState.OFF && layout.kind == Layout.Kind.ALPHA

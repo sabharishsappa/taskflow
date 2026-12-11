@@ -26,9 +26,31 @@ class KeyboardRoot(context: Context, var theme: KbTheme) : LinearLayout(context)
     }
     private val hidePreview = Runnable { bubble = null; bubbleLabel = null; invalidate() }
 
+    /** Optional photo behind the keys (custom theme), drawn centre-cropped with a dark veil. */
+    var bgImage: android.graphics.Bitmap? = null
+        set(v) { field = v; invalidate() }
+    var bgDim = 25
+    private val imgPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val srcRect = android.graphics.Rect()
+    private val dstRect = android.graphics.Rect()
+
     init {
         orientation = VERTICAL
         setWillNotDraw(false)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val img = bgImage ?: return
+        val vw = width; val vh = height
+        if (vw == 0 || vh == 0) return
+        val scale = maxOf(vw.toFloat() / img.width, vh.toFloat() / img.height)
+        val sw = (vw / scale).toInt(); val sh = (vh / scale).toInt()
+        val sx = (img.width - sw) / 2; val sy = (img.height - sh) / 2
+        srcRect.set(sx, sy, sx + sw, sy + sh); dstRect.set(0, 0, vw, vh)
+        canvas.drawBitmap(img, srcRect, dstRect, imgPaint)
+        paint.color = ColorUtils.setAlphaComponent(0xFF000000.toInt(), (bgDim.coerceIn(0, 90) * 255 / 100))
+        canvas.drawRect(0f, 0f, vw.toFloat(), vh.toFloat(), paint)
     }
 
     override fun showPreview(bubble: RectF?, label: String?, popup: KeyboardView.Popup?) {

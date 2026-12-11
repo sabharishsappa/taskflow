@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
 @SuppressLint("ViewConstructor")
 class SuggestionStrip(context: Context) : View(context) {
 
-    enum class Tool { FIX, CLIPBOARD, TEXT_EDIT, ONE_HANDED, THEMES, SETTINGS, HIDE }
+    enum class Tool { FIX, CLIPBOARD, TEXT_EDIT, ONE_HANDED, THEMES, SETTINGS, HIDE, EMOJI, FLOAT }
 
     interface Listener {
         fun onSuggestion(index: Int, word: String)
@@ -87,15 +87,27 @@ class SuggestionStrip(context: Context) : View(context) {
 
     var showFix = true
         set(v) { field = v; invalidate() }
-    private val allTools = listOf(
+    private val icons0 = mapOf(
         Tool.FIX to R.drawable.ic_auto_fix_high,
         Tool.CLIPBOARD to R.drawable.ic_content_paste,
         Tool.TEXT_EDIT to R.drawable.ic_open_with,
         Tool.ONE_HANDED to R.drawable.ic_pan_tool,
         Tool.THEMES to R.drawable.ic_palette,
         Tool.SETTINGS to R.drawable.ic_settings,
+        Tool.EMOJI to R.drawable.ic_sentiment_satisfied,
+        Tool.FLOAT to R.drawable.ic_keyboard,
     )
-    private val tools get() = if (showFix) allTools else allTools.drop(1)
+    private var chosen: List<Pair<Tool, Int>> = icons0.entries.take(6).map { it.key to it.value }
+
+    /** Toolbar buttons chosen in settings, in order (names of [Tool]). Settings is always kept. */
+    fun setTools(names: List<String>) {
+        val list = names.mapNotNull { n -> runCatching { Tool.valueOf(n) }.getOrNull() }
+            .filter { it in icons0 }.distinct().toMutableList()
+        if (Tool.SETTINGS !in list) list += Tool.SETTINGS
+        chosen = list.map { it to icons0.getValue(it) }
+        invalidate()
+    }
+    private val tools get() = if (showFix) chosen else chosen.filter { it.first != Tool.FIX }
     private var actionLabel: String? = null
 
     private var pressedSlot = -1 // 0..n suggestions, 100+ tools, 200 mic, 300 back/left, 400 chip

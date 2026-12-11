@@ -23,6 +23,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -87,6 +88,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -824,7 +826,8 @@ private fun ThemePage(prefs: Prefs) {
     val theme = strPref(prefs, Prefs.THEME, "system")
     val borders = boolPref(prefs, Prefs.KEY_BORDERS, true)
     val ctx = LocalContext.current
-    val options = listOf("system" to "Match phone") + KbTheme.ALL.map { it.id to it.name }
+    val options = listOf("system" to "Match phone") + KbTheme.ALL.map { it.id to it.name } + ("custom" to "Your colours")
+    var customTick by remember { mutableStateOf(0) }
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = Modifier.fillMaxWidth().height(((options.size + 1) / 2 * 150).dp),
@@ -833,7 +836,7 @@ private fun ThemePage(prefs: Prefs) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(options) { (id, name) ->
-            val t = KbTheme.resolve(ctx, id)
+            val t = remember(id, customTick) { KbTheme.resolve(ctx, id) }
             val sel = theme.value == id
             Column(
                 Modifier.clip(RoundedCornerShape(20.dp))
@@ -848,9 +851,80 @@ private fun ThemePage(prefs: Prefs) {
             }
         }
     }
+    if (theme.value == "custom") CustomThemeEditor(prefs) { customTick++ }
     Section("Keys") {
         SwitchRow("Key borders", "Off gives a flat, borderless look", borders)
+        ChoiceRow("Key shape", strPref(prefs, Prefs.KEY_SHAPE, "rounded"),
+            listOf("rounded" to "Rounded", "square" to "Square", "round" to "Extra round"))
     }
+}
+
+private val swatches = listOf(
+    0xFFFFFFFF, 0xFFF1EBE1, 0xFFE9ECF2, 0xFFFDE2E4, 0xFFDDEFE3, 0xFFDCE8F7, 0xFFB0B8C8,
+    0xFF35373F, 0xFF1A1B20, 0xFF000000, 0xFF1A3A50, 0xFF243A2F, 0xFF3B2340, 0xFF4A2B1A,
+).map { it.toInt() }
+private val accents = listOf(
+    0xFF4F5BD5, 0xFF2D7FF9, 0xFF00A6A6, 0xFF2EAD5B, 0xFFE0A800, 0xFFF26B1D, 0xFFE5394A, 0xFFD5487C, 0xFF8E44D9, 0xFF5D6472,
+).map { it.toInt() }
+
+@Composable
+private fun ColorChoices(title: String, colors: List<Int>, state: MutableState<Int>) {
+    Text(title, fontSize = 15.sp, modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 6.dp))
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        colors.forEach { c ->
+            val sel = (state.value or 0xFF000000.toInt()) == c
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(50)).background(Color(c))
+                .border(BorderStroke(if (sel) 3.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(50))
+                .clickable { state.value = c })
+        }
+    }
+}
+
+@Composable
+private fun CustomThemeEditor(prefs: Prefs, changed: () -> Unit) {
+    val ctx = LocalContext.current
+    val key = intPref(prefs, Prefs.CUSTOM_KEY, 0xFFFFFFFF.toInt())
+    val bg = intPref(prefs, Prefs.CUSTOM_BG, 0xFFE9ECF2.toInt())
+    val accent = intPref(prefs, Prefs.CUSTOM_ACCENT, 0xFF4F5BD5.toInt())
+    val image = boolPref(prefs, Prefs.BG_IMAGE, false)
+    val dim = intPref(prefs, Prefs.BG_DIM, 25)
+    LaunchedEffect(key.value, bg.value, accent.value) { changed() }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) Thread {
+            val ok = runCatching { saveBackgroundPhoto(ctx, uri) }.getOrDefault(false)
+            if (ok) { prefs.put(Prefs.BG_IMAGE, false); prefs.put(Prefs.BG_IMAGE, true); image.value = true; problem = null }
+            else problem = "Couldn't open that picture"
+        }.start()
+    }
+    Section("Your colours") {
+        ColorChoices("Keys", swatches, key)
+        ColorChoices("Background", swatches, bg)
+        ColorChoices("Accent (Enter key, highlights)", accents, accent)
+        Spacer(Modifier.height(8.dp))
+        ActionRow(if (image.value) "Change background photo" else "Use a photo as background", "Pick any picture from your phone") { picker.launch("image/*") }
+        problem?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp)) }
+        if (image.value) {
+            SliderRow("Darken photo", dim, 0..80, 5, { "$it%" })
+            SwitchRow("Show background photo", null, image)
+        }
+    }
+}
+
+/** Copies a picked photo into the app (scaled to at most 1600 px) for the keyboard background. */
+private fun saveBackgroundPhoto(ctx: Context, uri: Uri): Boolean {
+    val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
+    if (opts.outWidth <= 0) return false
+    var sample = 1
+    while (maxOf(opts.outWidth, opts.outHeight) / sample > 1600) sample *= 2
+    val bmp = ctx.contentResolver.openInputStream(uri)?.use {
+        android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+    } ?: return false
+    java.io.File(ctx.filesDir, com.sappa.plume.ime.PlumeInputMethodService.BG_FILE).outputStream().use {
+        bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it)
+    }
+    return true
 }
 
 @Composable
@@ -890,6 +964,29 @@ private fun KeysPage(prefs: Prefs) {
         ChoiceRow("One-handed mode", strPref(prefs, Prefs.ONE_HANDED, "off"),
             listOf("off" to "Off", "right" to "Right hand", "left" to "Left hand"))
         SliderRow("Keyboard height", intPref(prefs, Prefs.KEY_HEIGHT, 100), 80..130, 5, { "$it%" })
+        SliderRow("Letter size", intPref(prefs, Prefs.KEY_TEXT, 100), 85..130, 5, { "$it%" })
+    }
+    Section("Floating keyboard") {
+        SwitchRow("Floating keyboard", "A smaller keyboard you can drag anywhere along the bottom. Drag the bar on top to move it", boolPref(prefs, Prefs.FLOATING, false))
+        SliderRow("Floating width", intPref(prefs, Prefs.FLOAT_WIDTH, 88), 60..100, 4, { "$it%" })
+    }
+    Section("Toolbar") {
+        Text("Choose the buttons above the keys (shown when you're not typing a word).",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+        val bar = strPref(prefs, Prefs.TOOLBAR, Prefs.DEFAULT_TOOLBAR)
+        val on = bar.value.split(',').filter { it.isNotEmpty() }
+        listOf("FIX" to "AI fix (magic wand)", "CLIPBOARD" to "Clipboard", "TEXT_EDIT" to "Text editing", "EMOJI" to "Emoji",
+            "ONE_HANDED" to "One-handed mode", "FLOAT" to "Floating keyboard", "THEMES" to "Themes", "SETTINGS" to "Settings (always shown)").forEach { (id, label) ->
+            val checked = id in on
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(enabled = id != "SETTINGS") {
+                val order = listOf("FIX", "CLIPBOARD", "TEXT_EDIT", "EMOJI", "ONE_HANDED", "FLOAT", "THEMES", "SETTINGS")
+                val next = if (checked) on - id else on + id
+                bar.value = order.filter { it in next }.joinToString(",")
+            }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Checkbox(checked = checked || id == "SETTINGS", onCheckedChange = null, enabled = id != "SETTINGS")
+            }
+        }
     }
     Section("Keys") {
         SwitchRow("Popup on key press", "Show a larger letter above your finger", boolPref(prefs, Prefs.POPUP_ON_PRESS, true))
