@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Microphone -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M54,30a8,8 0 0 1 8,8v14a8,8 0 0 1 -16,0v-14a8,8 0 0 1 8,-8z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="3.6" android:strokeLineCap="round"
+        android:pathData="M40,50a14,14 0 0 0 28,0M54,64v9M46,74h16"/>
+    <!-- Sound waves -->
+    <path android:fillColor="#00000000" android:strokeColor="#CCFFFFFF" android:strokeWidth="3.2" android:strokeLineCap="round"
+        android:pathData="M32,40a26,26 0 0 0 0,20M76,40a26,26 0 0 1 0,20"/>
+    <path android:fillColor="#00000000" android:strokeColor="#88FFFFFF" android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M25,36a36,36 0 0 0 0,28M83,36a36,36 0 0 1 0,28"/>
+</vector>

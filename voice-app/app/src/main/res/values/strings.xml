@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Plume Voice</string>
+    <string name="accessibility_summary">Floating mic that types what you say into any app</string>
+    <string name="accessibility_description">Plume Voice shows a floating microphone when you tap a text box and types your words into it. It uses this permission only to find the active text box, type into it and show the bubble. It doesn\'t read, collect or share anything else on your screen.</string>
+</resources>

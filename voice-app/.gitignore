@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+*.keystore
+.idea/
+app/libs/
+app/src/main/assets/silero_vad.onnx
+app/llama.cpp/
+app/.cxx/
