@@ -37,11 +37,21 @@ adb shell input keyevent BACK
 # 2. Turn the accessibility service on (as the user would in Settings) and start the mic service from the app.
 adb shell settings put secure enabled_accessibility_services $SVC
 adb shell settings put secure accessibility_enabled 1
-sleep 3
+sleep 4
+adb shell settings get secure enabled_accessibility_services > "$OUT/a11y.txt"
+adb shell dumpsys accessibility | grep -iE "plume|Bound services|Enabled services|crash" | head -20 >> "$OUT/a11y.txt"
+cat "$OUT/a11y.txt"
 adb shell am start -S -n $ACT
 shot 02_home_ready 4
 # 3. Tap the "try it" text box: the bubble appears.
-tap_text "Tap here, then tap the bubble"
+tap_editable() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > /tmp/ui.xml
+  b=$(grep -o '<node[^>]*class="android.widget.EditText"[^>]*>' /tmp/ui.xml | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+  set -- $b
+  [ -n "$4" ] && adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+}
+tap_editable
 shot 03_bubble_over_keyboard 3
 adb shell dumpsys window windows | grep -iE "Window #|AccessibilityOverlay" | head -20 > "$OUT/windows.txt"
 # 4. Long-press the bubble for its menu (bubble is a 80 dp window at the right edge).
@@ -54,7 +64,7 @@ adb shell input swipe $BX $BY $BX $BY 900
 shot 04_bubble_menu 1.5
 adb shell input keyevent BACK; adb shell input tap 100 300
 # 5. Tap the bubble: no model is downloaded, so it explains what to do.
-tap_text "Tap here, then tap the bubble"
+tap_editable
 sleep 2
 adb shell input tap $BX $BY
 shot 05_bubble_tap_no_model 1.2
@@ -67,5 +77,5 @@ for page in voice ai bubble history backup about; do
 done
 adb shell am start -n $ACT --es page home
 adb shell input keyevent BACK
-adb logcat -d | grep -E "AndroidRuntime|FATAL|PlumeVoice|PlumeOffline|PlumeAI|PlumeCloud|ModelStore" | head -150 > "$OUT/logcat.txt"
+adb logcat -d | grep -E "FATAL|Exception|PlumeVoice|PlumeOffline|PlumeAI|PlumeCloud|ModelStore|AccessibilityManager|com.sappa" | grep -v uiautomator | head -200 > "$OUT/logcat.txt"
 cat "$OUT/logcat.txt"

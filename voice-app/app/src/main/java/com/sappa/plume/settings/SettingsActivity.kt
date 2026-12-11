@@ -942,7 +942,7 @@ private fun HomeScreen(prefs: Prefs, tick: Int, open: (String) -> Unit) {
                     Icon(Icons.Rounded.Download, null, tint = MaterialTheme.colorScheme.primary)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text("Coming from Plume Keyboard?", fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp)
-                        Text("Import your models, API keys and settings in one go. No downloads needed.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Bring over your downloaded models in one go, with no downloads. Then paste your API keys once.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -1162,7 +1162,7 @@ private fun BackupPage(prefs: Prefs) {
     }
 
     Section("Moving from Plume Keyboard") {
-        Text("1. Update Plume Keyboard to 1.8 and open it.\n2. Tap \"Back up & restore models\", then \"Export everything for Plume Voice\", and pick the Download folder.\n3. Come back here, tap \"Import from a folder\" and pick Download.\n\nYour models, API keys and voice and AI settings are copied over. Plume Keyboard keeps working as before.",
+        Text("1. Open Plume Keyboard, tap \"Back up & restore models\", then \"Back up models to a folder\", and pick the Download folder.\n2. Come back here, tap \"Import from a folder\" and pick Download. Every model is copied over, with nothing downloaded.\n3. Paste your API keys once in Voice (cloud voice) and AI writing (cloud AI). Plume Keyboard keeps its settings private, so keys can't be read from it.\n\nFrom then on, \"Export everything\" here saves your keys and settings too.",
             fontSize = 14.sp, modifier = Modifier.padding(14.dp))
     }
 }
