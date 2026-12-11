@@ -67,6 +67,7 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        android.util.Log.i("PlumeVoice", "accessibility service connected")
         instance = this
         prefs = Prefs(this)
         wm = getSystemService(WindowManager::class.java)
@@ -148,6 +149,7 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
             if (f != null && f.isEditable && !f.isPassword) { found = f; pkg = f.packageName?.toString().orEmpty() }
         }
         imeTop = ime
+        android.util.Log.d("PlumeVoice", "scan: ${ws.size} windows, text box=${found != null} in '$pkg', keyboard top=$ime")
         if (pkg != targetPkg && hiddenFor != null && hiddenFor != pkg) hiddenFor = null
         if (found == null) {
             // Keep typing into the last box while listening (the keyboard may hide meanwhile).
@@ -185,7 +187,9 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
 
     private fun refreshVisibility() {
         if (!::prefs.isInitialized) return
-        if (shouldShow()) { addBubble(); place() } else if (!Dictation.isActive) removeBubble()
+        val show = shouldShow()
+        android.util.Log.d("PlumeVoice", "bubble: show=$show on=${prefs.bubbleOn} target=${target != null} shown=${bubble != null}")
+        if (show) { addBubble(); place() } else if (!Dictation.isActive) removeBubble()
     }
 
     private fun overlayParams(w: Int, h: Int, touchable: Boolean = true) = WindowManager.LayoutParams(
@@ -209,7 +213,7 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
         p.x = if (prefs.bubbleX >= 0) prefs.bubbleX.coerceIn(0, screenW - sizePx) else screenW - sizePx
         p.y = if (prefs.bubbleY >= 0) prefs.bubbleY.coerceIn(0, screenH - sizePx) else (screenH * 0.42f).toInt()
         v.setOnTouchListener(BubbleTouch())
-        try { wm.addView(v, p) } catch (e: Exception) { return }
+        try { wm.addView(v, p) } catch (e: Exception) { android.util.Log.e("PlumeVoice", "couldn't show the bubble", e); return }
         bubble = v; bubbleParams = p
         v.scaleX = 0.6f; v.scaleY = 0.6f
         v.animate().scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(DecelerateInterpolator()).start()
@@ -440,6 +444,10 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
             private set
 
         fun isEnabled(context: Context): Boolean {
+            if (instance != null) return true
+            val am = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+            if (am?.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                    ?.any { it.resolveInfo?.serviceInfo?.packageName == context.packageName } == true) return true
             val enabled = android.provider.Settings.Secure.getString(context.contentResolver,
                 android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
             return enabled.split(':').any { it.startsWith(context.packageName + "/") }

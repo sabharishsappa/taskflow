@@ -53,7 +53,7 @@ tap_editable() {
 }
 tap_editable
 shot 03_bubble_over_keyboard 3
-adb shell dumpsys window windows | grep -iE "Window #|AccessibilityOverlay" | head -20 > "$OUT/windows.txt"
+adb shell dumpsys window windows > "$OUT/windows.txt"
 # 4. Long-press the bubble for its menu (bubble is a 80 dp window at the right edge).
 W=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); SW=${W%x*}; SH=${W#*x}
 B=$(adb shell dumpsys window windows | grep -A12 "AccessibilityOverlay\|Window{.*PlumeVoice\|TYPE_ACCESSIBILITY" | grep -o "mFrame=\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]" | head -1 | grep -o '[0-9]\+' | tr '\n' ' ')
