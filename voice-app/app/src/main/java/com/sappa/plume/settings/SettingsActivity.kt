@@ -847,6 +847,8 @@ private fun HomeScreen(prefs: Prefs, tick: Int, open: (String) -> Unit) {
     val aiReady = remember(aiChanges, tick) { AiModels.isInstalled(ctx, aiModel) }
     val anyModel = remember(speechChanges, tick) { SpeechModels.all.any { SpeechModels.isInstalled(ctx, it) } }
     val ready = mic && access && bubbleOn.value
+    val engineReady = anyModel || prefs.voiceEngine == "online" ||
+        prefs.cloudKey(com.sappa.plume.ai.CloudProvider.GEMINI).isNotBlank() || prefs.cloudKey(com.sappa.plume.ai.CloudProvider.OPENAI).isNotBlank()
 
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding().imePadding(),
@@ -923,12 +925,13 @@ private fun HomeScreen(prefs: Prefs, tick: Int, open: (String) -> Unit) {
                 Text((session + (if (live.isNotEmpty()) " $live" else "")).trim().ifEmpty { note ?: "Speak now…" }, fontSize = 16.sp)
             }
         }
-        if (!mic || !access) item {
+        if (!mic || !access || !engineReady) item {
             Card {
-                Text("Set up in two steps", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Set up in three quick steps", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(10.dp))
                 SetupStep(1, "Allow the microphone", mic, "Allow") { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }
                 SetupStep(2, "Let Plume Voice type into other apps", access, "Turn on") { explain = true }
+                SetupStep(3, "Choose how it hears you (import, download or cloud key)", engineReady, "Choose") { open("voice") }
                 if (!access) Text("If Android says \"Restricted setting\": open App info, tap ⋮ (top right), choose \"Allow restricted settings\", then turn it on again.",
                     fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                 if (!access) TextButton(onClick = {

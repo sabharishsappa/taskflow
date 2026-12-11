@@ -41,7 +41,7 @@ sleep 4
 adb shell settings get secure enabled_accessibility_services > "$OUT/a11y.txt"
 adb shell dumpsys accessibility | grep -iE "plume|Bound services|Enabled services|crash" | head -20 >> "$OUT/a11y.txt"
 cat "$OUT/a11y.txt"
-adb shell am start -S -n $ACT
+adb shell am start -n $ACT; sleep 1; adb shell input keyevent BACK; sleep 1; adb shell am start -n $ACT
 shot 02_home_ready 4
 # 3. Tap the "try it" text box: the bubble appears.
 tap_editable() {
