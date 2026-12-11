@@ -139,15 +139,28 @@ launch(PKG)
 time.sleep(8)  # first launch seeds sample data
 shot("01_tasks_by_date")
 swipe_up(); shot("02_tasks_scrolled")
-tap(desc="By category"); shot("03_by_category")
-tap(desc="No groups"); shot("03b_no_groups")
-tap(desc="By date")
+adb("shell", "input", "swipe", "540", "900", "540", "1900", "300"); time.sleep(1)
+# Tap the date line to ungroup, then again to group by date
+tap(desc="Date,", contains=True); shot("03_ungrouped")
+tap(desc="Date,", contains=True); shot("03b_grouped_again")
 
-# Views
-tap(desc="Today view", contains=True); shot("04_today_view")
-tap(desc="Upcoming view", contains=True); shot("04b_upcoming_view")
-tap(desc="Important view", contains=True); shot("04c_important_view")
-tap(desc="All view", contains=True)
+# Category row (multi-select), priority row, scheduled / unscheduled
+tap(desc="Filter category Work", contains=True); tap(desc="Filter category Finance", contains=True); shot("04_two_categories")
+tap(desc="Filter priority Urgent", contains=True); tap(desc="Filter priority High", contains=True); shot("04b_categories_and_priorities")
+tap(desc="All categories", contains=True); tap(desc="All priorities", contains=True)
+tap(desc="Unscheduled", contains=True); shot("04c_unscheduled")
+tap(desc="Scheduled", contains=True); shot("04d_scheduled")
+tap(desc="All, ", contains=True, required=False); tap(text="All", required=False)
+
+# Subtasks expand with +
+tap(desc="Show subtasks", contains=True); shot("04e_subtasks_open")
+tap(desc="Subtask", contains=True); shot("04f_subtask_ticked")
+tap(desc="Hide subtasks", contains=True)
+
+# Menu (top-left)
+tap(desc="Menu"); shot("04g_menu")
+tap(desc="Menu Completed"); shot("04h_completed_view")
+tap(desc="Back to all tasks")
 
 # Search
 tap(desc="Search")
@@ -157,13 +170,13 @@ tap(desc="Close search")
 
 # Filters: several categories + priority, combined
 tap(desc="Filters", contains=True); shot("06_filter_sheet")
-tap(desc="Work"); tap(desc="Finance"); tap(desc="High"); shot("07_filter_selected")
+tap(desc="Work"); tap(desc="High"); shot("07_filter_selected")
 tap(text="Show results"); shot("08_filtered_list")
 tap(desc="Sort and views"); shot("08b_sort_menu"); tap(text="Save current view…"); time.sleep(0.5)
 tap(text="Name, e.g. Work this week", required=False)
 adb("shell", "input", "text", "Work%sand%smoney"); time.sleep(0.5)
 tap(text="Save"); shot("09_saved_view")
-tap(text="Clear all"); shot("10_filters_cleared")
+tap(desc="All categories", contains=True); tap(desc="All priorities", contains=True); shot("10_filters_cleared")
 
 # Quick add
 tap(desc="Add task"); shot("11_quick_add")
@@ -208,11 +221,10 @@ ensure_app()
 tap(text="Calendar"); shot("20_calendar")
 tap(desc="Next month"); shot("21_calendar_next_month"); tap(text="Today", required=False)
 
-# Categories
-tap(text="Categories"); shot("22_categories")
-tap(desc="Category Work", contains=True); shot("23_category_work")
-back()
-tap(desc="New category"); shot("24_new_category"); back()
+# Categories through the menu
+tap(text="Tasks"); tap(desc="Menu"); tap(desc="Menu Work"); shot("22_category_from_menu"); back()
+tap(desc="Menu"); tap(text="Manage"); shot("23_categories")
+tap(desc="New category"); shot("24_new_category"); back(); back()
 
 # Settings, archive, Excel and backup entry points
 tap(text="Settings"); shot("25_settings")

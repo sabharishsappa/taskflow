@@ -170,6 +170,7 @@ fun CalendarScreen(
                 onComplete = { viewModel.complete(it) }, onOpen = { onOpenTask(it.id) },
                 onDelete = { if (it.repeats && !it.completed) deleting = it else viewModel.delete(it) },
                 onLongPress = { actionsFor = it }, sticky = false,
+                onToggleSubtask = { st, d -> viewModel.toggleSubtask(st.id, d) },
             )
         }
     }

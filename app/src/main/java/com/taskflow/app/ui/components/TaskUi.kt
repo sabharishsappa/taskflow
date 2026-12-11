@@ -2,6 +2,11 @@ package com.taskflow.app.ui.components
 
 import android.os.Build
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,7 +32,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Flag
@@ -48,7 +55,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshots.SnapshotStateMap
@@ -73,6 +84,7 @@ import com.taskflow.app.domain.Category
 import com.taskflow.app.domain.DateUtils
 import com.taskflow.app.domain.EditScope
 import com.taskflow.app.domain.Priority
+import com.taskflow.app.domain.Subtask
 import com.taskflow.app.domain.TaskGroup
 import com.taskflow.app.domain.TaskItem
 import com.taskflow.app.ui.theme.TaskflowColors
@@ -144,6 +156,7 @@ fun LazyListScope.taskGroups(
     onDelete: (TaskItem) -> Unit,
     onLongPress: (TaskItem) -> Unit,
     sticky: Boolean = true,
+    onToggleSubtask: ((Subtask, Boolean) -> Unit)? = null,
 ) {
     groups.forEach { group ->
         if (group.title.isNotEmpty()) {
@@ -157,6 +170,7 @@ fun LazyListScope.taskGroups(
                     TaskRow(
                         t, checked = t.completed || controller.completing.containsKey(t.id), showCategories = showCategories(group),
                         shape = shape, onToggle = { controller.complete(t, onComplete) }, onClick = { onOpen(t) }, onLongClick = { onLongPress(t) },
+                        onToggleSubtask = onToggleSubtask,
                     )
                 }
                 if (i < group.items.lastIndex) {
@@ -220,6 +234,44 @@ fun SwipeRow(shape: Shape, completed: Boolean, onComplete: () -> Unit, onDelete:
 fun TaskRow(
     t: TaskItem, checked: Boolean, showCategories: Boolean, shape: Shape,
     onToggle: () -> Unit, onClick: () -> Unit, onLongClick: () -> Unit,
+    onToggleSubtask: ((Subtask, Boolean) -> Unit)? = null,
+) {
+    var expanded by rememberSaveable(t.id) { mutableStateOf(false) }
+    val canExpand = t.subtasks.isNotEmpty() && onToggleSubtask != null
+    Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface)) {
+        TaskRowLine(t, checked, showCategories, onToggle, onClick, onLongClick, if (canExpand) expanded else null) { expanded = !expanded }
+        AnimatedVisibility(canExpand && expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Column(Modifier.padding(start = 44.dp, end = 12.dp, bottom = 8.dp)) {
+                t.subtasks.sortedBy { it.position }.forEach { st ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                            .clickable { onToggleSubtask?.invoke(st, !st.done) }.padding(vertical = 6.dp)
+                            .semantics(mergeDescendants = true) { contentDescription = "Subtask ${st.title}" + if (st.done) ", done" else "" },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val c = MaterialTheme.colorScheme.primary
+                        Box(
+                            Modifier.size(18.dp).clip(CircleShape)
+                                .then(if (st.done) Modifier.background(c) else Modifier.border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)),
+                            contentAlignment = Alignment.Center,
+                        ) { if (st.done) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(12.dp)) }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            st.title, style = MaterialTheme.typography.bodyMedium,
+                            color = if (st.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                            textDecoration = if (st.done) TextDecoration.LineThrough else null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskRowLine(
+    t: TaskItem, checked: Boolean, showCategories: Boolean,
+    onToggle: () -> Unit, onClick: () -> Unit, onLongClick: () -> Unit, expanded: Boolean?, onExpand: () -> Unit,
 ) {
     val formats = LocalFormats.current
     val overdue = !checked && DateUtils.isOverdue(t)
@@ -229,8 +281,6 @@ fun TaskRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surface)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
             .semantics { contentDescription = "Task ${t.title}" + if (overdue) ", overdue" else "" },
@@ -281,6 +331,17 @@ fun TaskRow(
         val pc = t.priority.color()
         if (pc != null && !t.completed) Icon(Icons.Rounded.Flag, "${t.priority.label} priority", tint = pc, modifier = Modifier.padding(start = 6.dp).size(17.dp))
         if (t.important) Icon(Icons.Rounded.Star, "Important", tint = ImportantColor, modifier = Modifier.padding(start = 4.dp).size(18.dp))
+        if (expanded != null) {
+            Box(
+                Modifier.padding(start = 6.dp).size(30.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.8f))
+                    .clickable(onClick = onExpand)
+                    .semantics { contentDescription = if (expanded) "Hide subtasks" else "Show subtasks" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(if (expanded) Icons.Rounded.Remove else Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+            }
+        }
     }
 }
 

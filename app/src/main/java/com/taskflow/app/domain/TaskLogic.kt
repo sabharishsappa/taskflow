@@ -33,6 +33,7 @@ object TaskLogic {
         if (f.priorities.isNotEmpty() && t.priority !in f.priorities) return false
         if (f.statuses.isNotEmpty() && normalized(t.status) !in f.statuses) return false
         if (f.recurring != null && t.repeats != f.recurring) return false
+        if (f.scheduled != null && (t.dueDate != null) != f.scheduled) return false
         if (f.timings.isNotEmpty()) {
             val ok = f.timings.any {
                 when (it) {

@@ -35,6 +35,14 @@ class TaskLogicTest {
 
     private fun ids(q: TaskQuery) = TaskLogic.apply(all, q, today, now).map { it.id }
 
+    @Test fun scheduledAndUnscheduledCombineWithCategoryAndPriority() {
+        assertEquals(listOf(5L), ids(TaskQuery(filter = TaskFilter(scheduled = false))))
+        assertEquals(listOf(1L, 2L, 3L, 8L, 4L), ids(TaskQuery(filter = TaskFilter(scheduled = true))))
+        assertEquals(listOf(2L, 3L), ids(TaskQuery(filter = TaskFilter(scheduled = true, categoryIds = setOf(WORK.id)))))
+        assertEquals(listOf(1L, 2L, 3L, 8L), ids(TaskQuery(filter = TaskFilter(categoryIds = setOf(WORK.id, HOME.id)))))
+        assertEquals(emptyList<Long>(), ids(TaskQuery(filter = TaskFilter(scheduled = false, priorities = setOf(Priority.HIGH)))))
+    }
+
     @Test fun builtInViews() {
         assertEquals(listOf(2L, 3L), ids(TaskQuery(view = TaskView.TODAY)))
         assertEquals(listOf(8L, 4L), ids(TaskQuery(view = TaskView.UPCOMING)))

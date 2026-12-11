@@ -17,6 +17,7 @@ import com.taskflow.app.domain.Category
 import com.taskflow.app.domain.DateUtils
 import com.taskflow.app.domain.EditScope
 import com.taskflow.app.domain.Grouping
+import com.taskflow.app.domain.Priority
 import com.taskflow.app.domain.SavedView
 import com.taskflow.app.domain.SortField
 import com.taskflow.app.domain.TaskFilter
@@ -55,6 +56,11 @@ data class TasksUiState(
     val categories: List<Category> = emptyList(),
     val savedViews: List<SavedView> = emptyList(),
     val activeSavedView: String? = null,
+    /** Open tasks per category, priority and schedule, for the chip rows on the home screen. */
+    val categoryCounts: Map<Long, Int> = emptyMap(),
+    val priorityCounts: Map<Priority, Int> = emptyMap(),
+    val scheduledCount: Int = 0,
+    val unscheduledCount: Int = 0,
 )
 
 /** One-shot message with an optional undo. */
@@ -87,10 +93,14 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             filter = q0.filter.copy(categoryIds = q0.filter.categoryIds.filter { id -> cats.any { it.id == id } }.toSet()),
         )
         val visible = TaskLogic.apply(all, q, today, now)
+        val open = all.filter { !it.archived && !it.completed }
         TasksUiState(
             loaded = true, query = q, groups = TaskLogic.group(visible, q.grouping, cats, q.view, today, now),
             visibleCount = visible.size, counts = TaskLogic.counts(all, today, now), categories = cats,
             savedViews = s.savedViews, activeSavedView = saved,
+            categoryCounts = open.flatMap { t -> t.categories.map { it.id } }.groupingBy { it }.eachCount(),
+            priorityCounts = open.groupingBy { it.priority }.eachCount(),
+            scheduledCount = open.count { it.dueDate != null }, unscheduledCount = open.count { it.dueDate == null },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
 
@@ -104,6 +114,21 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun setSearch(s: String) { viewQuery.value = viewQuery.value.copy(search = s) }
     fun setFilter(f: TaskFilter) { viewQuery.value = viewQuery.value.copy(filter = f); activeSaved.value = null }
     fun clearFilters() { viewQuery.value = viewQuery.value.copy(filter = TaskFilter(), search = ""); activeSaved.value = null }
+    fun toggleCategory(id: Long) {
+        val f = viewQuery.value.filter
+        setFilter(f.copy(categoryIds = if (id in f.categoryIds) f.categoryIds - id else f.categoryIds + id))
+    }
+    fun togglePriority(p: Priority) {
+        val f = viewQuery.value.filter
+        setFilter(f.copy(priorities = if (p in f.priorities) f.priorities - p else f.priorities + p))
+    }
+    fun setScheduled(v: Boolean?) = setFilter(viewQuery.value.filter.copy(scheduled = v))
+    fun clearCategories() = setFilter(viewQuery.value.filter.copy(categoryIds = emptySet()))
+    fun clearPriorities() = setFilter(viewQuery.value.filter.copy(priorities = emptySet()))
+    fun toggleDateGrouping() = viewModelScope.launch {
+        settingsRepo.setGrouping(if (settingsRepo.current().grouping == Grouping.DATE) Grouping.NONE else Grouping.DATE)
+    }
+
     fun setGrouping(g: Grouping) = viewModelScope.launch { settingsRepo.setGrouping(g) }
     fun setSort(s: SortField) = viewModelScope.launch { settingsRepo.setSort(s) }
 

@@ -28,6 +28,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Archive
@@ -238,6 +241,26 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
                     NavRow(Icons.Rounded.FileDownload, "Import from Excel", "Preview and check rows before anything is saved") { importFile.launch(arrayOf(XLSX, "application/octet-stream", "*/*")) }
                     Divider()
                     NavRow(Icons.Rounded.TableChart, "Download sample template", "Example rows plus a sheet explaining every column") { templateFile.launch("taskflow-template.xlsx") }
+                }
+            }
+            item {
+                Group("Voice capture") {
+                    NavRow(Icons.Rounded.Mic, "Add task by voice", "Says it, saves it under Unscheduled") {
+                        context.startActivity(com.taskflow.app.voice.voiceIntent(context))
+                    }
+                    Divider()
+                    NavRow(
+                        Icons.Rounded.PowerSettingsNew, "Use the power button",
+                        "Set Taskflow as the Digital assistant app. Phones that open the assistant on a long press of the power button will then start voice capture.",
+                    ) {
+                        runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+                            .onFailure { context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+                    }
+                    Divider()
+                    InfoRow(
+                        Icons.Rounded.Widgets, "Other shortcuts",
+                        "Add the \"Voice task\" widget to your home screen, add the \"Voice task\" tile to quick settings, or long-press the app icon.",
+                    )
                 }
             }
             item {

@@ -19,7 +19,7 @@ object SavedViewsCodec {
         val id: String, val name: String, val view: String, val search: String = "", val sort: String, val grouping: String,
         val categoryIds: List<Long> = emptyList(), val dateFrom: Long? = null, val dateTo: Long? = null,
         val priorities: List<String> = emptyList(), val statuses: List<String> = emptyList(),
-        val recurring: Boolean? = null, val timings: List<String> = emptyList(),
+        val recurring: Boolean? = null, val timings: List<String> = emptyList(), val scheduled: Boolean? = null,
     )
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -32,7 +32,7 @@ object SavedViewsCodec {
             val q = v.query; val f = q.filter
             Dto(
                 v.id, v.name, q.view.name, q.search, q.sort.name, q.grouping.name, f.categoryIds.toList(), f.dateFrom, f.dateTo,
-                f.priorities.map { it.name }, f.statuses.map { it.name }, f.recurring, f.timings.map { it.name },
+                f.priorities.map { it.name }, f.statuses.map { it.name }, f.recurring, f.timings.map { it.name }, f.scheduled,
             )
         },
     )
@@ -47,7 +47,7 @@ object SavedViewsCodec {
                     filter = TaskFilter(
                         d.categoryIds.toSet(), d.dateFrom, d.dateTo,
                         d.priorities.mapNotNull { parse<Priority>(it) }.toSet(), d.statuses.mapNotNull { parse<TaskStatus>(it) }.toSet(),
-                        d.recurring, d.timings.mapNotNull { parse<Timing>(it) }.toSet(),
+                        d.recurring, d.timings.mapNotNull { parse<Timing>(it) }.toSet(), d.scheduled,
                     ),
                 ),
             )

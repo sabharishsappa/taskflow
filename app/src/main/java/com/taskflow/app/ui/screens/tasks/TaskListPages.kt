@@ -148,6 +148,7 @@ private fun ListPage(
                     groups, controller, showCategories = { true },
                     onComplete = { viewModel.complete(it) }, onOpen = { onOpenTask(it.id) },
                     onDelete = ::requestDelete, onLongPress = { actionsFor = it },
+                    onToggleSubtask = { st, d -> viewModel.toggleSubtask(st.id, d) },
                 )
             }
         }

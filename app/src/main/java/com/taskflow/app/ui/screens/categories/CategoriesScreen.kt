@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -64,7 +65,7 @@ import com.taskflow.app.ui.state.MainViewModel
 import com.taskflow.app.ui.theme.TaskflowColors
 
 @Composable
-fun CategoriesScreen(viewModel: MainViewModel, onOpenCategory: (Long) -> Unit, bottomPadding: Dp) {
+fun CategoriesScreen(viewModel: MainViewModel, onOpenCategory: (Long) -> Unit, bottomPadding: Dp, onBack: (() -> Unit)? = null) {
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Category?>(null) }
@@ -76,7 +77,10 @@ fun CategoriesScreen(viewModel: MainViewModel, onOpenCategory: (Long) -> Unit, b
     val uncategorised = tasks.count { !it.completed && !it.archived && it.categories.isEmpty() }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = if (onBack != null) 4.dp else 20.dp, end = 4.dp, top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) {
+                IconButton(onClick = onBack, modifier = Modifier.padding(end = 4.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            }
             Column(Modifier.weight(1f)) {
                 Text("Categories", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp, lineHeight = 36.sp))
                 Text("${categories.size} categories", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

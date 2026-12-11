@@ -108,11 +108,13 @@ data class TaskFilter(
     val statuses: Set<TaskStatus> = emptySet(),
     val recurring: Boolean? = null,
     val timings: Set<Timing> = emptySet(),
+    /** true: only tasks with a due date; false: only tasks without one ("Unscheduled"). */
+    val scheduled: Boolean? = null,
 ) {
     val activeCount: Int
         get() = listOf(
             categoryIds.isNotEmpty(), dateFrom != null || dateTo != null, priorities.isNotEmpty(),
-            statuses.isNotEmpty(), recurring != null, timings.isNotEmpty(),
+            statuses.isNotEmpty(), recurring != null, timings.isNotEmpty(), scheduled != null,
         ).count { it }
     val isEmpty: Boolean get() = activeCount == 0
 }

@@ -28,11 +28,39 @@ import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.taskflow.app.domain.SavedView
+import com.taskflow.app.ui.components.asColor
+import kotlinx.coroutines.launch
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -87,7 +115,6 @@ import java.time.DayOfWeek
 private enum class Tab(val label: String, val on: ImageVector, val off: ImageVector) {
     TASKS("Tasks", Icons.Rounded.TaskAlt, Icons.Outlined.TaskAlt),
     CALENDAR("Calendar", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth),
-    CATEGORIES("Categories", Icons.Rounded.Category, Icons.Outlined.Category),
     SETTINGS("Settings", Icons.Rounded.Settings, Icons.Outlined.Settings),
 }
 
@@ -139,6 +166,7 @@ fun AppNavigation(viewModel: MainViewModel, pendingTaskId: Long?, onPendingTaskC
                         }
                     },
                     onOpenCategory = { nav.navigate("category/$it") },
+                    onOpenCategories = { nav.navigate("categories") { launchSingleTop = true } },
                     onOpenArchive = { nav.navigate("archive") },
                     onOpenImport = { nav.navigate("import") { launchSingleTop = true } },
                 )
@@ -161,6 +189,9 @@ fun AppNavigation(viewModel: MainViewModel, pendingTaskId: Long?, onPendingTaskC
             composable("category/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
                 val id = e.arguments!!.getLong("id")
                 CategoryTasksScreen(viewModel, id, onBack = { nav.popBackStack() }, onOpenTask = ::openTask, onAdd = { quickAdd = QuickAdd(null, id) })
+            }
+            composable("categories") {
+                CategoriesScreen(viewModel, onOpenCategory = { nav.navigate("category/$it") }, bottomPadding = 0.dp, onBack = { nav.popBackStack() })
             }
             composable("archive") { ArchiveScreen(viewModel, onBack = { nav.popBackStack() }, onOpenTask = ::openTask) }
             composable("import") { ImportScreen(viewModel, onClose = { nav.popBackStack() }) }
@@ -196,9 +227,29 @@ fun AppNavigation(viewModel: MainViewModel, pendingTaskId: Long?, onPendingTaskC
 @Composable
 private fun Home(
     viewModel: MainViewModel, tab: Tab, onTab: (Tab) -> Unit, calendarDay: Long, onCalendarDay: (Long) -> Unit,
-    onOpenTask: (Long) -> Unit, onAdd: () -> Unit, onOpenCategory: (Long) -> Unit, onOpenArchive: () -> Unit, onOpenImport: () -> Unit,
+    onOpenTask: (Long) -> Unit, onAdd: () -> Unit, onOpenCategory: (Long) -> Unit, onOpenCategories: () -> Unit,
+    onOpenArchive: () -> Unit, onOpenImport: () -> Unit,
 ) {
     NotificationPermissionOnce()
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    fun closeThen(action: () -> Unit) { action(); scope.launch { drawer.close() } }
+    BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
+    ModalNavigationDrawer(
+        drawerState = drawer, gesturesEnabled = drawer.isOpen,
+        drawerContent = {
+            AppDrawer(
+                viewModel,
+                onView = { v -> closeThen { viewModel.setView(v); onTab(Tab.TASKS) } },
+                onSaved = { sv -> closeThen { viewModel.applySavedView(sv); onTab(Tab.TASKS) } },
+                onTab = { t -> closeThen { onTab(t) } },
+                onCategory = { id -> closeThen { onOpenCategory(id) } },
+                onCategories = { closeThen(onOpenCategories) },
+                onArchive = { closeThen(onOpenArchive) },
+                onImport = { closeThen(onOpenImport) },
+            )
+        },
+    ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
@@ -237,13 +288,89 @@ private fun Home(
         Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
             AnimatedContent(tab, transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(90)) }, label = "tab") { t ->
                 when (t) {
-                    Tab.TASKS -> TasksScreen(viewModel, onOpenTask = onOpenTask, bottomPadding = 0.dp)
+                    Tab.TASKS -> TasksScreen(viewModel, onOpenTask = onOpenTask, bottomPadding = 0.dp, onOpenMenu = { scope.launch { drawer.open() } })
                     Tab.CALENDAR -> CalendarScreen(viewModel, calendarDay, onCalendarDay, onOpenTask, bottomPadding = 0.dp)
-                    Tab.CATEGORIES -> CategoriesScreen(viewModel, onOpenCategory, bottomPadding = 0.dp)
                     Tab.SETTINGS -> SettingsScreen(viewModel, onOpenArchive, onOpenImport, bottomPadding = 0.dp)
                 }
             }
         }
+    }
+    }
+}
+
+/** The menu behind the top-left button: lists, categories, saved views and settings. */
+@Composable
+private fun AppDrawer(
+    viewModel: MainViewModel, onView: (TaskView) -> Unit, onSaved: (SavedView) -> Unit, onTab: (Tab) -> Unit,
+    onCategory: (Long) -> Unit, onCategories: () -> Unit, onArchive: () -> Unit, onImport: () -> Unit,
+) {
+    val state by viewModel.tasksState.collectAsStateWithLifecycle()
+    ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface, modifier = Modifier.width(300.dp)) {
+        Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+            Text(
+                "Taskflow", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 12.dp),
+            )
+            DrawerRow("All tasks", Icons.Rounded.TaskAlt, state.counts[TaskView.ALL]) { onView(TaskView.ALL) }
+            DrawerRow("Important", Icons.Rounded.Star, state.counts[TaskView.IMPORTANT]) { onView(TaskView.IMPORTANT) }
+            DrawerRow("Completed", Icons.Rounded.CheckCircle, null) { onView(TaskView.COMPLETED) }
+            DrawerRow("Calendar", Icons.Rounded.CalendarMonth, null) { onTab(Tab.CALENDAR) }
+            DrawerSection("Categories", action = "Manage", onAction = onCategories)
+            state.categories.forEach { c ->
+                DrawerRow(c.name, null, state.categoryCounts[c.id], dot = c.color.asColor()) { onCategory(c.id) }
+            }
+            if (state.savedViews.isNotEmpty()) {
+                DrawerSection("Saved views")
+                state.savedViews.forEach { sv ->
+                    DrawerRow(sv.name, Icons.Rounded.Bookmark, null, trailing = {
+                        IconButton(onClick = { viewModel.deleteSavedView(sv.id) }) {
+                            Icon(Icons.Rounded.Close, "Remove saved view ${sv.name}", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }) { onSaved(sv) }
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 10.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            DrawerRow("Archived tasks", Icons.Rounded.Archive, null, onClick = onArchive)
+            DrawerRow("Excel import", Icons.Rounded.UploadFile, null, onClick = onImport)
+            DrawerRow("Settings", Icons.Rounded.Settings, null) { onTab(Tab.SETTINGS) }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun DrawerSection(title: String, action: String? = null, onAction: () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        if (action != null) {
+            Text(
+                action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onAction).padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DrawerRow(
+    label: String, icon: ImageVector?, count: Int?, dot: Color? = null,
+    trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(start = 16.dp, end = 8.dp)
+            .semantics { contentDescription = "Menu $label" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+            if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(21.dp))
+            else if (dot != null) Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1)
+        if (count != null && count > 0) {
+            Text(count.toString(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
+        }
+        trailing?.invoke()
     }
 }
 

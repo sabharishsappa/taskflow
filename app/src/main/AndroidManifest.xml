@@ -29,6 +29,42 @@
         </activity>
 
         <activity
+            android:name=".voice.VoiceCaptureActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity="com.taskflow.app.voice"
+            android:label="@string/voice_task"
+            android:theme="@style/Theme.Taskflow.Dialog">
+            <intent-filter>
+                <action android:name="com.taskflow.app.action.VOICE_TASK" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- Lets the user pick Taskflow as the phone's assist app, which the power-button long press can open. -->
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".voice.VoiceTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_widget_mic"
+            android:label="@string/voice_task"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <receiver android:name=".voice.VoiceWidgetProvider" android:exported="false" android:label="@string/voice_task">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/voice_widget_info" />
+        </receiver>
+
+        <activity
             android:name=".notifications.NotificationActionActivity"
             android:exported="false"
             android:excludeFromRecents="true"

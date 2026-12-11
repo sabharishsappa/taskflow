@@ -32,6 +32,7 @@ class TaskflowApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         NotificationHelper.createChannels(this)
+        com.taskflow.app.voice.publishVoiceShortcut(this)
         container.appScope.launch {
             if (!container.settings.current().seeded) {
                 container.repository.seedIfEmpty()
