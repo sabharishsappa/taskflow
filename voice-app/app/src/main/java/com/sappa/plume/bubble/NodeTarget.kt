@@ -47,19 +47,19 @@ class NodeTarget(
         return t.substring(maxOf(0, s - 64), s)
     }
 
-    override fun insert(text: String): Int {
+    override fun insert(text: String, allowPaste: Boolean): Int {
         val n = fresh() ?: return -1
         val cur = textOf(n)
         val (s, e) = selection(n, cur.length)
         val method = prefs.insertMethod
-        if (method != "paste") {
+        if (method != "paste" || !allowPaste) {
             val updated = cur.substring(0, s) + text + cur.substring(e)
             if (setText(n, updated)) {
                 setCursor(n, s + text.length)
                 return s
             }
         }
-        if (method != "type" && paste(n, text)) return -2
+        if (allowPaste && method != "type" && paste(n, text)) return -2
         return -1
     }
 

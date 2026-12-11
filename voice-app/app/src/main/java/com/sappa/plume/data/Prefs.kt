@@ -47,7 +47,7 @@ class Prefs(context: Context) {
     val bubbleOn get() = b(BUBBLE_ON, true)
     /** "typing" = only while a text box is active, "always" = on every screen. */
     val bubbleShow get() = s(BUBBLE_SHOW, "typing")
-    val bubbleSize get() = i(BUBBLE_SIZE, 60)
+    val bubbleSize get() = i(BUBBLE_SIZE, 40)
     val bubbleOpacity get() = i(BUBBLE_OPACITY, 100)
     /** "tap" = tap to start and stop, "hold" = hold to talk. */
     val bubbleMode get() = s(BUBBLE_MODE, "tap")
@@ -55,9 +55,9 @@ class Prefs(context: Context) {
     val bubbleY get() = i(BUBBLE_Y, -1)
     val bubbleCaption get() = b(BUBBLE_CAPTION, false)
     /** Stop listening after this many seconds without speech (0 = never). */
-    val autoStopSec get() = i(AUTO_STOP, 8)
+    val autoStopSec get() = i(AUTO_STOP, 0)
     /** "instant" = type each phrase at once and improve it in place, "improved" = type the improved phrase. */
-    val insertMode get() = s(INSERT_MODE, "improved")
+    val insertMode get() = s(INSERT_MODE, "instant")
     /** "auto", "type" (set the text) or "paste" (through the clipboard). */
     val insertMethod get() = s(INSERT_METHOD, "auto")
     val saveHistory get() = b(SAVE_HISTORY, true)

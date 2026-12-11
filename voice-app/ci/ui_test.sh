@@ -57,12 +57,19 @@ tap_editable() {
 adb shell input tap $EX $EY
 shot 03_bubble_over_keyboard 3
 adb shell dumpsys window windows > "$OUT/windows.txt"
+echo "overlays with keyboard open: $(grep -c 'ty=ACCESSIBILITY_OVERLAY' "$OUT/windows.txt")"
+# 3b. Close the keyboard (the text box keeps focus): the bubble should go away.
+adb shell input keyevent BACK
+shot 03b_keyboard_closed_no_bubble 2.5
+echo "overlays with keyboard closed: $(adb shell dumpsys window windows | grep -c 'ty=ACCESSIBILITY_OVERLAY')"
+adb shell input tap $EX $EY
+sleep 2.5
 # 4. Long-press the bubble for its menu (bubble is a 80 dp window at the right edge).
 W=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); SW=${W%x*}; SH=${W#*x}
 B=$(adb shell dumpsys window windows | grep -B2 -A30 "ty=ACCESSIBILITY_OVERLAY" | grep -o "mFrame=\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]" | head -1 | grep -o '[0-9]\+' | tr '\n' ' ')
 echo "bubble frame: $B"
 set -- $B
-if [ -n "$4" ]; then BX=$(( ($1 + $3) / 2 )); BY=$(( ($2 + $4) / 2 )); else BX=$((SW - 110)); BY=$((SH * 42 / 100 + 150)); fi
+if [ -n "$4" ]; then BX=$(( ($1 + $3) / 2 )); BY=$(( ($2 + $4) / 2 )); else BX=$((SW - 110)); BY=$((SH * 42 / 100 + 80)); fi
 adb shell input swipe $BX $BY $BX $BY 900
 shot 04_bubble_menu 1.5
 adb shell input keyevent BACK; adb shell input tap 100 300
@@ -71,6 +78,11 @@ adb shell input tap $EX $EY
 sleep 2
 adb shell input tap $BX $BY
 shot 05_bubble_tap_no_model 1.2
+# 5b. Leave the app while listening: dictation should stop by itself.
+sleep 2
+adb shell input keyevent HOME
+shot 06_left_app 3
+adb logcat -d | grep -E "PlumeVoice.*(dictation (started|stopped))" || echo "no start/stop lines"
 # 6. Settings pages.
 for page in voice ai bubble history backup about; do
   adb shell am start -n $ACT --es page $page

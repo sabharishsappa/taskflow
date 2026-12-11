@@ -476,7 +476,6 @@ private fun VoicePage(prefs: Prefs, tick: Int) {
     }
 
     Section("Language") {
-        SwitchRow("Auto-listen", "Start listening as soon as you tap a text box in another app, so you can just speak. Off: listens when you tap the bubble", boolPref(prefs, Prefs.VOICE_AUTO_START, false))
         ChoiceRow("Language", strPref(prefs, Prefs.VOICE_LANG, ""), Languages.all)
         ChoiceRow("Second language", strPref(prefs, Prefs.VOICE_LANG2, ""), listOf("" to "None") + Languages.all.drop(1))
         Text("Long-press the bubble to switch between your two languages. On-phone, only Whisper models use the language setting; English models always hear English.",
@@ -504,24 +503,12 @@ private fun VoicePage(prefs: Prefs, tick: Int) {
     }
 
     Section("Text formatting") {
-        SwitchRow("Auto punctuation", "The speech model adds full stops, commas and question marks", boolPref(prefs, Prefs.VOICE_AUTO_PUNCT, true), enabled.value)
-        SwitchRow("AI polishes what you say", "With an AI model or cloud AI set up, each finished sentence gets its grammar, spelling and filler words fixed", boolPref(prefs, Prefs.AI_VOICE_TIDY, true), enabled.value)
-        SwitchRow("Re-check each sentence", "When you pause, a stronger model (Parakeet, Whisper small or Moonshine base, whichever you've downloaded) listens again and swaps in better words. Download Parakeet below for the best results", boolPref(prefs, Prefs.VOICE_RECHECK, true), enabled.value)
         SwitchRow("Spoken punctuation", "Say \"comma\", \"period\", \"question mark\", \"new line\"", boolPref(prefs, Prefs.VOICE_PUNCT, true), enabled.value)
         SwitchRow("Auto capitals & spacing", "Capitalise sentences and add spaces between phrases", boolPref(prefs, Prefs.VOICE_FORMAT, true), enabled.value)
-        SwitchRow("Vibrate on start and stop", null, boolPref(prefs, Prefs.VOICE_HAPTIC, true), enabled.value)
     }
 
     CloudVoiceSection(prefs)
 
-    Section("Try it") {
-        var text by remember { mutableStateOf("") }
-        OutlinedTextField(
-            value = text, onValueChange = { text = it },
-            modifier = Modifier.fillMaxWidth().padding(10.dp), shape = RoundedCornerShape(16.dp),
-            placeholder = { Text("Tap here, then tap the bubble and speak") }, minLines = 3,
-        )
-    }
 }
 
 @Composable
@@ -758,9 +745,6 @@ private fun AiPage(prefs: Prefs) {
 
     CloudAiSection(prefs)
 
-    Section("Options") {
-        SwitchRow("Polish voice typing", "After each spoken sentence, the model fixes grammar and fillers and swaps the better version in place. You can keep speaking and typing", boolPref(prefs, Prefs.AI_VOICE_TIDY, true))
-    }
     Text("On-phone rewriting works in English. Cloud AI works in any language.",
         fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
 }
@@ -833,13 +817,13 @@ private val allOptions = listOf(
     Option("Floating bubble on or off", "Floating bubble", "bubble", "overlay mic float show hide enable disable"),
     Option("Show the bubble only when typing or always", "Floating bubble", "bubble", "visible every screen text box"),
     Option("Tap or hold to talk", "Floating bubble", "bubble", "push to talk press hold mode mic works"),
-    Option("Bubble size", "Floating bubble", "bubble", "big small large"),
+    Option("Mic size", "Home · quick settings", "home", "bubble big small large"),
     Option("Bubble opacity", "Floating bubble", "bubble", "transparent transparency fade"),
-    Option("Live caption next to the bubble", "Floating bubble", "bubble", "words preview subtitle"),
+    Option("Live caption next to the mic", "Home · quick settings", "home", "words preview subtitle message"),
     Option("Reset bubble position", "Floating bubble", "bubble", "move drag edge"),
     Option("Stop after silence", "Floating bubble", "bubble", "auto stop timeout pause seconds"),
-    Option("Auto-listen when you tap a text box", "Floating bubble", "bubble", "auto start automatic mic"),
-    Option("Vibrate or sound on start and stop", "Floating bubble", "bubble", "haptic beep feedback"),
+    Option("Auto-listen when the keyboard opens", "Home · quick settings", "home", "auto start automatic mic capture"),
+    Option("Vibrate or sound on start and stop", "Home · quick settings", "home", "haptic beep feedback"),
     Option("When to type (instant or improved)", "Floating bubble", "bubble", "insert delay"),
     Option("How to type (set text or paste)", "Floating bubble", "bubble", "clipboard insert method app not working"),
     Option("Add \"Speak\" to quick settings", "Floating bubble", "bubble", "tile shortcut shade notification"),
@@ -849,11 +833,11 @@ private val allOptions = listOf(
     Option("Add a speech model from a link", "Voice", "voice", "custom url sherpa onnx"),
     Option("Language and second language", "Voice", "voice", "hindi telugu tamil english switch"),
     Option("Cloud voice with your API key (Gemini, OpenAI)", "Voice", "voice", "api key gemini openai cloud transcribe hinglish accent"),
-    Option("Re-check each sentence with a stronger model", "Voice", "voice", "parakeet recheck accuracy"),
-    Option("Auto punctuation", "Voice", "voice", "full stop comma question mark"),
+    Option("Re-check each sentence with a stronger model", "Home · quick settings", "home", "parakeet recheck accuracy"),
+    Option("Auto punctuation", "Home · quick settings", "home", "full stop comma question mark"),
     Option("Spoken punctuation (say \"comma\", \"new line\")", "Voice", "voice", "commands period"),
     Option("Auto capitals and spacing", "Voice", "voice", "capitalise format"),
-    Option("AI polishes what you say", "Voice", "voice", "grammar fix filler tidy"),
+    Option("AI polishes what you say", "Home · quick settings", "home", "grammar fix filler tidy"),
     Option("Hide offensive words", "Voice", "voice", "mask profanity"),
     Option("Download an AI model (Qwen)", "AI writing", "ai", "qwen gguf llm on phone offline"),
     Option("Cloud AI with your API key (Claude, Gemini, OpenAI)", "AI writing", "ai", "api key anthropic claude gemini openai provider model"),
@@ -951,7 +935,7 @@ private fun HomeScreen(prefs: Prefs, tick: Int, open: (String) -> Unit) {
     ) {
         item { SearchBox(search) }
         if (search.value.isNotBlank()) {
-            item { SearchResults(search.value) { open(it) } }
+            item { SearchResults(search.value) { if (it == "home") search.value = "" else open(it) } }
             return@LazyColumn
         }
         item {
@@ -1066,7 +1050,7 @@ private fun HomeScreen(prefs: Prefs, tick: Int, open: (String) -> Unit) {
             Card(padding = 4.dp) {
                 NavRow(Icons.Rounded.GraphicEq, "Voice", "Models, cloud voice, languages, formatting", highlight = true) { open("voice") }
                 NavRow(Icons.Rounded.AutoFixHigh, "AI writing", "Fix, Rephrase, Formal, Shorter · on-phone or cloud", highlight = true) { open("ai") }
-                NavRow(Icons.Rounded.BubbleChart, "Floating bubble", "Size, tap or hold, auto-stop, how text is typed") { open("bubble") }
+                NavRow(Icons.Rounded.BubbleChart, "Floating bubble", "When it shows, tap or hold, how text is typed") { open("bubble") }
                 NavRow(Icons.Rounded.History, "History", "Everything you dictated, to copy or share") { open("history") }
                 NavRow(Icons.Rounded.SwapVert, "Export & import", "Models, API keys and all settings") { open("backup") }
                 NavRow(Icons.Rounded.Info, "About", "Privacy and licences") { open("about") }
@@ -1076,8 +1060,7 @@ private fun HomeScreen(prefs: Prefs, tick: Int, open: (String) -> Unit) {
             Card(padding = 4.dp) {
                 Text("Quick settings", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 2.dp))
-                SwitchRow("Auto-listen", "Start listening as soon as you tap a text box", boolPref(prefs, Prefs.VOICE_AUTO_START, false))
-                SwitchRow("Auto punctuation", "Full stops, commas and question marks", boolPref(prefs, Prefs.VOICE_AUTO_PUNCT, true))
+                        SwitchRow("Auto punctuation", "Full stops, commas and question marks", boolPref(prefs, Prefs.VOICE_AUTO_PUNCT, true))
                 SwitchRow("Re-check each sentence", "A stronger model (Parakeet) listens again when you pause", boolPref(prefs, Prefs.VOICE_RECHECK, true))
                 SwitchRow("AI polishes what you say", "Fixes grammar and filler words in each sentence", boolPref(prefs, Prefs.AI_VOICE_TIDY, true))
             }
@@ -1113,12 +1096,10 @@ private fun BubblePage(prefs: Prefs) {
     Section("Bubble") {
         SwitchRow("Floating bubble", "A mic over other apps that types what you say", on)
         ChoiceRow("Show the bubble", strPref(prefs, Prefs.BUBBLE_SHOW, "typing"),
-            listOf("typing" to "Only when a text box is active", "always" to "Always (on every screen)"))
+            listOf("typing" to "Only while the keyboard is open in a text box", "always" to "Always (on every screen)"))
         ChoiceRow("How the mic works", strPref(prefs, Prefs.BUBBLE_MODE, "tap"),
             listOf("tap" to "Tap to start, tap to stop · long-press for menu", "hold" to "Hold to talk, release to stop · tap for menu"))
-        SliderRow("Size", intPref(prefs, Prefs.BUBBLE_SIZE, 60), 40..84, 4, { "$it dp" })
         SliderRow("Opacity when idle", intPref(prefs, Prefs.BUBBLE_OPACITY, 100), 30..100, 10, { "$it%" })
-        SwitchRow("Live caption", "Show the words in a small bubble while you speak, before they are typed. Off: nothing covers the screen", boolPref(prefs, Prefs.BUBBLE_CAPTION, false))
         ActionRow("Reset bubble position", "Moves it back to the right edge") {
             prefs.sp.edit().remove(Prefs.BUBBLE_X).remove(Prefs.BUBBLE_Y).apply()
             prefs.put("bubble_reset", System.currentTimeMillis().toString())
@@ -1127,15 +1108,13 @@ private fun BubblePage(prefs: Prefs) {
             fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
     }
     Section("Listening") {
-        SliderRow("Stop after silence", intPref(prefs, Prefs.AUTO_STOP, 8), 0..30, 2, { if (it == 0) "Never" else "$it s" })
+        SliderRow("Stop after silence", intPref(prefs, Prefs.AUTO_STOP, 0), 0..30, 2, { if (it == 0) "Never" else "$it s" })
         SwitchRow("Auto-listen", "Start listening as soon as you tap a text box", boolPref(prefs, Prefs.VOICE_AUTO_START, false))
-        SwitchRow("Vibrate on start and stop", null, boolPref(prefs, Prefs.VOICE_HAPTIC, true))
-        SwitchRow("Sound on start and stop", null, boolPref(prefs, Prefs.SOUNDS, false))
     }
     Section("Typing into apps") {
-        ChoiceRow("When to type", strPref(prefs, Prefs.INSERT_MODE, "improved"), listOf(
-            "improved" to "After re-check and AI polish (clean, a moment later)",
-            "instant" to "Instantly, then swap in the improved words",
+        ChoiceRow("When to type", strPref(prefs, Prefs.INSERT_MODE, "instant"), listOf(
+            "instant" to "As you speak, like Plume Keyboard (improved words swap in after)",
+            "improved" to "After re-check and AI polish (a moment later)",
         ))
         ChoiceRow("How to type", strPref(prefs, Prefs.INSERT_METHOD, "auto"), listOf(
             "auto" to "Automatic (recommended)",

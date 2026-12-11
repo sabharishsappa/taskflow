@@ -204,12 +204,14 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
         if (target?.sameAs(found) != true) {
             target = NodeTarget(this, found, appLabel(pkg))
             targetPkg = pkg
-            val key = found.hashCode()
-            if (key != lastFocusKey) {
-                lastFocusKey = key
-                if (prefs.bubbleOn && prefs.voiceAutoStart && !Dictation.isActive && pkg != packageName && hiddenFor != pkg) {
-                    main.postDelayed({ if (!Dictation.isActive && target != null) MicService.ensure(this, toggle = true) }, 350)
-                }
+        }
+        // Auto-listen (setting): start once each time the keyboard opens in a text box. Off: only on a tap.
+        val key = found.hashCode()
+        if (ime == Int.MAX_VALUE) lastFocusKey = 0
+        else if (key != lastFocusKey) {
+            lastFocusKey = key
+            if (prefs.bubbleOn && prefs.voiceAutoStart && !Dictation.isActive && pkg != packageName && hiddenFor != pkg) {
+                main.postDelayed({ if (prefs.voiceAutoStart && !Dictation.isActive && target != null && keyboardOpen) MicService.ensure(this, toggle = true) }, 350)
             }
         }
     }
@@ -227,8 +229,10 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
         if (Dictation.isActive) return true
         if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) return false
         if (hiddenFor != null && hiddenFor == targetPkg) return false
-        return prefs.bubbleShow == "always" || target != null
+        return prefs.bubbleShow == "always" || (target != null && keyboardOpen)
     }
+
+    private val keyboardOpen get() = imeTop < screenH
 
     private fun refreshVisibility() {
         if (!::prefs.isInitialized) return

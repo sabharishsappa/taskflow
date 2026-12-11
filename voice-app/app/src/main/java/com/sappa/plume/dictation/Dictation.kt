@@ -38,7 +38,7 @@ interface TextTarget {
     /** Text just before the cursor (up to 64 characters), or null if the app doesn't share it. */
     fun before(): CharSequence?
     /** Types [text] at the cursor. Returns where it starts in the box, -2 if typed at an unknown place, -1 if it failed. */
-    fun insert(text: String): Int
+    fun insert(text: String, allowPaste: Boolean = true): Int
     /** Replaces [old] that starts at [start] (or its last occurrence) with [new]. */
     fun replace(start: Int, old: String, new: String): Boolean
     /** The selected text, or all the text in the box, with where it starts. */
@@ -115,6 +115,9 @@ object Dictation {
     /** True when this session started in a text box (it then stops when you leave the box). */
     val startedInTextBox get() = sessionApp.isNotEmpty()
 
+    /** A minor note (e.g. "Polished by AI"): only shown when the live caption is on. */
+    private fun hint(text: String) { if (text.isNotEmpty() && prefs.bubbleCaption) _note.value = text.also { main.postDelayed({ if (_note.value == it) _note.value = null }, 2500) } }
+
     fun say(text: String?) {
         _note.value = text
         if (text != null && com.sappa.plume.bubble.BubbleService.instance == null && ::app.isInitialized) {
@@ -164,10 +167,12 @@ object Dictation {
         }
         _session.value = ""
         _live.value = ""
+        resetLive()
         lastUndo = null
         sessionApp = target()?.appName.orEmpty()
         lastActivity = SystemClock.elapsedRealtime()
         _state.value = State.LOADING
+        Log.d(TAG, "dictation started ($mode) in '$sessionApp'")
         feedback(true)
         when (mode) {
             "online" -> startOnline(lang)
@@ -180,8 +185,10 @@ object Dictation {
 
     fun stop() {
         if (!isActive) return
+        Log.d(TAG, "dictation stopped")
         _state.value = State.IDLE
         _level.value = 0f
+        resetLive()
         main.removeCallbacks(watchdog)
         offline?.stop(); liveEngine?.stop(); cloud?.stop()
         online?.let { if (it.listening) it.stop() }
@@ -202,7 +209,6 @@ object Dictation {
             if (!isActive) return
             val limit = prefs.autoStopSec
             if (limit > 0 && pending == 0 && SystemClock.elapsedRealtime() - lastActivity > limit * 1000L) {
-                say("Stopped after ${limit} s of silence")
                 stop(); return
             }
             main.postDelayed(this, 1000)
@@ -228,9 +234,9 @@ object Dictation {
             override fun onReady() = listening()
             override fun onSpeechStart() = heard()
             override fun onLevel(rmsDb: Float) { _level.value = ((rmsDb + 2f) / 12f).coerceIn(0f, 1f); if (rmsDb > 3f) heard() }
-            override fun onPartial(text: String) { heard(); _live.value = text }
-            override fun onFinal(text: String) { _live.value = ""; onPhrase(text, null) }
-            override fun onError(message: String, fatal: Boolean) { say(message) }
+            override fun onPartial(text: String) = livePartial(text)
+            override fun onFinal(text: String) = finalPhrase(text, null)
+            override fun onError(message: String, fatal: Boolean) { if (fatal || !prefs.voiceContinuous) say(message) }
             override fun onEnd() { if (isActive && mode == "online") stop() }
         }).also { online = it }
         v.start(lang)
@@ -271,8 +277,8 @@ object Dictation {
             current?.release()
             val e = try {
                 StreamingEngine(app, model,
-                    onPartial = { t -> main.post { heard(); _live.value = t } },
-                    onFinal = { t, pcm -> main.post { _live.value = ""; onPhrase(t, pcm) } },
+                    onPartial = { t -> main.post { livePartial(t) } },
+                    onFinal = { t, pcm -> main.post { finalPhrase(t, pcm) } },
                     onLevel = { v -> main.post { onLevel(v) } })
             } catch (t: Throwable) {
                 Log.e(TAG, "load ${model.id}", t)
@@ -329,36 +335,118 @@ object Dictation {
 
     private fun aiOn() = prefs.aiVoiceTidy && (cloudAiReady || AiModels.isInstalled(app, AiModels.byId(prefs.aiModel)))
 
+    private fun proc(raw: String, before: CharSequence?) =
+        VoiceText.process(raw, before, prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat, prefs.voiceAutoPunctuation)
+
+    // Live words typed into the box while speaking (like Plume Keyboard's underlined live words).
+    private var liveStart = -1
+    private var liveText = ""
+    private var liveOff = false
+
+    private fun beforeLive(t: TextTarget): CharSequence? {
+        val b = t.before() ?: return null
+        return if (liveText.isNotEmpty() && b.endsWith(liveText)) b.subSequence(0, b.length - liveText.length) else b
+    }
+
+    private fun resetLive() { liveStart = -1; liveText = ""; liveOff = false }
+
+    /** Words of the phrase being spoken right now (live models and the phone's speech service). */
+    private fun livePartial(raw: String) {
+        heard()
+        if (!isActive) return
+        val t = target()
+        if (t == null || liveOff || !prefs.voiceLivePreview || prefs.insertMode != "instant" || pending > 0) {
+            _live.value = raw; return
+        }
+        val out = proc(raw, if (liveStart >= 0) beforeLive(t) else t.before())
+        if (out.isBlank()) return
+        if (liveStart < 0) {
+            val at = t.insert(out, allowPaste = false)
+            if (at < 0) { liveOff = true; _live.value = raw; return }
+            liveStart = at; liveText = out
+        } else if (out != liveText) {
+            if (t.replace(liveStart, liveText, out)) liveText = out
+            else { liveOff = true; liveStart = -1; liveText = ""; _live.value = raw }
+        }
+    }
+
+    /** The phrase is finished (the speaker paused): put its final words in place. */
+    private fun finalPhrase(raw: String, pcm: FloatArray?) {
+        _live.value = ""
+        val t = target()
+        if (liveStart >= 0 && t != null) {
+            val out = if (raw.isBlank()) "" else proc(raw, beforeLive(t))
+            val start = liveStart; val old = liveText
+            resetLive()
+            if (t.replace(start, old, out)) {
+                heard()
+                if (out.isBlank()) return
+                addToSession(out)
+                val lead = out.length - out.trimStart().length
+                polish(out.trim(), start + lead, pcm)
+                return
+            }
+        }
+        resetLive()
+        onPhrase(raw, pcm)
+    }
+
+    private fun addToSession(out: String) {
+        val s = _session.value
+        _session.value = s + VoiceText.fit(out.trim(), s.takeLast(64), false, prefs.voiceAutoFormat)
+    }
+
     private fun onPhrase(raw: String, pcm: FloatArray?, fromCloud: Boolean = false) {
         heard()
-        val body = VoiceText.process(raw, null, prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat, prefs.voiceAutoPunctuation).trim()
-        if (body.isEmpty()) return
-        val wasLower = raw.trim().firstOrNull()?.isLowerCase() == true
+        if (raw.isBlank()) return
         val improve = !fromCloud && (recheckOn(pcm) || aiOn())
         if (prefs.insertMode == "instant" || !improve) {
             // Keep phrases in order behind any that are still being improved.
-            if (pending > 0) { queue(body, wasLower, pcm, improve = false); return }
-            val placed = type(body, wasLower)
-            if (improve && placed != null) {
-                pending++; _busy.value = true
-                aiWorker.execute {
-                    val (better, label) = improveText(body, pcm)
-                    main.post {
-                        pending--; _busy.value = pending > 0
-                        if (better != body && placed.second >= 0) {
-                            val t = target()
-                            if (t != null && t.replace(placed.second, placed.first.trim(), better)) {
-                                _session.value = _session.value.replace(placed.first.trim(), better)
-                                say(label)
-                            }
-                        }
-                    }
-                }
-            }
-        } else queue(body, wasLower, pcm, improve = true)
+            if (pending > 0 && prefs.insertMode != "instant") { queue(raw, pcm, improve = false); return }
+            val placed = typeNow(raw) ?: return
+            if (improve && placed.second >= 0) polish(placed.first.trim(), placed.second, pcm)
+        } else queue(raw, pcm, improve = true)
     }
 
-    private fun queue(body: String, wasLower: Boolean, pcm: FloatArray?, improve: Boolean) {
+    /** Types the phrase at once, formatted for the text before the cursor (as Plume Keyboard does). */
+    private fun typeNow(raw: String): Pair<String, Int>? {
+        val t = target()
+        val out = proc(raw, t?.before() ?: _session.value.takeLast(64))
+        if (out.isBlank()) return null
+        addToSession(out)
+        if (t == null) return null
+        val at = t.insert(out)
+        if (at == -1) { say("Couldn't type here. Tap the bubble's caption to copy"); return null }
+        val lead = out.length - out.trimStart().length
+        return out to (if (at >= 0) at + lead else -2)
+    }
+
+    /** After the words are in, re-check and polish them in the background and swap the better version in. */
+    private fun polish(body: String, start: Int, pcm: FloatArray?) {
+        val recheck = recheckOn(pcm); val ai = aiOn()
+        if (!recheck && !ai) return
+        if (!body.any { it.isLetter() }) return
+        pending++; _busy.value = true
+        aiWorker.execute {
+            val (better, label) = improveText(body, pcm)
+            main.post {
+                pending--; _busy.value = pending > 0
+                if (better != body) {
+                    val t = target()
+                    if (t != null && t.replace(start, body, better)) {
+                        _session.value = _session.value.replace(body, better)
+                        hint(label)
+                    }
+                }
+                if (!isActive && pending == 0) saveSession()
+            }
+        }
+    }
+
+    private fun queue(raw: String, pcm: FloatArray?, improve: Boolean) {
+        val body = proc(raw, null).trim()
+        if (body.isEmpty()) return
+        val wasLower = raw.trim().firstOrNull()?.isLowerCase() == true
         pending++; _busy.value = true
         _live.value = body
         aiWorker.execute {
@@ -372,7 +460,7 @@ object Dictation {
         }
     }
 
-    /** Types the phrase into the text box. Returns the typed text and where it starts, or null. */
+    /** Types an already formatted phrase into the text box. */
     private fun type(body: String, wasLower: Boolean): Pair<String, Int>? {
         val t = target()
         val before = t?.before() ?: _session.value.takeLast(64)
@@ -381,7 +469,7 @@ object Dictation {
         _session.value = (_session.value + VoiceText.fit(body, _session.value.takeLast(64), wasLower, prefs.voiceAutoFormat))
         if (t == null) return null
         val at = t.insert(out)
-        if (at == -1) { say("Couldn't type here. Tap the caption to copy"); return null }
+        if (at == -1) { say("Couldn't type here. Tap the bubble's caption to copy"); return null }
         val lead = out.length - out.trimStart().length
         return out to (if (at >= 0) at + lead else -2)
     }
@@ -410,7 +498,7 @@ object Dictation {
                 val p = prefs.voiceProvider
                 return CloudAi.transcribe(p, prefs.cloudKey(p), "", pcm).takeIf { it.any { c -> c.isLetterOrDigit() } }
             } catch (e: Exception) {
-                main.post { say("Cloud voice: ${e.message}. Kept the on-phone words") }
+                main.post { hint("Cloud voice: ${e.message}. Kept the on-phone words") }
             }
         }
         if (!prefs.voiceRecheck) return null
