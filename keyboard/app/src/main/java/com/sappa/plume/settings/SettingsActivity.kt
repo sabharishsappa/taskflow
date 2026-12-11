@@ -57,6 +57,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Keyboard
@@ -227,7 +228,8 @@ private fun SettingsRoot(prefs: Prefs, page: MutableState<String>, tick: Int) {
             "feedback" -> Page("Sound & vibration", { page.value = "home" }) { FeedbackPage(prefs) }
             "clipboard" -> Page("Clipboard", { page.value = "home" }) { ClipboardPage(prefs) }
             "about" -> Page("About", { page.value = "home" }) { AboutPage() }
-            "models" -> Page("Back up & restore models", { page.value = "home" }) { ModelStorageSection() }
+            "dictionary" -> Page("Dictionary & shortcuts", { page.value = "home" }) { DictionaryPage(prefs) }
+            "models" -> Page("Back up & restore", { page.value = "home" }) { ModelStorageSection() }
             else -> HomePage(prefs, tick) { page.value = it }
         }
     }
@@ -340,9 +342,10 @@ private fun HomePage(prefs: Prefs, tick: Int, open: (String) -> Unit) {
                 NavRow(Icons.Rounded.Keyboard, "Keys & layout", "Number row, height, one-handed") { open("prefs") }
                 NavRow(Icons.Rounded.AutoFixHigh, "AI correction", "On-phone AI model fixes grammar & spelling", highlight = true) { open("ai") }
                 NavRow(Icons.Rounded.Spellcheck, "Autocorrect & punctuation", "Suggestions, autocorrect, capitals, full stops") { open("correction") }
+                NavRow(Icons.Rounded.Spellcheck, "Dictionary & shortcuts", "Your words, and short codes that type whole phrases") { open("dictionary") }
                 NavRow(Icons.Rounded.Vibration, "Sound & vibration", "Key haptics and clicks") { open("feedback") }
                 NavRow(Icons.Rounded.ContentPaste, "Clipboard", "History and pinned items") { open("clipboard") }
-                NavRow(Icons.Rounded.Tune, "Back up & restore models", "Keep downloaded models for after a reinstall") { open("models") }
+                NavRow(Icons.Rounded.Tune, "Back up & restore", "Settings, keys, words and models, for after a reinstall") { open("models") }
                 NavRow(Icons.Rounded.Info, "About", "Version and licences") { open("about") }
             }
         }
@@ -784,15 +787,15 @@ private fun ModelStorageSection() {
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { ModelStore.importFile(ctx, it) } }
     val voiceExport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let { com.sappa.plume.data.VoiceExport.export(ctx, it) } }
     Section("Save & restore models") {
-        Text("Download each model only once. Back up your models to a folder on the phone (for example Download), and restore them after reinstalling Plume, or on another phone.",
+        Text("Back up everything to a folder on the phone (for example Download): your settings, API keys, learned words, shortcuts and every downloaded model. Restore it after reinstalling Plume, or on another phone, and nothing has to be downloaded again. The backup holds your API keys, so keep it private.",
             fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
         status?.let {
             Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
         }
         if (!busy) {
+            ActionRow("Back up everything to a folder", "Settings, keys, words, shortcuts and all downloaded models go into \"${ModelStore.FOLDER}\"") { backup.launch(null) }
+            ActionRow("Restore from a folder", "Pick the \"${ModelStore.FOLDER}\" folder (or the folder that holds it)") { restore.launch(null) }
             ActionRow("Export everything for Plume Voice", "Settings, API keys and all models into \"${com.sappa.plume.data.VoiceExport.FOLDER}\". Pick the Download folder") { voiceExport.launch(null) }
-            ActionRow("Back up models to a folder", "Copies all downloaded speech and AI models into \"${ModelStore.FOLDER}\"") { backup.launch(null) }
-            ActionRow("Restore models from a folder", "Pick the \"${ModelStore.FOLDER}\" folder (or the folder that holds it)") { restore.launch(null) }
             ActionRow("Import a model file", "A .tar.bz2 speech model or Qwen 2.5 .gguf file you downloaded or copied from a computer") { importer.launch(arrayOf("*/*")) }
         }
     }
@@ -893,6 +896,82 @@ private fun KeysPage(prefs: Prefs) {
 }
 
 @Composable
+private fun DictionaryPage(prefs: Prefs) {
+    val ctx = LocalContext.current
+    val dict = remember { Dictionary.get(ctx) }
+    var words by remember { mutableStateOf(dict.learnedWords()) }
+    var shortcuts by remember { mutableStateOf(com.sappa.plume.data.Shortcuts.all(ctx).toList()) }
+    var newWord by remember { mutableStateOf("") }
+    var wordProblem by remember { mutableStateOf<String?>(null) }
+    var editShortcut by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showAllWords by remember { mutableStateOf(false) }
+
+    Section("Text shortcuts") {
+        Text("Type a short code and tap the phrase above the keys. For example \"omw\" becomes \"On my way!\".",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+        ActionRow("Add a shortcut", "A code without spaces, and the phrase it types") { editShortcut = "" to "" }
+        shortcuts.forEach { (code, phrase) ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { editShortcut = code to phrase }
+                .padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(code, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(phrase, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                }
+                IconButton(onClick = { com.sappa.plume.data.Shortcuts.remove(ctx, code); shortcuts = com.sappa.plume.data.Shortcuts.all(ctx).toList() }) {
+                    Icon(Icons.Rounded.Close, "Delete $code")
+                }
+            }
+        }
+    }
+    Section("Personal dictionary") {
+        Text("Words here are always suggested and never autocorrected. Plume adds words you type; you can add or remove them.",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(newWord, { newWord = it; wordProblem = null }, label = { Text("Add a word") }, singleLine = true,
+                modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                if (dict.addWord(newWord)) { newWord = ""; words = dict.learnedWords() }
+                else wordProblem = "Use one word of letters (2 to 30)"
+            }) { Text("Add") }
+        }
+        wordProblem?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 14.dp)) }
+        if (!dict.isLoaded()) Text("Loading…", fontSize = 13.sp, modifier = Modifier.padding(14.dp))
+        else if (words.isEmpty()) Text("No words yet", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp))
+        (if (showAllWords) words else words.take(60)).forEach { w ->
+            Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(w, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                IconButton(onClick = { dict.forget(w); words = dict.learnedWords() }) { Icon(Icons.Rounded.Close, "Remove $w") }
+            }
+        }
+        if (!showAllWords && words.size > 60) ActionRow("Show all ${words.size} words") { showAllWords = true }
+    }
+
+    editShortcut?.let { (oldCode, oldPhrase) ->
+        var code by remember(oldCode) { mutableStateOf(oldCode) }
+        var phrase by remember(oldCode) { mutableStateOf(oldPhrase) }
+        AlertDialog(
+            onDismissRequest = { editShortcut = null },
+            title = { Text(if (oldCode.isEmpty()) "Add shortcut" else "Edit shortcut") },
+            text = {
+                Column {
+                    OutlinedTextField(code, { code = it.replace(" ", "") }, label = { Text("Shortcut, e.g. omw") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(phrase, { phrase = it }, label = { Text("Phrase, e.g. On my way!") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = code.isNotBlank() && phrase.isNotBlank(), onClick = {
+                    if (oldCode.isNotEmpty() && oldCode != code.lowercase()) com.sappa.plume.data.Shortcuts.remove(ctx, oldCode)
+                    com.sappa.plume.data.Shortcuts.put(ctx, code, phrase)
+                    shortcuts = com.sappa.plume.data.Shortcuts.all(ctx).toList(); editShortcut = null
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editShortcut = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
 private fun CorrectionPage(prefs: Prefs) {
     val ctx = LocalContext.current
     var cleared by remember { mutableStateOf(false) }
@@ -902,6 +981,7 @@ private fun CorrectionPage(prefs: Prefs) {
         SwitchRow("Next-word suggestions", "After a space, suggests the word you're most likely to type next, and learns your own phrases", boolPref(prefs, Prefs.NEXT_WORD, true))
         SwitchRow("Autocorrect", "Fix typos when you press space or punctuation. Uses where your finger landed to pick the right word. Press delete right after to undo", boolPref(prefs, Prefs.AUTO_CORRECT, true))
         SwitchRow("Learn new words", "Remembers words you type, on this phone only", boolPref(prefs, Prefs.LEARN_WORDS, true))
+        SwitchRow("Emoji suggestions", "Shows a matching emoji while you type a word like \"love\" or \"pizza\"", boolPref(prefs, Prefs.EMOJI_SUGGEST, true))
         ActionRow("Clear learned words", if (cleared) "Cleared" else "Long-press a suggestion to forget one word") {
             Dictionary.get(ctx).clearLearned(); cleared = true
         }

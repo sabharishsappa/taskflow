@@ -293,7 +293,40 @@ class Dictionary private constructor(private val appContext: Context) {
     }
 
     fun forget(word: String) {
-        if (learned.remove(word.lowercase()) != null) learnedDirty = true
+        val w = word.lowercase()
+        if (learned.remove(w) != null) learnedDirty = true
+        userPairs.remove(w); userPairs.values.forEach { it.remove(w) }
+        if (loaded && !freq.containsKey(w)) synchronized(this) { sorted = sorted.filter { it != w }.toTypedArray() }
+        saveIfNeeded()
+    }
+
+    /** Words the user typed or added (personal dictionary), most used first. */
+    fun learnedWords(): List<String> = learned.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key }
+
+    /** Adds a word to the personal dictionary so it is suggested and never autocorrected. */
+    fun addWord(word: String): Boolean {
+        val w = word.trim().lowercase()
+        if (w.length < 2 || w.length > 30 || w.any { !it.isLetter() && it != '\'' }) return false
+        repeat(4) { learn(w) }
+        saveIfNeeded()
+        return true
+    }
+
+    /** Writes learned words now (used before a backup). */
+    fun saveNow() {
+        val snapshot = HashMap(learned)
+        val pairs = userPairs.flatMap { (a, m) -> m.map { (b, c) -> Triple(a, b, c) } }.sortedByDescending { it.third }.take(5000)
+        runCatching {
+            learnedFile.writeText(snapshot.entries.joinToString("\n") { "${it.key}\t${it.value}" })
+            pairsFile.writeText(pairs.joinToString("\n") { "${it.first}\t${it.second}\t${it.third}" })
+        }
+        learnedDirty = false
+    }
+
+    /** Reloads everything from disk (after a restore). */
+    fun reload() {
+        learned.clear(); userPairs.clear(); learnedDirty = false
+        loaded = false; freq.clear(); next.clear(); loadAsync()
     }
 
     fun saveIfNeeded() {

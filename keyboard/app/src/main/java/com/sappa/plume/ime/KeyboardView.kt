@@ -429,8 +429,10 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
                     listener?.onDeleteSwipe(0)
                 }
                 KeyType.CHAR, KeyType.TEXT -> if (glideEnabled && layout.kind == Layout.Kind.ALPHA && pointers.size == 1 &&
-                    isLetterKey(b.key) && kotlin.math.hypot(x - p.downX, y - p.downY) > b.rect.width() * 0.75f) {
-                    // Swipe typing starts once the finger travels most of a key away.
+                    isLetterKey(b.key) && kotlin.math.hypot(x - p.downX, y - p.downY) > b.rect.width() * 0.9f &&
+                    boxAt(x, y).let { it == null || it !== b }) {
+                    // Swipe typing starts once the finger travels most of a key away and has left the key
+                    // it started on, so a slightly sliding tap still types a letter.
                     mainHandler.removeCallbacks(p.longPress)
                     pressedKeys -= b.key
                     p.mode = Mode.GLIDE

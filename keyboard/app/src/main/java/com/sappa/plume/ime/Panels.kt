@@ -64,7 +64,8 @@ internal fun View.repeatWhileHeld(action: () -> Unit) {
 
 @SuppressLint("ViewConstructor")
 class EmojiPanel(context: Context, private val theme: KbTheme, private val onEmoji: (String) -> Unit,
-                 private val onDelete: () -> Unit, private val onAbc: () -> Unit) : LinearLayout(context) {
+                 private val onDelete: () -> Unit, private val onAbc: () -> Unit,
+                 private val onSearch: () -> Unit = {}) : LinearLayout(context) {
 
     private val grid = GridView(context)
     private var current: List<String> = emptyList()
@@ -115,6 +116,12 @@ class EmojiPanel(context: Context, private val theme: KbTheme, private val onEmo
         }
         bar.addView(abc, LayoutParams(dpi(58f), dpi(40f)))
         val tabRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        // Search: type a word ("cake", "happy") on the keys and pick from matching emoji.
+        tabRow.addView(iconView(context, R.drawable.ic_search, theme.accent, dpi(40f), dpi(9f)).apply {
+            background = roundBg(0, dpf(20f), ColorUtils.setAlphaComponent(theme.text, 40))
+            contentDescription = "Search emoji"
+            setOnClickListener { onSearch() }
+        })
         val scroller = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(tabRow) }
         val cats = listOf("recent" to R.drawable.ic_history) + Emoji.categories.map {
             it.id to context.resources.getIdentifier(it.icon, "drawable", context.packageName)
@@ -220,7 +227,7 @@ class ClipboardPanel(context: Context, private val theme: KbTheme, private val e
 
 @SuppressLint("ViewConstructor")
 class TextEditPanel(context: Context, private val theme: KbTheme, private val onAction: (Action) -> Unit) : LinearLayout(context) {
-    enum class Action { LEFT, RIGHT, UP, DOWN, SELECT, SELECT_ALL, COPY, CUT, PASTE, HOME, END, DELETE }
+    enum class Action { LEFT, RIGHT, UP, DOWN, SELECT, SELECT_ALL, COPY, CUT, PASTE, HOME, END, DELETE, UNDO, REDO }
 
     private var selecting = false
     private lateinit var selectBtn: TextView
@@ -235,8 +242,9 @@ class TextEditPanel(context: Context, private val theme: KbTheme, private val on
             orientation = HORIZONTAL
             views.forEach { addView(it, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { setMargins(dpi(3f), dpi(3f), dpi(3f), dpi(3f)) }) }
         }
-        val space = View(context)
-        val space2 = View(context)
+        // Undo / redo sit beside the up arrow.
+        val space = iconViewKey(R.drawable.ic_undo).apply { setOnClickListener { onAction(Action.UNDO) }; contentDescription = "Undo" }
+        val space2 = iconViewKey(R.drawable.ic_redo).apply { setOnClickListener { onAction(Action.REDO) }; contentDescription = "Redo" }
         selectBtn = textKey("Select", fn = false) { selecting = !selecting; updateSelect(); onAction(Action.SELECT) }
         pad.addView(row(space, iconKey(R.drawable.ic_keyboard_arrow_up, Action.UP), space2), LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         pad.addView(row(iconKey(R.drawable.ic_keyboard_arrow_left, Action.LEFT), selectBtn,

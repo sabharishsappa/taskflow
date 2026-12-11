@@ -30,6 +30,9 @@ import com.sappa.plume.ai.AiEngine
 import com.sappa.plume.ai.AiModels
 import com.sappa.plume.data.ClipStore
 import com.sappa.plume.data.Dictionary
+import com.sappa.plume.data.Emoji
+import com.sappa.plume.data.EmojiSearch
+import com.sappa.plume.data.Shortcuts
 import com.sappa.plume.data.KbTheme
 import com.sappa.plume.data.Prefs
 import com.sappa.plume.settings.SettingsActivity
@@ -127,6 +130,7 @@ class PlumeInputMethodService : InputMethodService(),
         prefs = Prefs(this)
         SpeechModels.init(this); AiModels.init(this)
         dict = Dictionary.get(this).also { it.loadAsync() }
+        Thread({ EmojiSearch.forWord(this, "pizza") }, "emoji-index").apply { priority = Thread.MIN_PRIORITY }.start()
         clips = ClipStore.get(this)
         voice = VoiceInput(this, prefs, this)
         prefs.sp.registerOnSharedPreferenceChangeListener(prefListener)
@@ -202,6 +206,7 @@ class PlumeInputMethodService : InputMethodService(),
         composing.setLength(0)
         pickedSuggestion = false
         lastAutoCorrect = null
+        emojiQuery = null
         if (panel != Panel.KEYS) showPanel(Panel.KEYS)
         kb.layout = baseLayout()
         kb.enterIcon = enterIconFor(info)
@@ -279,6 +284,7 @@ class PlumeInputMethodService : InputMethodService(),
         if (!::content.isInitialized) return
         val keyHeight = kb.height.takeIf { it > 0 } ?: kb.measuredHeight
         panel = p
+        if (p != Panel.KEYS) emojiQuery = null
         // Remove previous panel views, keep the key view.
         for (i in content.childCount - 1 downTo 0) {
             val c = content.getChildAt(i)
@@ -294,7 +300,7 @@ class PlumeInputMethodService : InputMethodService(),
         kb.cancelAll()
         val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, keyHeight)
         val view: View = when (p) {
-            Panel.EMOJI -> { strip.showPanel("Emoji"); EmojiPanel(this, theme, { commitPlain(it) }, { deleteOne() }, { showPanel(Panel.KEYS) }) }
+            Panel.EMOJI -> { strip.showPanel("Emoji"); EmojiPanel(this, theme, { commitPlain(it) }, { deleteOne() }, { showPanel(Panel.KEYS) }, { startEmojiSearch() }) }
             Panel.CLIPBOARD -> { strip.showPanel("Clipboard"); ClipboardPanel(this, theme, prefs.clipboardHistory) { commitPlain(it) } }
             Panel.TEXT_EDIT -> { strip.showPanel("Text editing"); TextEditPanel(this, theme) { onEditAction(it) } }
             Panel.KEYS -> error("unreachable")
@@ -342,6 +348,7 @@ class PlumeInputMethodService : InputMethodService(),
 
     override fun onKey(key: Key, override: String?) {
         val ic = currentInputConnection ?: return
+        if (emojiQuery != null && onEmojiSearchKey(key, override)) return
         fixVoiceLive()
         if (key.type != KeyType.DELETE) lastAutoCorrectArmed = false
         when (key.type) {
@@ -549,6 +556,8 @@ class PlumeInputMethodService : InputMethodService(),
     private fun updateSuggestions() {
         showingAiChoices = false
         if (!::strip.isInitialized || panel != Panel.KEYS) return
+        emojiQuery?.let { showEmojiResults(it.toString()); return }
+        shortcutShown = false; emojiSlot = -1
         if (!suggestionsAllowed) { displayed = emptyList(); showToolbar(); return }
         if (composing.isEmpty()) { showPredictions(); return }
         val typed = composing.toString()
@@ -570,7 +579,60 @@ class PlumeInputMethodService : InputMethodService(),
             shownText = displayed
             bold = -1
         }
-        strip.showSuggestions(shownText, bold)
+        var shown = shownText
+        var boldIdx = bold
+        // Text shortcut ("omw" -> "On my way!") takes the first slot.
+        Shortcuts.expand(this, typed)?.let { phrase ->
+            val rest = displayed.filter { it.isNotEmpty() && it != phrase }
+            displayed = listOf(phrase) + rest.take(2)
+            shown = listOf(phrase) + shown.filter { it.isNotEmpty() && it != phrase }.take(2)
+            shortcutShown = true; boldIdx = 0
+        }
+        // A matching emoji in one extra slot at the end.
+        if (prefs.emojiSuggest && !shortcutShown) EmojiSearch.forWord(this, typed)?.let { e ->
+            displayed = displayed + e; shown = shown + e; emojiSlot = displayed.size - 1
+        }
+        strip.showSuggestions(shown, boldIdx)
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Shortcuts and emoji
+    // ------------------------------------------------------------------------------------------
+
+    private var shortcutShown = false
+    private var emojiSlot = -1
+    /** Non-null while searching emoji: letters typed on the keys go into this query, not the app. */
+    private var emojiQuery: StringBuilder? = null
+
+    private fun startEmojiSearch() {
+        commitComposing(false)
+        showPanel(Panel.KEYS)
+        emojiQuery = StringBuilder()
+        kb.layout = Layouts.alpha(prefs.numberRow, prefs.symbolHints, prefs.showEmojiKey, fieldKind)
+        shift = ShiftState.OFF; kb.shift = shift
+        updateSuggestions()
+    }
+
+    private fun showEmojiResults(q: String) {
+        val results = if (q.isBlank()) Emoji.recents(this).take(6) else EmojiSearch.search(this, q, 6)
+        displayed = listOf("") + results
+        val label = if (q.isEmpty()) "🔍 Search emoji" else "🔍 $q"
+        strip.showSuggestions(listOf(label) + results.ifEmpty { listOf("No match") }, 0)
+    }
+
+    /** Keys while searching emoji. Returns false for keys that work as usual (switching layouts). */
+    private fun onEmojiSearchKey(key: Key, override: String?): Boolean {
+        val q = emojiQuery ?: return false
+        when (key.type) {
+            KeyType.CHAR, KeyType.TEXT -> { if (q.length < 30) q.append((override ?: key.text).lowercase()) }
+            KeyType.SPACE -> if (q.isNotEmpty() && !q.endsWith(" ")) q.append(' ')
+            KeyType.DELETE -> if (q.isNotEmpty()) q.setLength(q.length - 1)
+            KeyType.ENTER, KeyType.EMOJI -> { emojiQuery = null; showPanel(Panel.EMOJI); return true }
+            KeyType.SHIFT -> return true
+            else -> return false
+        }
+        updateSuggestions()
+        return true
     }
 
     /** Next-word prediction: after a space, suggest the words most likely to come next. */
@@ -613,8 +675,32 @@ class PlumeInputMethodService : InputMethodService(),
             return
         }
         val ic = currentInputConnection ?: return
+        if (emojiQuery != null) {
+            feedback(null)
+            if (index == 0) { emojiQuery = null; showPanel(Panel.EMOJI); return }
+            val e = displayed.getOrNull(index)?.takeIf { it.isNotEmpty() } ?: return
+            Emoji.addRecent(this, e)
+            ic.commitText(e, 1)
+            return
+        }
         val actual = displayed.getOrNull(index)?.takeIf { it.isNotEmpty() } ?: return
         feedback(null)
+        if (index == emojiSlot) {
+            // Keep the word and add the emoji after it.
+            commitComposing(false)
+            ic.commitText(" $actual ", 1)
+            Emoji.addRecent(this, actual)
+            pickedSuggestion = true; lastAutoCorrect = null
+            updateShift(); updateSuggestions()
+            return
+        }
+        if (shortcutShown && index == 0) {
+            ic.commitText("$actual ", 1)
+            composing.setLength(0); touchTrail.clear(); glidedWord = false
+            pickedSuggestion = true; lastAutoCorrect = null
+            updateShift(); updateSuggestions()
+            return
+        }
         val prev = previousWord(composing.length)
         ic.commitText("$actual ", 1)
         if (prefs.learnWords && suggestionsAllowed) { dict.learn(actual); prev?.takeIf { it.isNotEmpty() }?.let { dict.learnPair(it, actual) } }
@@ -627,6 +713,7 @@ class PlumeInputMethodService : InputMethodService(),
 
     override fun onSuggestionLongPress(word: String) {
         val w = word.trim('“', '”')
+        if (emojiQuery != null || w.any { !it.isLetter() && it != '\'' }) return
         dict.forget(w)
         Toast.makeText(this, "Removed “$w” from learned words", Toast.LENGTH_SHORT).show()
     }
@@ -652,6 +739,7 @@ class PlumeInputMethodService : InputMethodService(),
 
     override fun onGlide(path: List<android.graphics.PointF>, keys: Map<Char, android.graphics.PointF>, keyWidth: Float) {
         val ic = currentInputConnection ?: return
+        if (emojiQuery != null) return
         fixVoiceLive()
         // Finish the previous word and add a space, as Gboard does between swiped words.
         val hadWord = composing.isNotEmpty()
@@ -791,6 +879,14 @@ class PlumeInputMethodService : InputMethodService(),
             TextEditPanel.Action.CUT -> ic.performContextMenuAction(android.R.id.cut)
             TextEditPanel.Action.PASTE -> ic.performContextMenuAction(android.R.id.paste)
             TextEditPanel.Action.DELETE -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+            TextEditPanel.Action.UNDO, TextEditPanel.Action.REDO -> {
+                // Ctrl+Z / Ctrl+Shift+Z: the app's own undo history (works in most text boxes and browsers).
+                var meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+                if (a == TextEditPanel.Action.REDO) meta = meta or KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+                val t = SystemClock.uptimeMillis()
+                ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_Z, 0, meta))
+                ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_Z, 0, meta))
+            }
         }
     }
 

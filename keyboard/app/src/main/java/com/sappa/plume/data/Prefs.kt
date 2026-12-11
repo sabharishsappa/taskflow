@@ -37,6 +37,7 @@ class Prefs(context: Context) {
     val autoCorrect get() = b(AUTO_CORRECT, true)
     val doubleSpacePeriod get() = b(DOUBLE_SPACE, true)
     val learnWords get() = b(LEARN_WORDS, true)
+    val emojiSuggest get() = b(EMOJI_SUGGEST, true)
 
     // AI correction
     val aiModel get() = s(AI_MODEL, "qwen2.5-1.5b")
@@ -106,6 +107,7 @@ class Prefs(context: Context) {
         const val AUTO_CORRECT = "auto_correct"
         const val DOUBLE_SPACE = "double_space"
         const val LEARN_WORDS = "learn_words"
+        const val EMOJI_SUGGEST = "emoji_suggest"
         const val CLIPBOARD = "clipboard_history"
         const val AI_MODEL = "ai_model"
         const val AI_CLOUD = "ai_cloud"

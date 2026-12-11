@@ -55,12 +55,80 @@ object ModelStore {
         } }
     }
 
-    /** Copies every downloaded model into "Plume models" inside the picked folder. */
+    // Small files that hold the user's own data: learned words, shortcuts and the lists of added models.
+    private val dataFiles = listOf("learned_words.txt", "learned_pairs.txt", "shortcuts.tsv", "models/custom.tsv", "ai/custom.tsv")
+
+    private fun writeDoc(context: Context, dir: DocumentFile, name: String, bytes: ByteArray) {
+        dir.findFile(name)?.delete()
+        val doc = dir.createFile("application/octet-stream", name) ?: error("can't write $name")
+        context.contentResolver.openOutputStream(doc.uri)!!.use { it.write(bytes) }
+    }
+
+    /** All settings (including API keys), learned words and shortcuts, as files in [root]/settings. */
+    private fun backupSettings(context: Context, root: DocumentFile) {
+        val dir = root.dir("settings")
+        val json = org.json.JSONObject()
+        for ((k, v) in Prefs(context).sp.all) {
+            val o = org.json.JSONObject()
+            when (v) {
+                is Boolean -> o.put("t", "b").put("v", v)
+                is Int -> o.put("t", "i").put("v", v)
+                is Long -> o.put("t", "l").put("v", v)
+                is Float -> o.put("t", "f").put("v", v.toDouble())
+                is String -> o.put("t", "s").put("v", v)
+                else -> continue
+            }
+            json.put(k, o)
+        }
+        writeDoc(context, dir, "settings.json", json.toString(1).toByteArray())
+        Dictionary.get(context).saveNow()
+        for (path in dataFiles) {
+            val f = File(context.filesDir, path)
+            if (f.exists()) writeDoc(context, dir, path.replace('/', '_'), f.readBytes())
+        }
+    }
+
+    /** Puts back settings, learned words, shortcuts and added-model lists. Returns true if found. */
+    private fun restoreSettings(context: Context, root: DocumentFile): Boolean {
+        val dir = root.findFile("settings")?.takeIf { it.isDirectory } ?: return false
+        dir.findFile("settings.json")?.let { doc ->
+            val json = org.json.JSONObject(context.contentResolver.openInputStream(doc.uri)!!.use { String(it.readBytes()) })
+            val e = Prefs(context).sp.edit()
+            for (k in json.keys()) {
+                val o = json.optJSONObject(k) ?: continue
+                when (o.optString("t")) {
+                    "b" -> e.putBoolean(k, o.getBoolean("v"))
+                    "i" -> e.putInt(k, o.getInt("v"))
+                    "l" -> e.putLong(k, o.getLong("v"))
+                    "f" -> e.putFloat(k, o.getDouble("v").toFloat())
+                    "s" -> e.putString(k, o.getString("v"))
+                }
+            }
+            e.commit()
+        }
+        for (path in dataFiles) {
+            val doc = dir.findFile(path.replace('/', '_')) ?: continue
+            val f = File(context.filesDir, path); f.parentFile?.mkdirs()
+            context.contentResolver.openInputStream(doc.uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } }
+        }
+        SpeechModels.init(context); AiModels.init(context)
+        Shortcuts.reload()
+        Dictionary.get(context).reload()
+        return true
+    }
+
+    /** Some file pickers save "done" as "done.txt"; accept both. */
+    private fun DocumentFile.hasDone() = findFile("done") != null || findFile("done.txt") != null
+
+    /** Copies settings and every downloaded model into "Plume models" inside the picked folder. */
     fun backup(context: Context, tree: Uri) = run("backup") {
         val picked = DocumentFile.fromTreeUri(context, tree) ?: error("folder not available")
         val root = if (picked.name == FOLDER) picked else picked.dir(FOLDER)
+        _status.value = "Saving settings…"
+        backupSettings(context, root)
         val count = backupInto(context, root)
-        if (count == 0) "No downloaded models to back up yet" else "Backed up $count model${if (count > 1) "s" else ""} to \"$FOLDER\""
+        if (count == 0) "Backed up your settings to \"$FOLDER\" (no downloaded models yet)"
+        else "Backed up settings and $count model${if (count > 1) "s" else ""} to \"$FOLDER\""
     }
 
     internal fun subdir(parent: DocumentFile, name: String) = parent.dir(name)
@@ -81,7 +149,7 @@ object ModelStore {
                 val doc = parent.createFile("application/octet-stream", f.name) ?: error("can't write ${f.name}")
                 copy(f.inputStream(), context.contentResolver.openOutputStream(doc.uri)!!, "Saving ${m.name}", f.length())
             }
-            dst.findFile("done")?.delete(); dst.createFile("text/plain", "done")
+            dst.findFile("done")?.delete(); dst.findFile("done.txt")?.delete(); dst.createFile("application/octet-stream", "done")
             count++
         }
         for (m in AiModels.all) {
@@ -103,24 +171,20 @@ object ModelStore {
     fun restore(context: Context, tree: Uri) = run("restore") {
         val picked = DocumentFile.fromTreeUri(context, tree) ?: error("folder not available")
         val root = picked.findFile(FOLDER)?.takeIf { it.isDirectory } ?: picked
-        val count = restoreFrom(context, root)
-        if (count == 0) "No Plume models found in that folder" else "Restored $count model${if (count > 1) "s" else ""}. No download needed"
-    }
-
-    /** Copies models back from [root] (a backup folder). Models already on the phone are skipped. */
-    internal fun restoreFrom(context: Context, root: DocumentFile): Int {
+        // Settings first, so models added from links are known before their files are copied back.
+        val gotSettings = restoreSettings(context, root)
         var count = 0
         root.findFile("speech")?.let { speech ->
             for (m in SpeechModels.all) {
                 if (SpeechModels.isInstalled(context, m)) continue
                 val src = speech.findFile(m.id)?.takeIf { it.isDirectory } ?: continue
-                if (src.findFile("done") == null) continue
+                if (!src.hasDone()) continue
                 val dst = SpeechModels.dir(context, m)
                 dst.deleteRecursively(); dst.mkdirs()
                 fun copyDir(d: DocumentFile, to: File) {
                     for (c in d.listFiles()) {
                         if (c.isDirectory) { copyDir(c, File(to, c.name!!).apply { mkdirs() }); continue }
-                        if (c.name == "done") continue
+                        if (c.name == "done" || c.name == "done.txt") continue
                         copy(context.contentResolver.openInputStream(c.uri)!!, File(to, c.name!!).outputStream(), "Restoring ${m.name}", c.length())
                     }
                 }
@@ -144,7 +208,12 @@ object ModelStore {
             val name = doc.name ?: continue
             if (doc.isFile && importByName(context, doc.uri, name, doc.length(), skipInstalled = true)) count++
         }
-        return count
+        val settings = if (gotSettings) "settings, words and shortcuts" else null
+        when {
+            count == 0 && settings == null -> "No Plume backup found in that folder"
+            count == 0 -> "Restored your $settings"
+            else -> "Restored ${settings?.let { "$it and " } ?: ""}$count model${if (count > 1) "s" else ""}. No download needed"
+        }
     }
 
     /** Imports one file: a speech model archive (.tar.bz2) or a correction model (.gguf). */
