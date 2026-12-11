@@ -993,7 +993,7 @@ class PlumeInputMethodService : InputMethodService(),
     private fun aiRewrite(text: String, mode: AiMode): String? {
         if (cloudReady) {
             try {
-                return CloudAi.rewrite(prefs.aiCloudKey, prefs.aiCloudModel, text, mode).takeIf { it.isNotBlank() }
+                return CloudAi.rewrite(prefs.aiProvider, prefs.aiCloudKey, prefs.aiCloudModel, text, mode).takeIf { it.isNotBlank() }
             } catch (e: Exception) {
                 Log.w("PlumeCloud", "cloud rewrite failed: ${e.message}")
                 lastCloudError = e.message
@@ -1007,9 +1007,22 @@ class PlumeInputMethodService : InputMethodService(),
     @Volatile private var lastCloudError: String? = null
     private var rechecker: Rechecker? = null
 
-    /** Re-recognise a finished spoken phrase with a stronger model (worker thread). */
+    private val cloudVoiceReady get() = prefs.voiceCloud && prefs.voiceProvider.voiceModel != null &&
+        prefs.cloudKey(prefs.voiceProvider).isNotBlank()
+
+    /** Re-recognise a finished spoken phrase: in the cloud if set up, else with a stronger on-phone model (worker thread). */
     private fun recheck(pcm: FloatArray): String? {
-        if (!prefs.voiceRecheck || pcm.size < 8000) return null
+        if (pcm.size < 8000) return null
+        if (cloudVoiceReady) {
+            try {
+                val p = prefs.voiceProvider
+                return CloudAi.transcribe(p, prefs.cloudKey(p), "", pcm).takeIf { it.any { c -> c.isLetterOrDigit() } }
+            } catch (e: Exception) {
+                Log.w("PlumeCloud", "cloud voice failed: ${e.message}")
+                main.post { toast("Cloud voice: ${e.message}. Kept the on-phone result") }
+            }
+        }
+        if (!prefs.voiceRecheck) return null
         val m = Rechecker.pick(this) ?: return null
         if (rechecker?.model?.id != m.id) {
             rechecker?.release(); rechecker = null
@@ -1020,7 +1033,7 @@ class PlumeInputMethodService : InputMethodService(),
 
     private fun polishLater(inserted: String, pcm: FloatArray? = null) {
         val aiOn = prefs.aiVoiceTidy && (cloudReady || AiModels.isInstalled(this, AiModels.byId(prefs.aiModel)))
-        val recheckOn = pcm != null && prefs.voiceRecheck && Rechecker.pick(this) != null
+        val recheckOn = pcm != null && (cloudVoiceReady || (prefs.voiceRecheck && Rechecker.pick(this) != null))
         if (!aiOn && !recheckOn) return
         val ic = currentInputConnection ?: return
         val (cursor, text) = cursorAndText(ic) ?: return
@@ -1036,7 +1049,7 @@ class PlumeInputMethodService : InputMethodService(),
             if (recheckOn) {
                 recheck(pcm!!)?.let { heard ->
                     val p = VoiceText.process(heard, before, prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat, prefs.voiceAutoPunctuation).trim()
-                    if (p.isNotEmpty() && p != body) { better = p; label = "Improved by re-check" }
+                    if (p.isNotEmpty() && p != body) { better = p; label = if (cloudVoiceReady) "Improved by cloud voice" else "Improved by re-check" }
                 }
             }
             if (aiOn && better.split(' ').size >= 2) {

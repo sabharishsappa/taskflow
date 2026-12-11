@@ -227,6 +227,7 @@ private fun SettingsRoot(prefs: Prefs, page: MutableState<String>, tick: Int) {
             "feedback" -> Page("Sound & vibration", { page.value = "home" }) { FeedbackPage(prefs) }
             "clipboard" -> Page("Clipboard", { page.value = "home" }) { ClipboardPage(prefs) }
             "about" -> Page("About", { page.value = "home" }) { AboutPage() }
+            "models" -> Page("Back up & restore models", { page.value = "home" }) { ModelStorageSection() }
             else -> HomePage(prefs, tick) { page.value = it }
         }
     }
@@ -341,6 +342,7 @@ private fun HomePage(prefs: Prefs, tick: Int, open: (String) -> Unit) {
                 NavRow(Icons.Rounded.Spellcheck, "Autocorrect & punctuation", "Suggestions, autocorrect, capitals, full stops") { open("correction") }
                 NavRow(Icons.Rounded.Vibration, "Sound & vibration", "Key haptics and clicks") { open("feedback") }
                 NavRow(Icons.Rounded.ContentPaste, "Clipboard", "History and pinned items") { open("clipboard") }
+                NavRow(Icons.Rounded.Tune, "Back up & restore models", "Keep downloaded models for after a reinstall") { open("models") }
                 NavRow(Icons.Rounded.Info, "About", "Version and licences") { open("about") }
             }
         }
@@ -603,6 +605,8 @@ private fun VoicePage(prefs: Prefs, tick: Int) {
         SwitchRow("Vibrate on start and stop", null, boolPref(prefs, Prefs.VOICE_HAPTIC, true), enabled.value)
     }
 
+    CloudVoiceSection(prefs)
+
     ModelStorageSection()
 
     Section("Try it") {
@@ -668,39 +672,64 @@ private fun ModelRow(m: SpeechModel, installed: Boolean, progress: String?, sele
 }
 
 @Composable
-private fun CloudAiSection(prefs: Prefs) {
+private fun CloudKeyRows(prefs: Prefs, provider: com.sappa.plume.ai.CloudProvider, withModel: Boolean) {
     val ctx = LocalContext.current
-    val on = boolPref(prefs, Prefs.AI_CLOUD, false)
-    val key = strPref(prefs, Prefs.AI_CLOUD_KEY, "")
-    val model = strPref(prefs, Prefs.AI_CLOUD_MODEL, com.sappa.plume.ai.CloudAi.DEFAULT_MODEL)
-    var edit by remember { mutableStateOf(false) }
-    Section("Cloud AI (best quality)") {
-        SwitchRow("Use cloud AI", "Fix, Rephrase, Formal and Shorter use Anthropic Claude over the internet: far better rewrites and Indian English than any on-phone model. Text is sent only when you tap the wand or a spoken sentence is polished", on)
-        ActionRow("API key", if (key.value.isBlank()) "Not set. Tap to add your Anthropic API key" else "Set (ends in …${key.value.takeLast(4)}). Tap to change") { edit = true }
-        ActionRow("Get an API key", "console.anthropic.com · pay per use, about ₹0.05 per sentence with Haiku") {
-            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.anthropic.com/settings/keys")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        }
-        Text("If the internet or the key fails, Plume falls back to the on-phone model.",
-            fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+    val keyPref = if (provider == com.sappa.plume.ai.CloudProvider.CLAUDE) Prefs.AI_CLOUD_KEY else "key_${provider.name.lowercase()}"
+    val modelPref = "model_${provider.name.lowercase()}"
+    val key = strPref(prefs, keyPref, "")
+    val model = strPref(prefs, modelPref, provider.textModel)
+    var edit by remember(provider) { mutableStateOf(false) }
+    ActionRow("${provider.label} API key", if (key.value.isBlank()) "Not set. Tap to paste your key" else "Set (ends in …${key.value.takeLast(4)}). Tap to change") { edit = true }
+    ActionRow("Get a ${provider.label} key", provider.keyUrl.removePrefix("https://")) {
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(provider.keyUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
     if (edit) {
         var k by remember { mutableStateOf(key.value) }
         var m by remember { mutableStateOf(model.value) }
         AlertDialog(
             onDismissRequest = { edit = false },
-            title = { Text("Cloud AI key") },
+            title = { Text("${provider.label} API key") },
             text = {
                 Column {
-                    OutlinedTextField(k, { k = it.trim() }, label = { Text("Anthropic API key") }, singleLine = true,
+                    OutlinedTextField(k, { k = it.trim() }, label = { Text("API key") }, singleLine = true,
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(m, { m = it.trim() }, label = { Text("Model") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text("Stored only on this phone.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                    if (withModel) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(m, { m = it.trim() }, label = { Text("Model for rewriting") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
+                    Text("Stored only on this phone. The same key is used for AI rewriting and cloud voice.", fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                 }
             },
-            confirmButton = { TextButton(onClick = { key.value = k; model.value = m.ifBlank { com.sappa.plume.ai.CloudAi.DEFAULT_MODEL }; if (k.isNotBlank()) on.value = true; edit = false }) { Text("Save") } },
+            confirmButton = { TextButton(onClick = { key.value = k; if (withModel) model.value = m.ifBlank { provider.textModel }; edit = false }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { edit = false }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun CloudAiSection(prefs: Prefs) {
+    val on = boolPref(prefs, Prefs.AI_CLOUD, false)
+    val provider = strPref(prefs, Prefs.AI_PROVIDER, "CLAUDE")
+    val p = com.sappa.plume.ai.CloudProvider.of(provider.value)
+    Section("Cloud AI with your own API key") {
+        SwitchRow("Use cloud AI", "Fix, Rephrase, Formal, Shorter and voice polishing use a cloud model with your API key: far better than on-phone models. Text is sent only when you tap the wand or a spoken sentence is polished", on)
+        ChoiceRow("Provider", provider, com.sappa.plume.ai.CloudProvider.entries.map { it.name to it.label })
+        CloudKeyRows(prefs, p, withModel = true)
+        Text("If the internet or the key fails, Plume falls back to the on-phone model. Costs are billed by the provider to your account; a sentence usually costs a fraction of a rupee.",
+            fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+    }
+}
+
+@Composable
+private fun CloudVoiceSection(prefs: Prefs) {
+    val on = boolPref(prefs, Prefs.VOICE_CLOUD, false)
+    val provider = strPref(prefs, Prefs.VOICE_PROVIDER, "GEMINI")
+    val p = com.sappa.plume.ai.CloudProvider.of(provider.value)
+    Section("Cloud voice with your own API key") {
+        SwitchRow("Use cloud voice", "Words still appear live from the on-phone model; each finished sentence is then sent to the cloud and the more accurate transcript replaces it. Best for Indian English and Hinglish", on)
+        ChoiceRow("Provider", provider, com.sappa.plume.ai.CloudProvider.entries.filter { it.voiceModel != null }.map { it.name to it.label })
+        CloudKeyRows(prefs, p, withModel = false)
     }
 }
 

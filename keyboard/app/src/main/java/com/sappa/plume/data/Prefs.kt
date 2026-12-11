@@ -42,8 +42,13 @@ class Prefs(context: Context) {
     val aiModel get() = s(AI_MODEL, "qwen2.5-1.5b")
     val aiVoiceTidy get() = b(AI_VOICE_TIDY, true)
     val aiCloud get() = b(AI_CLOUD, false)
-    val aiCloudKey get() = s(AI_CLOUD_KEY, "")
-    val aiCloudModel get() = s(AI_CLOUD_MODEL, com.sappa.plume.ai.CloudAi.DEFAULT_MODEL)
+    val aiProvider get() = com.sappa.plume.ai.CloudProvider.of(s(AI_PROVIDER, "CLAUDE"))
+    /** API key for a cloud provider (stored only on this phone). */
+    fun cloudKey(p: com.sappa.plume.ai.CloudProvider) = s(if (p == com.sappa.plume.ai.CloudProvider.CLAUDE) AI_CLOUD_KEY else "key_${p.name.lowercase()}", "")
+    val aiCloudKey get() = cloudKey(aiProvider)
+    val aiCloudModel get() = s("model_${aiProvider.name.lowercase()}", aiProvider.textModel)
+    val voiceCloud get() = b(VOICE_CLOUD, false)
+    val voiceProvider get() = com.sappa.plume.ai.CloudProvider.of(s(VOICE_PROVIDER, "GEMINI"))
     val voiceRecheck get() = b(VOICE_RECHECK, true)
     val aiFixButton get() = b(AI_FIX_BUTTON, true)
 
@@ -106,6 +111,9 @@ class Prefs(context: Context) {
         const val AI_CLOUD = "ai_cloud"
         const val AI_CLOUD_KEY = "ai_cloud_key"
         const val AI_CLOUD_MODEL = "ai_cloud_model"
+        const val AI_PROVIDER = "ai_provider"
+        const val VOICE_CLOUD = "voice_cloud"
+        const val VOICE_PROVIDER = "voice_provider"
         const val VOICE_RECHECK = "voice_recheck"
         const val AI_VOICE_TIDY = "ai_voice_polish"
         const val AI_FIX_BUTTON = "ai_fix_button"
