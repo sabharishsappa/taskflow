@@ -780,7 +780,8 @@ class PlumeInputMethodService : InputMethodService(),
         val best = cands.firstOrNull() ?: return latin
         if (best == latin) return latin
         if (TypingLanguages.isWord(this, script, best)) return best
-        if (latin.length > 1 && dict.isKnown(latin)) return latin
+        // Only everyday English words stay English ("phone", "ok"); rarer ones like "namaste" convert.
+        if (latin.length > 1 && (dict.frequency(latin) ?: 0) >= 40) return latin
         return best
     }
 

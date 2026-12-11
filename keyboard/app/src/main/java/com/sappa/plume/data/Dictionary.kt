@@ -70,6 +70,12 @@ class Dictionary private constructor(private val appContext: Context) {
 
     fun isLoaded() = loaded
 
+    /** How common an English word is (Zipf x10, about 10..80), or null if unknown. Learned words count as common. */
+    fun frequency(word: String): Int? {
+        val w = word.lowercase()
+        return if (learned.containsKey(w)) 60 else freq[w]
+    }
+
     fun isKnown(word: String): Boolean {
         val w = word.lowercase()
         return freq.containsKey(w) || learned.containsKey(w)
