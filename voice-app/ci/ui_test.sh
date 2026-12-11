@@ -62,7 +62,7 @@ W=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); SW=${W%x*}; SH=${W#*
 B=$(adb shell dumpsys window windows | grep -B2 -A30 "ty=ACCESSIBILITY_OVERLAY" | grep -o "mFrame=\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]" | head -1 | grep -o '[0-9]\+' | tr '\n' ' ')
 echo "bubble frame: $B"
 set -- $B
-if [ -n "$4" ]; then BX=$(( ($1 + $3) / 2 )); BY=$(( ($2 + $4) / 2 )); else BX=$((SW - 110)); BY=$((SH * 42 / 100)); fi
+if [ -n "$4" ]; then BX=$(( ($1 + $3) / 2 )); BY=$(( ($2 + $4) / 2 )); else BX=$((SW - 110)); BY=$((SH * 42 / 100 + 150)); fi
 adb shell input swipe $BX $BY $BX $BY 900
 shot 04_bubble_menu 1.5
 adb shell input keyevent BACK; adb shell input tap 100 300

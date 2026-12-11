@@ -871,9 +871,17 @@ private fun searchOptions(q: String): List<Option> {
     val words = q.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (words.isEmpty()) return emptyList()
     return allOptions.map { o ->
-        val hay = (o.title + " " + o.where + " " + o.keywords).lowercase()
-        o to words.sumOf { w -> when { o.title.lowercase().contains(w) -> 3; hay.contains(w) -> 1; hay.split(' ').any { it.startsWith(w.take(3)) && w.length >= 3 } -> 0; else -> -100 }.toInt() }
-    }.filter { it.second >= 0 }.sortedByDescending { it.second }.map { it.first }
+        val titleWords = o.title.lowercase().split(Regex("[^a-z0-9]+"))
+        val otherWords = (o.where + " " + o.keywords).lowercase().split(Regex("[^a-z0-9]+"))
+        o to words.sumOf { w ->
+            when {
+                titleWords.any { it.startsWith(w) } -> 3
+                otherWords.any { it.startsWith(w) } -> 2
+                o.title.lowercase().contains(w) -> 1
+                else -> -100
+            }.toInt()
+        }
+    }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
 }
 
 @Composable
@@ -883,7 +891,7 @@ private fun SearchBox(query: MutableState<String>) {
         modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(50), singleLine = true,
         leadingIcon = { Icon(Icons.Rounded.Search, null) },
         trailingIcon = { if (query.value.isNotEmpty()) IconButton(onClick = { query.value = "" }) { Icon(Icons.Rounded.Close, "Clear") } },
-        placeholder = { Text("Search settings, e.g. \"API key\" or \"size\"") },
+        placeholder = { Text("Search settings (API key, size, language…)", maxLines = 1) },
     )
 }
 
