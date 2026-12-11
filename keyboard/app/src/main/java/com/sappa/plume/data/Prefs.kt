@@ -41,6 +41,10 @@ class Prefs(context: Context) {
     // AI correction
     val aiModel get() = s(AI_MODEL, "qwen2.5-1.5b")
     val aiVoiceTidy get() = b(AI_VOICE_TIDY, true)
+    val aiCloud get() = b(AI_CLOUD, false)
+    val aiCloudKey get() = s(AI_CLOUD_KEY, "")
+    val aiCloudModel get() = s(AI_CLOUD_MODEL, com.sappa.plume.ai.CloudAi.DEFAULT_MODEL)
+    val voiceRecheck get() = b(VOICE_RECHECK, true)
     val aiFixButton get() = b(AI_FIX_BUTTON, true)
 
     // Clipboard
@@ -99,6 +103,10 @@ class Prefs(context: Context) {
         const val LEARN_WORDS = "learn_words"
         const val CLIPBOARD = "clipboard_history"
         const val AI_MODEL = "ai_model"
+        const val AI_CLOUD = "ai_cloud"
+        const val AI_CLOUD_KEY = "ai_cloud_key"
+        const val AI_CLOUD_MODEL = "ai_cloud_model"
+        const val VOICE_RECHECK = "voice_recheck"
         const val AI_VOICE_TIDY = "ai_voice_polish"
         const val AI_FIX_BUTTON = "ai_fix_button"
         const val VOICE_ENABLED = "voice_enabled"

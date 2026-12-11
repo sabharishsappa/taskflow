@@ -39,6 +39,9 @@ import com.sappa.plume.voice.OfflineEngine
 import com.sappa.plume.voice.SpeechModel
 import com.sappa.plume.voice.SpeechModels
 import com.sappa.plume.voice.StreamingEngine
+import com.sappa.plume.voice.Rechecker
+import com.sappa.plume.ai.AiMode
+import com.sappa.plume.ai.CloudAi
 import com.sappa.plume.voice.VoiceInput
 import com.sappa.plume.voice.VoiceText
 
@@ -535,6 +538,7 @@ class PlumeInputMethodService : InputMethodService(),
     // ------------------------------------------------------------------------------------------
 
     private fun showToolbar() {
+        showingAiChoices = false
         if (!::strip.isInitialized) return
         val latest = clips.latest()
         val chip = if (prefs.clipboardHistory && latest != null &&
@@ -543,6 +547,7 @@ class PlumeInputMethodService : InputMethodService(),
     }
 
     private fun updateSuggestions() {
+        showingAiChoices = false
         if (!::strip.isInitialized || panel != Panel.KEYS) return
         if (!suggestionsAllowed) { displayed = emptyList(); showToolbar(); return }
         if (composing.isEmpty()) { showPredictions(); return }
@@ -586,7 +591,27 @@ class PlumeInputMethodService : InputMethodService(),
         strip.showSuggestions(displayed, 1)
     }
 
+    /** Magic-wand menu above the keys: pick how the AI should rewrite the text. */
+    private val aiChoices = listOf(AiMode.FIX, AiMode.REPHRASE, AiMode.FORMAL, AiMode.SHORTER)
+    private var showingAiChoices = false
+
+    private fun showAiChoices() {
+        if (aiBusy) return
+        if (!cloudReady && !AiModels.isInstalled(this, AiModels.byId(prefs.aiModel))) {
+            toast("Download an AI model or turn on cloud AI first")
+            openSettings("ai"); return
+        }
+        showingAiChoices = true
+        displayed = emptyList()
+        strip.showSuggestions(aiChoices.map { it.label }, 0)
+    }
+
     override fun onSuggestion(index: Int, word: String) {
+        if (showingAiChoices) {
+            showingAiChoices = false
+            aiChoices.getOrNull(index)?.let { feedback(null); fixText(it) }
+            return
+        }
         val ic = currentInputConnection ?: return
         val actual = displayed.getOrNull(index)?.takeIf { it.isNotEmpty() } ?: return
         feedback(null)
@@ -630,11 +655,13 @@ class PlumeInputMethodService : InputMethodService(),
         fixVoiceLive()
         // Finish the previous word and add a space, as Gboard does between swiped words.
         val hadWord = composing.isNotEmpty()
+        // One batch, so the app reports a single cursor update and the new word stays composing.
+        ic.beginBatchEdit()
         commitComposing(autocorrect = !glidedWord && hadWord)
         val before = ic.getTextBeforeCursor(1, 0)?.toString().orEmpty()
         val prev = previousWord(0).takeIf { it != "" }
         val words = dict.glide(path, keys, keyWidth, prev, 4)
-        if (words.isEmpty()) { feedback(null); return }
+        if (words.isEmpty()) { ic.endBatchEdit(); feedback(null); return }
         if (before.isNotEmpty() && !before[0].isWhitespace() && before[0] !in "([\"'") ic.commitText(" ", 1)
         val upper = shift != ShiftState.OFF && kb.layout.kind == Layout.Kind.ALPHA
         fun cased(w: String) = when {
@@ -647,6 +674,7 @@ class PlumeInputMethodService : InputMethodService(),
         touchTrail.clear()
         glidedWord = true
         ic.setComposingText(composing, 1)
+        ic.endBatchEdit()
         pickedSuggestion = false
         if (shift == ShiftState.ON) { shift = ShiftState.OFF; kb.shift = shift }
         // Alternatives in the strip: tap one to swap it in.
@@ -716,7 +744,7 @@ class PlumeInputMethodService : InputMethodService(),
     override fun onTool(tool: SuggestionStrip.Tool) {
         feedback(null)
         when (tool) {
-            SuggestionStrip.Tool.FIX -> fixText()
+            SuggestionStrip.Tool.FIX -> showAiChoices()
             SuggestionStrip.Tool.CLIPBOARD -> showPanel(Panel.CLIPBOARD)
             SuggestionStrip.Tool.TEXT_EDIT -> showPanel(Panel.TEXT_EDIT)
             SuggestionStrip.Tool.ONE_HANDED -> {
@@ -842,7 +870,7 @@ class PlumeInputMethodService : InputMethodService(),
             val engine = try {
                 StreamingEngine(applicationContext, model,
                     onPartial = { t -> main.post { showVoicePartial(t) } },
-                    onFinal = { t -> main.post { onVoiceFinal(t) } },
+                    onFinal = { t, pcm -> main.post { onVoiceFinal(t, pcm) } },
                     onLevel = { l -> main.post { if (::strip.isInitialized) strip.setLevel(l) } })
             } catch (t: Throwable) {
                 Log.e("PlumeOffline", "Couldn't load ${model.id}", t)
@@ -887,8 +915,9 @@ class PlumeInputMethodService : InputMethodService(),
     }
 
     /** The phrase is finished (the speaker paused): put its final words in place. */
-    private fun onVoiceFinal(text: String) {
+    private fun onVoiceFinal(text: String, pcm: FloatArray? = null) {
         val (rest, _) = unfixedWords(text)
+        val wholePhrase = voiceSkipWords == 0
         voiceSkipWords = 0
         val ic = currentInputConnection
         if (voiceLive.isNotEmpty() && ic != null) {
@@ -900,9 +929,9 @@ class PlumeInputMethodService : InputMethodService(),
             pickedSuggestion = false
             updateShift()
             updateSuggestions()
-            if (out.isNotBlank()) polishLater(out)
+            if (out.isNotBlank()) polishLater(out, if (wholePhrase) pcm else null)
         } else if (rest.isNotEmpty()) {
-            insertVoice(rest)?.let { polishLater(it) }
+            insertVoice(rest)?.let { polishLater(it, if (wholePhrase) pcm else null) }
         }
     }
 
@@ -958,30 +987,72 @@ class PlumeInputMethodService : InputMethodService(),
      * background and swaps the better version in place. Speaking and typing carry on meanwhile;
      * if the phrase was edited in the meantime it is left alone.
      */
-    private fun polishLater(inserted: String) {
-        if (!prefs.aiVoiceTidy) return
+    private val cloudReady get() = prefs.aiCloud && prefs.aiCloudKey.isNotBlank()
+
+    /** Rewrites [text] with cloud AI when it is set up, otherwise the on-phone model. Worker thread only. */
+    private fun aiRewrite(text: String, mode: AiMode): String? {
+        if (cloudReady) {
+            try {
+                return CloudAi.rewrite(prefs.aiCloudKey, prefs.aiCloudModel, text, mode).takeIf { it.isNotBlank() }
+            } catch (e: Exception) {
+                Log.w("PlumeCloud", "cloud rewrite failed: ${e.message}")
+                lastCloudError = e.message
+            }
+        }
         val model = AiModels.byId(prefs.aiModel)
-        if (!AiModels.isInstalled(this, model)) return
+        if (!AiModels.isInstalled(this, model) || !AiEngine.load(applicationContext, model)) return null
+        return AiEngine.rewrite(text, mode)
+    }
+
+    @Volatile private var lastCloudError: String? = null
+    private var rechecker: Rechecker? = null
+
+    /** Re-recognise a finished spoken phrase with a stronger model (worker thread). */
+    private fun recheck(pcm: FloatArray): String? {
+        if (!prefs.voiceRecheck || pcm.size < 8000) return null
+        val m = Rechecker.pick(this) ?: return null
+        if (rechecker?.model?.id != m.id) {
+            rechecker?.release(); rechecker = null
+            rechecker = try { Rechecker(applicationContext, m) } catch (t: Throwable) { Log.e("PlumeOffline", "re-check load", t); return null }
+        }
+        return rechecker?.recognise(pcm)
+    }
+
+    private fun polishLater(inserted: String, pcm: FloatArray? = null) {
+        val aiOn = prefs.aiVoiceTidy && (cloudReady || AiModels.isInstalled(this, AiModels.byId(prefs.aiModel)))
+        val recheckOn = pcm != null && prefs.voiceRecheck && Rechecker.pick(this) != null
+        if (!aiOn && !recheckOn) return
         val ic = currentInputConnection ?: return
-        val (cursor, _) = cursorAndText(ic) ?: return
+        val (cursor, text) = cursorAndText(ic) ?: return
         val lead = inserted.length - inserted.trimStart().length
         val body = inserted.trim()
-        if (body.split(' ').size < 2 || !body.any { it.isLetter() }) return
+        if (!body.any { it.isLetter() }) return
         val start = cursor - inserted.length + lead
         if (start < 0) return
+        val before = text.subSequence(maxOf(0, start - 64), start).toString()
         aiWorker.execute {
-            if (!AiEngine.load(applicationContext, model)) return@execute
-            val fixed = AiEngine.fix(body) ?: return@execute
-            if (fixed == body) return@execute
-            main.post { swapPolished(start, body, fixed, 0) }
+            var better = body
+            var label = ""
+            if (recheckOn) {
+                recheck(pcm!!)?.let { heard ->
+                    val p = VoiceText.process(heard, before, prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat, prefs.voiceAutoPunctuation).trim()
+                    if (p.isNotEmpty() && p != body) { better = p; label = "Improved by re-check" }
+                }
+            }
+            if (aiOn && better.split(' ').size >= 2) {
+                aiRewrite(better, AiMode.FIX)?.trim()?.let { fixed ->
+                    if (fixed.isNotEmpty() && fixed != better) { better = fixed; label = "Polished by AI" }
+                }
+            }
+            if (better != body) main.post { swapPolished(start, body, better, 0, label) }
         }
     }
 
-    private fun swapPolished(start: Int, body: String, fixed: String, attempt: Int) {
+    private fun swapPolished(start: Int, body: String, fixed: String, attempt: Int, label: String = "Polished by AI") {
         val ic = currentInputConnection ?: return
         // Wait while a word is being typed or live words are still forming.
         if (composing.isNotEmpty() || voiceLive.isNotEmpty() || swipeAnchor >= 0) {
-            if (attempt < 20) main.postDelayed({ swapPolished(start, body, fixed, attempt + 1) }, 300)
+            if (attempt < 20) main.postDelayed({ swapPolished(start, body, fixed, attempt + 1, label) }, 300)
             return
         }
         val (cursor, text) = cursorAndText(ic) ?: return
@@ -996,7 +1067,7 @@ class PlumeInputMethodService : InputMethodService(),
         Log.i("PlumeAI", "polished in place")
         if (panel == Panel.KEYS && composing.isEmpty()) {
             lastPolish = Triple(start, fixed, body)
-            strip.showAction("Polished by AI · tap to undo")
+            strip.showAction("$label · tap to undo")
             main.postDelayed({ if (lastPolish?.second == fixed && composing.isEmpty()) { lastPolish = null; if (strip.isAction) showToolbar() } }, 5000)
         }
     }
@@ -1052,11 +1123,12 @@ class PlumeInputMethodService : InputMethodService(),
     private var aiBusy = false
     private var lastFix: Pair<String, String>? = null // corrected to original
 
-    private fun fixText() {
+    private fun fixText(mode: AiMode = AiMode.FIX) {
         val ic = currentInputConnection ?: return
         if (aiBusy) return
         val model = AiModels.byId(prefs.aiModel)
-        if (!AiModels.isInstalled(this, model)) {
+        val cloud = cloudReady
+        if (!cloud && !AiModels.isInstalled(this, model)) {
             toast("Download an AI correction model first")
             openSettings("ai")
             return
@@ -1072,20 +1144,24 @@ class PlumeInputMethodService : InputMethodService(),
             original = before.substring(before.lastIndexOf('\n') + 1)
             fromSelection = false
         }
-        if (original.isBlank()) { toast("Type something first, then tap fix"); return }
+        if (original.isBlank()) { toast("Type something first, then tap the wand"); showToolbar(); return }
         aiBusy = true
-        strip.showVoice(if (AiEngine.loadedId == model.id) "Fixing grammar & spelling…" else "Loading ${model.name}…")
+        val working = if (mode == AiMode.FIX) "Fixing grammar & spelling…" else "${mode.label}…"
+        strip.showVoice(if (cloud || AiEngine.loadedId == model.id) working else "Loading ${model.name}…")
         strip.listening = listening
+        lastCloudError = null
         aiWorker.execute {
-            val loaded = AiEngine.load(applicationContext, model)
-            if (loaded) main.post { if (aiBusy) strip.showVoice("Fixing grammar & spelling…") }
-            val fixed = if (loaded) AiEngine.fix(original) else null
+            val fixed = aiRewrite(original, mode)
+            val loaded = cloud || AiEngine.loadedId == model.id
+            val cloudErr = lastCloudError
             main.post {
                 aiBusy = false
+                if (cloudErr != null) toast("Cloud AI: $cloudErr. Used the on-phone model")
                 applyFix(original, fixed, fromSelection, loaded)
             }
         }
     }
+
 
     private fun applyFix(original: String, fixed: String?, fromSelection: Boolean, loaded: Boolean) {
         val ic = currentInputConnection

@@ -140,7 +140,7 @@ class SuggestionStrip(context: Context) : View(context) {
             Mode.SUGGESTIONS -> {
                 drawIcon(canvas, R.drawable.ic_chevron_right, leftW / 2, cy, t.stripText, 24f, pressedSlot == 300)
                 val area = width - leftW - micW
-                val n = 3
+                val n = maxOf(3, words.size)
                 val slotW = area / n
                 for (i in 0 until n) {
                     val w = words.getOrNull(i) ?: continue
@@ -229,7 +229,7 @@ class SuggestionStrip(context: Context) : View(context) {
     private fun slotAt(x: Float): Int {
         if (micW > 0f && x > width - micW) return 200
         return when (mode) {
-            Mode.SUGGESTIONS -> if (x < leftW) 300 else ((x - leftW) / ((width - leftW - micW) / 3)).toInt().coerceIn(0, 2)
+            Mode.SUGGESTIONS -> if (x < leftW) 300 else { val n = maxOf(3, words.size); ((x - leftW) / ((width - leftW - micW) / n)).toInt().coerceIn(0, n - 1) }
             Mode.TOOLBAR -> if (pasteChip != null || actionLabel != null) (if (x < width - micW - dp(4f)) 400 else -1) else {
                 val slot = minOf(dp(56f), (width - micW) / tools.size)
                 val i = ((x - dp(6f)) / slot).toInt()

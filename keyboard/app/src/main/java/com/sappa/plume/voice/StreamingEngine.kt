@@ -25,7 +25,8 @@ class StreamingEngine(
     context: Context,
     val model: SpeechModel,
     private val onPartial: (String) -> Unit,
-    private val onFinal: (String) -> Unit,
+    /** The finished phrase and the audio it was heard in (for a second, stronger pass). */
+    private val onFinal: (String, FloatArray) -> Unit,
     private val onLevel: (Float) -> Unit,
 ) {
     private val recognizer: OnlineRecognizer
@@ -101,6 +102,15 @@ class StreamingEngine(
     private fun decodeLoop(my: Int) {
         val stream: OnlineStream = recognizer.createStream()
         var last = ""
+        val utterance = ArrayList<FloatArray>()
+        var utteranceLen = 0
+        fun take(c: FloatArray) { if (utteranceLen < SAMPLE_RATE * 30) { utterance += c; utteranceLen += c.size } }
+        fun audioSoFar(): FloatArray {
+            val out = FloatArray(utteranceLen); var o = 0
+            for (c in utterance) { c.copyInto(out, o); o += c.size }
+            utterance.clear(); utteranceLen = 0
+            return out
+        }
         try {
             while (true) {
                 val chunk = audio.poll(200, TimeUnit.MILLISECONDS)
@@ -111,16 +121,17 @@ class StreamingEngine(
                     stream.inputFinished()
                     while (recognizer.isReady(stream)) recognizer.decode(stream)
                     val text = recognizer.getResult(stream).text.trim()
-                    if (text.any { it.isLetterOrDigit() }) onFinal(text)
+                    if (text.any { it.isLetterOrDigit() }) onFinal(text, audioSoFar())
                     break
                 }
-                stream.acceptWaveform(chunk, SAMPLE_RATE)
+                stream.acceptWaveform(chunk, SAMPLE_RATE); take(chunk)
                 // Take any audio that queued up while decoding, so a slow phone catches up.
-                while (true) { val more = audio.peek() ?: break; if (more === END) break; stream.acceptWaveform(audio.poll()!!, SAMPLE_RATE) }
+                while (true) { val more = audio.peek() ?: break; if (more === END) break; val c = audio.poll()!!; stream.acceptWaveform(c, SAMPLE_RATE); take(c) }
                 while (recognizer.isReady(stream)) recognizer.decode(stream)
                 val text = recognizer.getResult(stream).text.trim()
                 if (recognizer.isEndpoint(stream)) {
-                    if (text.any { it.isLetterOrDigit() }) onFinal(text)
+                    val pcm = audioSoFar()
+                    if (text.any { it.isLetterOrDigit() }) onFinal(text, pcm)
                     recognizer.reset(stream)
                     last = ""
                 } else if (text != last) {

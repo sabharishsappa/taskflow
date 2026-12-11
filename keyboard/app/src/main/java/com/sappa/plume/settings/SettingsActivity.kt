@@ -596,6 +596,7 @@ private fun VoicePage(prefs: Prefs, tick: Int) {
     Section("Text formatting") {
         SwitchRow("Auto punctuation", "The speech model adds full stops, commas and question marks", boolPref(prefs, Prefs.VOICE_AUTO_PUNCT, true), enabled.value)
         SwitchRow("AI polishes what you say", "With an AI correction model downloaded, each finished sentence is rewritten in place when a better version is found", boolPref(prefs, Prefs.AI_VOICE_TIDY, true), enabled.value)
+        SwitchRow("Re-check each sentence", "When you pause, a stronger model (Parakeet, Whisper small or Moonshine base, whichever you've downloaded) listens again and swaps in better words. Download Parakeet below for the best results", boolPref(prefs, Prefs.VOICE_RECHECK, true), enabled.value)
         SwitchRow("Show words while speaking", "Words appear underlined in the text box as you speak and settle when you pause. You can keep typing at the same time", boolPref(prefs, Prefs.VOICE_LIVE, true), enabled.value)
         SwitchRow("Spoken punctuation", "Say \"comma\", \"period\", \"question mark\", \"new line\"", boolPref(prefs, Prefs.VOICE_PUNCT, true), enabled.value)
         SwitchRow("Auto capitals & spacing", "Capitalise sentences and add spaces between phrases", boolPref(prefs, Prefs.VOICE_FORMAT, true), enabled.value)
@@ -664,6 +665,43 @@ private fun ModelRow(m: SpeechModel, installed: Boolean, progress: String?, sele
         confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun CloudAiSection(prefs: Prefs) {
+    val ctx = LocalContext.current
+    val on = boolPref(prefs, Prefs.AI_CLOUD, false)
+    val key = strPref(prefs, Prefs.AI_CLOUD_KEY, "")
+    val model = strPref(prefs, Prefs.AI_CLOUD_MODEL, com.sappa.plume.ai.CloudAi.DEFAULT_MODEL)
+    var edit by remember { mutableStateOf(false) }
+    Section("Cloud AI (best quality)") {
+        SwitchRow("Use cloud AI", "Fix, Rephrase, Formal and Shorter use Anthropic Claude over the internet: far better rewrites and Indian English than any on-phone model. Text is sent only when you tap the wand or a spoken sentence is polished", on)
+        ActionRow("API key", if (key.value.isBlank()) "Not set. Tap to add your Anthropic API key" else "Set (ends in …${key.value.takeLast(4)}). Tap to change") { edit = true }
+        ActionRow("Get an API key", "console.anthropic.com · pay per use, about ₹0.05 per sentence with Haiku") {
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.anthropic.com/settings/keys")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+        Text("If the internet or the key fails, Plume falls back to the on-phone model.",
+            fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+    }
+    if (edit) {
+        var k by remember { mutableStateOf(key.value) }
+        var m by remember { mutableStateOf(model.value) }
+        AlertDialog(
+            onDismissRequest = { edit = false },
+            title = { Text("Cloud AI key") },
+            text = {
+                Column {
+                    OutlinedTextField(k, { k = it.trim() }, label = { Text("Anthropic API key") }, singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(m, { m = it.trim() }, label = { Text("Model") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("Stored only on this phone.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                }
+            },
+            confirmButton = { TextButton(onClick = { key.value = k; model.value = m.ifBlank { com.sappa.plume.ai.CloudAi.DEFAULT_MODEL }; if (k.isNotBlank()) on.value = true; edit = false }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { edit = false }) { Text("Cancel") } },
+        )
+    }
 }
 
 @Composable
@@ -866,7 +904,7 @@ private fun AiPage(prefs: Prefs) {
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text("Fix grammar & spelling with AI", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text("Tap the magic-wand icon above the keys. It corrects the sentence you're writing, or the text you've selected. Runs fully on your phone.",
+                Text("Tap the magic-wand icon above the keys, then choose Fix, Rephrase, Formal or Shorter. It works on the sentence you're writing, or the text you've selected. On 8 GB phones, Qwen3 4B gives the best on-phone results.",
                     fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -893,6 +931,8 @@ private fun AiPage(prefs: Prefs) {
             "https://huggingface.co/…/resolve/main/model-q4_k_m.gguf",
         ) { name, url -> AiModels.addCustom(ctx, name, url) }
     }
+
+    CloudAiSection(prefs)
 
     Section("Options") {
         SwitchRow("Show the fix button", "Magic-wand icon in the row above the keys", boolPref(prefs, Prefs.AI_FIX_BUTTON, true))

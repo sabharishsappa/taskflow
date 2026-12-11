@@ -29,6 +29,11 @@ object AiModels {
             "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
         ),
         AiModel(
+            "qwen3-4b", "Qwen3 4B Instruct (best for 8 GB phones)",
+            "Newest and strongest on-phone model: much better rewrites and Indian English. Needs 8 GB RAM; about 2 seconds per sentence", "2.5 GB",
+            "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        ),
+        AiModel(
             "qwen2.5-3b", "Qwen 2.5 3B", "Most careful corrections, slowest. Needs 8 GB RAM or more", "2.1 GB",
             "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
         ),
