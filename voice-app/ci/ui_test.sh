@@ -31,6 +31,9 @@ bounds_of() {
 # 1. First launch: setup screen (accessibility still off).
 adb shell am start -n $ACT
 shot 00_home_setup 4
+# Find the search box now: uiautomator suspends other accessibility services, so it isn't used after step 2.
+SB=$(bounds_of 'class="android.widget.EditText"'); echo "search box: $SB"
+set -- $SB; EX=$(( ($1 + $3) / 2 )); EY=$(( ($2 + $4) / 2 ))
 tap_text "Turn on"
 shot 01_accessibility_explainer 1.5
 adb shell input keyevent BACK
@@ -51,12 +54,12 @@ tap_editable() {
   set -- $b
   [ -n "$4" ] && adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
 }
-tap_editable
+adb shell input tap $EX $EY
 shot 03_bubble_over_keyboard 3
 adb shell dumpsys window windows > "$OUT/windows.txt"
 # 4. Long-press the bubble for its menu (bubble is a 80 dp window at the right edge).
 W=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); SW=${W%x*}; SH=${W#*x}
-B=$(adb shell dumpsys window windows | grep -A12 "AccessibilityOverlay\|Window{.*PlumeVoice\|TYPE_ACCESSIBILITY" | grep -o "mFrame=\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]" | head -1 | grep -o '[0-9]\+' | tr '\n' ' ')
+B=$(adb shell dumpsys window windows | grep -B2 -A30 "ty=ACCESSIBILITY_OVERLAY" | grep -o "mFrame=\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]" | head -1 | grep -o '[0-9]\+' | tr '\n' ' ')
 echo "bubble frame: $B"
 set -- $B
 if [ -n "$4" ]; then BX=$(( ($1 + $3) / 2 )); BY=$(( ($2 + $4) / 2 )); else BX=$((SW - 110)); BY=$((SH * 42 / 100)); fi
@@ -64,7 +67,7 @@ adb shell input swipe $BX $BY $BX $BY 900
 shot 04_bubble_menu 1.5
 adb shell input keyevent BACK; adb shell input tap 100 300
 # 5. Tap the bubble: no model is downloaded, so it explains what to do.
-tap_editable
+adb shell input tap $EX $EY
 sleep 2
 adb shell input tap $BX $BY
 shot 05_bubble_tap_no_model 1.2
@@ -76,6 +79,8 @@ for page in voice ai bubble history backup about; do
   shot "11_page_${page}_more" 1.2
 done
 adb shell am start -n $ACT --es page home
+sleep 2; adb shell input tap $EX $EY; sleep 1; adb shell input text "api"
+shot 20_settings_search 2
 adb shell input keyevent BACK
 adb logcat -d | grep -E "FATAL|Exception|PlumeVoice|PlumeOffline|PlumeAI|PlumeCloud|ModelStore|AccessibilityManager|com.sappa" | grep -v uiautomator | head -200 > "$OUT/logcat.txt"
 cat "$OUT/logcat.txt"

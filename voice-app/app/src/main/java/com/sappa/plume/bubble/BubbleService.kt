@@ -103,6 +103,7 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
         scope.launch { combine(Dictation.live, Dictation.note, Dictation.session) { a, b, c -> Triple(a, b, c) }.collect { updateCaption() } }
         if (prefs.bubbleOn) MicService.startFromApp(this)
         scan(); refreshVisibility()
+        main.postDelayed(poll, 1200)
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
@@ -121,6 +122,7 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
         Dictation.targetProvider = null
         if (::prefs.isInitialized) prefs.sp.unregisterOnSharedPreferenceChangeListener(this)
         scope.cancel()
+        main.removeCallbacksAndMessages(null)
         removeBubble()
     }
 
@@ -138,6 +140,15 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
     // ------------------------------------------------------------------------------------------
 
     private val scanLater = Runnable { scan(); refreshVisibility() }
+
+    /** Some apps don't report focus changes; check about once a second while the bubble is on. */
+    private val poll = object : Runnable {
+        override fun run() {
+            if (instance !== this@BubbleService) return
+            if (prefs.bubbleOn && getSystemService(android.os.PowerManager::class.java)?.isInteractive != false) { scan(); refreshVisibility() }
+            main.postDelayed(this, 1200)
+        }
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val e = event ?: return
@@ -174,7 +185,7 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
             if (f != null && f.isEditable && !f.isPassword) { found = f; pkg = f.packageName?.toString().orEmpty() }
         }
         imeTop = ime
-        android.util.Log.d("PlumeVoice", "scan: ${ws.joinToString { "${it.type}" }} windows, text box=${found != null} in '$pkg', keyboard top=$ime")
+        if (found != null || target != null) android.util.Log.d("PlumeVoice", "scan: ${ws.joinToString { "${it.type}" }} windows, text box=${found != null} in '$pkg', keyboard top=$ime")
         if (pkg != targetPkg && hiddenFor != null && hiddenFor != pkg) hiddenFor = null
         if (found == null) {
             // Keep typing into the last box while listening (the keyboard may hide meanwhile).
@@ -213,7 +224,7 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
     private fun refreshVisibility() {
         if (!::prefs.isInitialized) return
         val show = shouldShow()
-        android.util.Log.d("PlumeVoice", "bubble: show=$show on=${prefs.bubbleOn} target=${target != null} shown=${bubble != null}")
+        if (show != (bubble != null)) android.util.Log.d("PlumeVoice", "bubble: show=$show on=${prefs.bubbleOn} target=${target != null} shown=${bubble != null}")
         if (show) { addBubble(); place() } else if (!Dictation.isActive) removeBubble()
     }
 
