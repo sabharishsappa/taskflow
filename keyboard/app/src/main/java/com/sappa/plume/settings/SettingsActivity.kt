@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Spellcheck
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -80,6 +81,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -228,6 +230,7 @@ private fun SettingsRoot(prefs: Prefs, page: MutableState<String>, tick: Int) {
             "feedback" -> Page("Sound & vibration", { page.value = "home" }) { FeedbackPage(prefs) }
             "clipboard" -> Page("Clipboard", { page.value = "home" }) { ClipboardPage(prefs) }
             "about" -> Page("About", { page.value = "home" }) { AboutPage() }
+            "languages" -> Page("Languages", { page.value = "home" }) { LanguagesPage(prefs) }
             "dictionary" -> Page("Dictionary & shortcuts", { page.value = "home" }) { DictionaryPage(prefs) }
             "models" -> Page("Back up & restore", { page.value = "home" }) { ModelStorageSection() }
             else -> HomePage(prefs, tick) { page.value = it }
@@ -342,6 +345,7 @@ private fun HomePage(prefs: Prefs, tick: Int, open: (String) -> Unit) {
                 NavRow(Icons.Rounded.Keyboard, "Keys & layout", "Number row, height, one-handed") { open("prefs") }
                 NavRow(Icons.Rounded.AutoFixHigh, "AI correction", "On-phone AI model fixes grammar & spelling", highlight = true) { open("ai") }
                 NavRow(Icons.Rounded.Spellcheck, "Autocorrect & punctuation", "Suggestions, autocorrect, capitals, full stops") { open("correction") }
+                NavRow(Icons.Rounded.Translate, "Languages", "English, Hindi and Telugu typing") { open("languages") }
                 NavRow(Icons.Rounded.Spellcheck, "Dictionary & shortcuts", "Your words, and short codes that type whole phrases") { open("dictionary") }
                 NavRow(Icons.Rounded.Vibration, "Sound & vibration", "Key haptics and clicks") { open("feedback") }
                 NavRow(Icons.Rounded.ContentPaste, "Clipboard", "History and pinned items") { open("clipboard") }
@@ -896,6 +900,39 @@ private fun KeysPage(prefs: Prefs) {
 }
 
 @Composable
+private fun LanguagesPage(prefs: Prefs) {
+    val langs = strPref(prefs, Prefs.LANGUAGES, "en")
+    val on = langs.value.split(',').filter { it.isNotEmpty() }.toSet().ifEmpty { setOf("en") }
+    Section("Typing languages") {
+        Text("Turn on the languages you type in. With more than one, a globe key next to the space bar switches between them.",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+        com.sappa.plume.data.TypingLanguages.all.forEach { l ->
+            val checked = l.id in on
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable {
+                val next = if (checked) on - l.id else on + l.id
+                if (next.isNotEmpty()) langs.value = com.sappa.plume.data.TypingLanguages.all.map { it.id }.filter { it in next }.joinToString(",")
+            }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(l.name, fontSize = 16.sp)
+                    Text(when (l.id) {
+                        "hi" -> "Type \"namaste aap kaise hain\" and get नमस्ते आप कैसे हैं"
+                        "te" -> "Type \"meeru ela unnaru\" and get మీరు ఎలా ఉన్నారు"
+                        else -> "Suggestions, autocorrect, swipe typing and next-word"
+                    }, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Checkbox(checked = checked, onCheckedChange = null)
+            }
+        }
+    }
+    Section("How Hindi and Telugu typing works") {
+        Text("Type the word as it sounds in English letters. The word appears in Hindi or Telugu as you type, and other spellings show above the keys. " +
+            "Tap the English word on the right to keep English (mixed typing); common English words like \"phone\" or \"ok\" stay English on their own. " +
+            "Plume remembers the spelling you pick. Everything works offline.",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp))
+    }
+}
+
+@Composable
 private fun DictionaryPage(prefs: Prefs) {
     val ctx = LocalContext.current
     val dict = remember { Dictionary.get(ctx) }
@@ -1131,7 +1168,7 @@ private fun AboutPage() {
             fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Section("Open-source licences") {
-        Text("Icons: Material Icons by Google, Apache License 2.0.\nWord list: wordfreq by Robyn Speer, data under CC BY-SA 4.0. Next-word data: word-pair counts from Peter Norvig's ngrams.\nSpeech: sherpa-onnx (Apache 2.0) with Kroko (Banafo), NVIDIA Nemotron, Moonshine, Whisper, Parakeet, Qwen3-ASR and Omnilingual models under their own open licences.\nAI correction: llama.cpp (MIT) with Qwen 2.5 models (Qwen licence / Apache 2.0).",
+        Text("Icons: Material Icons by Google, Apache License 2.0.\nWord lists: wordfreq by Robyn Speer (English and Hindi, CC BY-SA 4.0); Telugu words from FrequencyWords by Hermit Dave (CC BY-SA 4.0). Emoji keywords: Unicode CLDR (Unicode licence). Next-word data: word-pair counts from Peter Norvig's ngrams.\nSpeech: sherpa-onnx (Apache 2.0) with Kroko (Banafo), NVIDIA Nemotron, Moonshine, Whisper, Parakeet, Qwen3-ASR and Omnilingual models under their own open licences.\nAI correction: llama.cpp (MIT) with Qwen 2.5 models (Qwen licence / Apache 2.0).",
             fontSize = 13.5.sp, modifier = Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         ActionRow("wordfreq on GitHub") {
             runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/rspeer/wordfreq"))) }

@@ -56,7 +56,7 @@ object ModelStore {
     }
 
     // Small files that hold the user's own data: learned words, shortcuts and the lists of added models.
-    private val dataFiles = listOf("learned_words.txt", "learned_pairs.txt", "shortcuts.tsv", "models/custom.tsv", "ai/custom.tsv")
+    private val dataFiles = listOf("learned_words.txt", "learned_pairs.txt", "shortcuts.tsv", "translit_hi.tsv", "translit_te.tsv", "models/custom.tsv", "ai/custom.tsv")
 
     private fun writeDoc(context: Context, dir: DocumentFile, name: String, bytes: ByteArray) {
         dir.findFile(name)?.delete()
@@ -112,7 +112,7 @@ object ModelStore {
             context.contentResolver.openInputStream(doc.uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } }
         }
         SpeechModels.init(context); AiModels.init(context)
-        Shortcuts.reload()
+        Shortcuts.reload(); TypingLanguages.reload()
         Dictionary.get(context).reload()
         return true
     }

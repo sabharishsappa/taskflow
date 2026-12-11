@@ -216,6 +216,7 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
                 KeyType.DELETE -> drawIcon(canvas, R.drawable.ic_backspace, cx, cy, fg, 22f)
                 KeyType.ENTER -> drawIcon(canvas, enterIcon, cx, cy, fg, 23f)
                 KeyType.EMOJI -> drawIcon(canvas, R.drawable.ic_sentiment_satisfied, cx, cy, fg, 22f)
+                KeyType.LANG -> drawIcon(canvas, R.drawable.ic_language, cx, cy, fg, 22f)
                 KeyType.SPACE -> {
                     if (layout.kind == Layout.Kind.ALPHA && spaceLabel.isNotEmpty()) {
                         hintPaint.color = t.hint; hintPaint.textSize = sp(12.5f)

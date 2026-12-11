@@ -33,6 +33,8 @@ import com.sappa.plume.data.Dictionary
 import com.sappa.plume.data.Emoji
 import com.sappa.plume.data.EmojiSearch
 import com.sappa.plume.data.Shortcuts
+import com.sappa.plume.data.Translit
+import com.sappa.plume.data.TypingLanguages
 import com.sappa.plume.data.KbTheme
 import com.sappa.plume.data.Prefs
 import com.sappa.plume.settings.SettingsActivity
@@ -110,7 +112,8 @@ class PlumeInputMethodService : InputMethodService(),
     private var viewDirty = true
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key != Prefs.ONE_HANDED && key != "emoji_recents" && key?.startsWith("voice") != true &&
-            key != Prefs.AI_MODEL && key != Prefs.AI_VOICE_TIDY) viewDirty = true
+            key != Prefs.AI_MODEL && key != Prefs.AI_VOICE_TIDY && key != Prefs.CURRENT_LANG) viewDirty = true
+        if (key == Prefs.LANGUAGES) TypingLanguages.preload(this, prefs.languages)
         if (key == Prefs.VOICE_ENABLED) viewDirty = true
     }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
@@ -131,6 +134,7 @@ class PlumeInputMethodService : InputMethodService(),
         SpeechModels.init(this); AiModels.init(this)
         dict = Dictionary.get(this).also { it.loadAsync() }
         Thread({ EmojiSearch.forWord(this, "pizza") }, "emoji-index").apply { priority = Thread.MIN_PRIORITY }.start()
+        TypingLanguages.preload(this, prefs.languages)
         clips = ClipStore.get(this)
         voice = VoiceInput(this, prefs, this)
         prefs.sp.registerOnSharedPreferenceChangeListener(prefListener)
@@ -168,7 +172,7 @@ class PlumeInputMethodService : InputMethodService(),
             it.listener = this
             it.keyBorders = prefs.keyBorders
             it.popupOnPress = prefs.popupOnPress
-            it.glideEnabled = prefs.glide
+            it.glideEnabled = prefs.glide && translitScript == null
             it.longPressMs = prefs.longPressMs.toLong()
             it.heightScale = prefs.keyHeightPct / 100f
             it.oneHanded = prefs.oneHanded
@@ -210,7 +214,7 @@ class PlumeInputMethodService : InputMethodService(),
         if (panel != Panel.KEYS) showPanel(Panel.KEYS)
         kb.layout = baseLayout()
         kb.enterIcon = enterIconFor(info)
-        kb.spaceLabel = "English"
+        applyLanguage()
         updateShift()
         showToolbar()
         styleNavBar()
@@ -277,7 +281,7 @@ class PlumeInputMethodService : InputMethodService(),
     private fun baseLayout(): Layout = when (numericField) {
         Layout.Kind.NUMPAD -> Layouts.numpad(false)
         Layout.Kind.PHONE -> Layouts.numpad(true)
-        else -> Layouts.alpha(prefs.numberRow, prefs.symbolHints, prefs.showEmojiKey, fieldKind)
+        else -> Layouts.alpha(prefs.numberRow, prefs.symbolHints, prefs.showEmojiKey, fieldKind, prefs.languages.size > 1)
     }
 
     private fun showPanel(p: Panel) {
@@ -382,6 +386,15 @@ class PlumeInputMethodService : InputMethodService(),
             KeyType.TO_MORE -> { kb.layout = Layouts.moreSymbols(prefs.showEmojiKey, fieldKind) }
             KeyType.TO_ALPHA -> { kb.layout = baseLayout(); updateShift() }
             KeyType.EMOJI -> { commitComposing(false); showPanel(Panel.EMOJI) }
+            KeyType.LANG -> {
+                // Next typing language (English, Hindi, Telugu…).
+                commitComposing(autocorrect = true)
+                val langs = prefs.languages
+                val next = langs[(langs.indexOf(prefs.currentLanguage) + 1) % langs.size]
+                prefs.put(Prefs.CURRENT_LANG, next)
+                applyLanguage()
+                updateShift(); updateSuggestions()
+            }
         }
     }
 
@@ -400,7 +413,7 @@ class PlumeInputMethodService : InputMethodService(),
             while (touchTrail.size < composing.length) touchTrail.add(null)
             touchTrail.add(if (text.length == 1) kb.lastTap else null)
             composing.append(text)
-            ic.setComposingText(composing, 1)
+            ic.setComposingText(composingView(), 1)
             pickedSuggestion = false
             updateSuggestions()
             return
@@ -477,7 +490,7 @@ class PlumeInputMethodService : InputMethodService(),
         }
         if (composing.isNotEmpty()) {
             composing.setLength(composing.length - 1)
-            if (composing.isEmpty()) ic.commitText("", 1) else ic.setComposingText(composing, 1)
+            if (composing.isEmpty()) ic.commitText("", 1) else ic.setComposingText(composingView(), 1)
             updateSuggestions()
             updateShift()
             return
@@ -497,6 +510,12 @@ class PlumeInputMethodService : InputMethodService(),
         val ic = currentInputConnection ?: return
         val typed = composing.toString()
         var out = typed
+        val script = translitScript
+        if (script != null && !glidedWord) {
+            ic.commitText(translitChoice(script, typed), 1)
+            composing.setLength(0); touchTrail.clear(); glidedWord = false
+            return
+        }
         val prev = previousWord(typed.length)
         if (autocorrect && autoCorrectAllowed && prefs.autoCorrect && !glidedWord) {
             val best = dict.suggest(typed, 3, prev, trailFor(typed)).firstOrNull { it.isCorrection }
@@ -532,6 +551,7 @@ class PlumeInputMethodService : InputMethodService(),
     private fun updateShift() {
         if (!::kb.isInitialized) return
         if (shift == ShiftState.LOCKED || kb.layout.kind != Layout.Kind.ALPHA) return
+        if (translitScript != null) { shift = ShiftState.OFF; kb.shift = shift; return }
         val ic = currentInputConnection
         val info = currentInputEditorInfo
         val caps = prefs.autoCap && autoCapAllowed && ic != null && info != null &&
@@ -559,6 +579,17 @@ class PlumeInputMethodService : InputMethodService(),
         emojiQuery?.let { showEmojiResults(it.toString()); return }
         shortcutShown = false; emojiSlot = -1
         if (!suggestionsAllowed) { displayed = emptyList(); showToolbar(); return }
+        val script = translitScript
+        if (script != null) {
+            if (composing.isEmpty()) { displayed = emptyList(); showToolbar(); return }
+            val typed = composing.toString()
+            val cands = TypingLanguages.candidates(this, script, typed)
+            val choice = translitChoice(script, typed)
+            // Script spellings first, the English letters as typed last (for mixed typing).
+            displayed = (cands.take(3) + typed).distinct()
+            strip.showSuggestions(displayed, displayed.indexOf(choice))
+            return
+        }
         if (composing.isEmpty()) { showPredictions(); return }
         val typed = composing.toString()
         val list = dict.suggest(typed, 3, previousWord(typed.length), trailFor(typed))
@@ -599,6 +630,40 @@ class PlumeInputMethodService : InputMethodService(),
     // Shortcuts and emoji
     // ------------------------------------------------------------------------------------------
 
+    // ------------------------------------------------------------------------------------------
+    // Typing languages: Hindi / Telugu from English letters
+    // ------------------------------------------------------------------------------------------
+
+    private var language = TypingLanguages.all[0]
+    /** Script to type in, or null for English (also null in fields without suggestions). */
+    private val translitScript: Translit.Script? get() = if (suggestionsAllowed && emojiQuery == null) language.script else null
+
+    private fun applyLanguage() {
+        language = TypingLanguages.byId(prefs.currentLanguage)
+        if (!::kb.isInitialized) return
+        kb.spaceLabel = if (prefs.languages.size > 1 || language.script != null) language.spaceLabel else "English"
+        kb.glideEnabled = prefs.glide && translitScript == null
+        kb.invalidate()
+    }
+
+    /** What the word being typed shows as in the text field: the script spelling while typing Hindi/Telugu. */
+    private fun composingView(): CharSequence {
+        val script = translitScript ?: return composing
+        return translitChoice(script, composing.toString())
+    }
+
+    /** The spelling space will type: a known Hindi/Telugu word, else a common English word as typed
+     *  (mixed typing: "phone", "ok"), else the phonetic spelling. */
+    private fun translitChoice(script: Translit.Script, latin: String): String {
+        TypingLanguages.picked(this, script, latin)?.let { return it }
+        val cands = TypingLanguages.candidates(this, script, latin)
+        val best = cands.firstOrNull() ?: return latin
+        if (best == latin) return latin
+        if (TypingLanguages.isWord(this, script, best)) return best
+        if (latin.length > 1 && dict.isKnown(latin)) return latin
+        return best
+    }
+
     private var shortcutShown = false
     private var emojiSlot = -1
     /** Non-null while searching emoji: letters typed on the keys go into this query, not the app. */
@@ -608,15 +673,15 @@ class PlumeInputMethodService : InputMethodService(),
         commitComposing(false)
         showPanel(Panel.KEYS)
         emojiQuery = StringBuilder()
-        kb.layout = Layouts.alpha(prefs.numberRow, prefs.symbolHints, prefs.showEmojiKey, fieldKind)
+        kb.layout = Layouts.alpha(prefs.numberRow, prefs.symbolHints, prefs.showEmojiKey, fieldKind, prefs.languages.size > 1)
         shift = ShiftState.OFF; kb.shift = shift
         updateSuggestions()
     }
 
     private fun showEmojiResults(q: String) {
-        val results = if (q.isBlank()) Emoji.recents(this).take(6) else EmojiSearch.search(this, q, 6)
+        val results = if (q.isBlank()) Emoji.recents(this).take(5) else EmojiSearch.search(this, q, 5)
         displayed = listOf("") + results
-        val label = if (q.isEmpty()) "🔍 Search emoji" else "🔍 $q"
+        val label = if (q.isEmpty()) "🔍 Search" else "$q|"
         strip.showSuggestions(listOf(label) + results.ifEmpty { listOf("No match") }, 0)
     }
 
@@ -693,6 +758,17 @@ class PlumeInputMethodService : InputMethodService(),
             pickedSuggestion = true; lastAutoCorrect = null
             updateShift(); updateSuggestions()
             return
+        }
+        translitScript?.let { script ->
+            if (composing.isNotEmpty()) {
+                val latin = composing.toString()
+                if (index != 0 || actual == latin) TypingLanguages.remember(this, script, latin, actual)
+                ic.commitText("$actual ", 1)
+                composing.setLength(0); touchTrail.clear(); glidedWord = false
+                pickedSuggestion = true; lastAutoCorrect = null
+                updateShift(); updateSuggestions()
+                return
+            }
         }
         if (shortcutShown && index == 0) {
             ic.commitText("$actual ", 1)

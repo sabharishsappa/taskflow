@@ -57,6 +57,7 @@ for g in "${groups[@]}"; do
       T2:*) tap_text "$(echo ${c#T2:} | tr '_' ' ')" 2; sleep 1.5 ;;
       T:*) tap_text "$(echo ${c#T:} | tr '_' ' ')"; sleep 1.5 ;;
       A:*) adb shell am start -S -n $PKG/.settings.SettingsActivity; sleep 4 ;;
+      P:*) adb shell am start -n $PKG/.settings.SettingsActivity --es page ${c#P:}; sleep 3 ;;
       G:*) # swipe through points x,y/x,y/... with smooth moves
         pts=(${c#G:}); IFS='/' read -ra pts <<< "${c#G:}"
         cmd="input motionevent DOWN ${pts[0]/,/ }"

@@ -1,6 +1,6 @@
 package com.sappa.plume.ime
 
-enum class KeyType { CHAR, SHIFT, DELETE, ENTER, SPACE, TO_SYMBOLS, TO_ALPHA, TO_MORE, EMOJI, TEXT }
+enum class KeyType { CHAR, SHIFT, DELETE, ENTER, SPACE, TO_SYMBOLS, TO_ALPHA, TO_MORE, EMOJI, TEXT, LANG }
 
 /**
  * One key. [text] is what gets typed (for CHAR/TEXT keys); [popup] holds long-press alternatives,
@@ -52,7 +52,7 @@ object Layouts {
         return Key(c, popup = alts, hint = hint)
     }
 
-    fun alpha(numberRow: Boolean, symbolHints: Boolean, emojiKey: Boolean, field: FieldKind): Layout {
+    fun alpha(numberRow: Boolean, symbolHints: Boolean, emojiKey: Boolean, field: FieldKind, langKey: Boolean = false): Layout {
         val rows = mutableListOf<KeyRow>()
         if (numberRow) {
             rows += KeyRow(digitHints.map { d ->
@@ -74,11 +74,11 @@ object Layouts {
                 "zxcvbnm".mapIndexed { i, c -> letter(c.toString(), if (symbolHints) row3Hints[i] else null) } +
                 listOf(Key("del", KeyType.DELETE, 1.5f))
         )
-        rows += bottomRow("?123", KeyType.TO_SYMBOLS, emojiKey, field)
+        rows += bottomRow("?123", KeyType.TO_SYMBOLS, emojiKey, field, langKey)
         return Layout(rows, Layout.Kind.ALPHA)
     }
 
-    private fun bottomRow(switchLabel: String, switchType: KeyType, emojiKey: Boolean, field: FieldKind): KeyRow {
+    private fun bottomRow(switchLabel: String, switchType: KeyType, emojiKey: Boolean, field: FieldKind, langKey: Boolean = false): KeyRow {
         val comma = when (field) {
             FieldKind.EMAIL -> Key("@", popup = listOf(",", "_", "-"))
             FieldKind.URL -> Key("/", popup = listOf(",", ":", "_", "-"))
@@ -89,8 +89,10 @@ object Layouts {
             else -> Key(".", popup = listOf(".com", ".in", ".org", ".net", ".co", "?", "!"))
         }
         val keys = mutableListOf(Key(switchLabel, switchType, 1.5f), comma)
+        // Language switch (only when more than one typing language is turned on).
+        if (langKey) keys += Key("lang", KeyType.LANG)
         if (emojiKey) keys += Key("emoji", KeyType.EMOJI)
-        keys += Key("space", KeyType.SPACE, if (emojiKey) 4f else 5f, text = " ")
+        keys += Key("space", KeyType.SPACE, 5f - (if (emojiKey) 1f else 0f) - (if (langKey) 1f else 0f), text = " ")
         keys += period
         keys += Key("enter", KeyType.ENTER, 1.5f)
         return KeyRow(keys)

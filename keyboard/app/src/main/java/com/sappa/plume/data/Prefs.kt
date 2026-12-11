@@ -38,6 +38,9 @@ class Prefs(context: Context) {
     val doubleSpacePeriod get() = b(DOUBLE_SPACE, true)
     val learnWords get() = b(LEARN_WORDS, true)
     val emojiSuggest get() = b(EMOJI_SUGGEST, true)
+    /** Typing languages turned on: "en", "hi" (Hindi from English letters), "te" (Telugu from English letters). */
+    val languages get() = s(LANGUAGES, "en").split(',').filter { it in setOf("en", "hi", "te") }.ifEmpty { listOf("en") }
+    val currentLanguage get() = s(CURRENT_LANG, "en").takeIf { it in languages } ?: languages.first()
 
     // AI correction
     val aiModel get() = s(AI_MODEL, "qwen2.5-1.5b")
@@ -108,6 +111,8 @@ class Prefs(context: Context) {
         const val DOUBLE_SPACE = "double_space"
         const val LEARN_WORDS = "learn_words"
         const val EMOJI_SUGGEST = "emoji_suggest"
+        const val LANGUAGES = "languages"
+        const val CURRENT_LANG = "current_lang"
         const val CLIPBOARD = "clipboard_history"
         const val AI_MODEL = "ai_model"
         const val AI_CLOUD = "ai_cloud"
