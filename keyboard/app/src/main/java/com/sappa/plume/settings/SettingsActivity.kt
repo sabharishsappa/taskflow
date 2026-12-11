@@ -782,6 +782,7 @@ private fun ModelStorageSection() {
     val backup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let { ModelStore.backup(ctx, it) } }
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let { ModelStore.restore(ctx, it) } }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { ModelStore.importFile(ctx, it) } }
+    val voiceExport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let { com.sappa.plume.data.VoiceExport.export(ctx, it) } }
     Section("Save & restore models") {
         Text("Download each model only once. Back up your models to a folder on the phone (for example Download), and restore them after reinstalling Plume, or on another phone.",
             fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
@@ -789,6 +790,7 @@ private fun ModelStorageSection() {
             Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
         }
         if (!busy) {
+            ActionRow("Export everything for Plume Voice", "Settings, API keys and all models into \"${com.sappa.plume.data.VoiceExport.FOLDER}\". Pick the Download folder") { voiceExport.launch(null) }
             ActionRow("Back up models to a folder", "Copies all downloaded speech and AI models into \"${ModelStore.FOLDER}\"") { backup.launch(null) }
             ActionRow("Restore models from a folder", "Pick the \"${ModelStore.FOLDER}\" folder (or the folder that holds it)") { restore.launch(null) }
             ActionRow("Import a model file", "A .tar.bz2 speech model or Qwen 2.5 .gguf file you downloaded or copied from a computer") { importer.launch(arrayOf("*/*")) }

@@ -27,7 +27,9 @@ object ModelStore {
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-    private fun run(name: String, block: () -> String) {
+    internal fun setStatus(text: String?) { _status.value = text }
+
+    internal fun run(name: String, block: () -> String) {
         if (_busy.value) return
         _busy.value = true
         Thread({
@@ -57,6 +59,14 @@ object ModelStore {
     fun backup(context: Context, tree: Uri) = run("backup") {
         val picked = DocumentFile.fromTreeUri(context, tree) ?: error("folder not available")
         val root = if (picked.name == FOLDER) picked else picked.dir(FOLDER)
+        val count = backupInto(context, root)
+        if (count == 0) "No downloaded models to back up yet" else "Backed up $count model${if (count > 1) "s" else ""} to \"$FOLDER\""
+    }
+
+    internal fun subdir(parent: DocumentFile, name: String) = parent.dir(name)
+
+    /** Copies every downloaded model into [root] (speech/<id>/… and ai/<id>.gguf). Returns how many. */
+    internal fun backupInto(context: Context, root: DocumentFile): Int {
         var count = 0
         for (m in SpeechModels.all) {
             if (!SpeechModels.isInstalled(context, m)) continue
@@ -86,13 +96,19 @@ object ModelStore {
             }
             count++
         }
-        if (count == 0) "No downloaded models to back up yet" else "Backed up $count model${if (count > 1) "s" else ""} to \"$FOLDER\""
+        return count
     }
 
     /** Copies models back from a backup folder (the "Plume models" folder or the folder holding it). */
     fun restore(context: Context, tree: Uri) = run("restore") {
         val picked = DocumentFile.fromTreeUri(context, tree) ?: error("folder not available")
         val root = picked.findFile(FOLDER)?.takeIf { it.isDirectory } ?: picked
+        val count = restoreFrom(context, root)
+        if (count == 0) "No Plume models found in that folder" else "Restored $count model${if (count > 1) "s" else ""}. No download needed"
+    }
+
+    /** Copies models back from [root] (a backup folder). Models already on the phone are skipped. */
+    internal fun restoreFrom(context: Context, root: DocumentFile): Int {
         var count = 0
         root.findFile("speech")?.let { speech ->
             for (m in SpeechModels.all) {
@@ -128,7 +144,7 @@ object ModelStore {
             val name = doc.name ?: continue
             if (doc.isFile && importByName(context, doc.uri, name, doc.length(), skipInstalled = true)) count++
         }
-        if (count == 0) "No Plume models found in that folder" else "Restored $count model${if (count > 1) "s" else ""}. No download needed"
+        return count
     }
 
     /** Imports one file: a speech model archive (.tar.bz2) or a correction model (.gguf). */
