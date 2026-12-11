@@ -1,6 +1,7 @@
 # name:x,y x,y  (one screenshot per line). H:=hold, T:=tap text (_ for space), T2:=2nd match, K:=keyevent, W:=wait, S:=swipe up to y
 typing:646,1903 274,1760 965,1903 912,1760
 autocorrect:593,2186 805,1760 593,2186 114,1903 858,2045
+glide:593,2186 G:486,1760/646,1903/274,1760 G:167,1760/912,1760/379,1760/965,1903/326,1903 W:1
 symbols:88,2186
 popup:88,2186 H:274,1760
 emoji:W:3 326,2186

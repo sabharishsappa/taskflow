@@ -350,6 +350,8 @@ private fun HomePage(prefs: Prefs, tick: Int, open: (String) -> Unit) {
                     modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 2.dp))
                 SwitchRow("Autocorrect", "Fix typos as you type, using where your finger landed on the keys", boolPref(prefs, Prefs.AUTO_CORRECT, true))
                 SwitchRow("Next-word suggestions", "Suggests the next word before you start typing it", boolPref(prefs, Prefs.NEXT_WORD, true))
+                SwitchRow("Swipe typing", "Slide your finger across the letters to type a word", boolPref(prefs, Prefs.GLIDE, true))
+                SwitchRow("Auto-start mic", "On: starts listening as soon as you tap a text box. Off: listens only when you tap the mic", boolPref(prefs, Prefs.VOICE_AUTO_START, false))
                 SwitchRow("Auto punctuation", "Full stops, commas and question marks in voice typing", boolPref(prefs, Prefs.VOICE_AUTO_PUNCT, true))
                 SwitchRow("Double-space full stop", "Tap space twice to end a sentence", boolPref(prefs, Prefs.DOUBLE_SPACE, true))
                 SwitchRow("AI polishes what you say", "Rewrites each finished spoken sentence in place when it finds a better version", boolPref(prefs, Prefs.AI_VOICE_TIDY, true))
@@ -564,6 +566,7 @@ private fun VoicePage(prefs: Prefs, tick: Int) {
 
     Section("Language") {
         SwitchRow("Voice typing", "Show the mic icon on the keyboard", enabled)
+        SwitchRow("Auto-start mic", "On: starts listening as soon as you tap a text box, so you can just speak. Off: listens only when you tap the mic", boolPref(prefs, Prefs.VOICE_AUTO_START, false), enabled.value)
         ChoiceRow("Language", strPref(prefs, Prefs.VOICE_LANG, ""), Languages.all)
         ChoiceRow("Second language", strPref(prefs, Prefs.VOICE_LANG2, ""), listOf("" to "None") + Languages.all.drop(1))
         Text("Long-press the mic to switch between your two languages. On-phone, only Whisper models use the language setting; English models always hear English.",
@@ -826,6 +829,7 @@ private fun CorrectionPage(prefs: Prefs) {
     var cleared by remember { mutableStateOf(false) }
     Section("Suggestions") {
         SwitchRow("Show suggestions", "Word suggestions above the keys", boolPref(prefs, Prefs.SUGGESTIONS, true))
+        SwitchRow("Swipe typing", "Slide your finger from letter to letter to type a word; a trail follows your finger and other guesses appear above the keys", boolPref(prefs, Prefs.GLIDE, true))
         SwitchRow("Next-word suggestions", "After a space, suggests the word you're most likely to type next, and learns your own phrases", boolPref(prefs, Prefs.NEXT_WORD, true))
         SwitchRow("Autocorrect", "Fix typos when you press space or punctuation. Uses where your finger landed to pick the right word. Press delete right after to undo", boolPref(prefs, Prefs.AUTO_CORRECT, true))
         SwitchRow("Learn new words", "Remembers words you type, on this phone only", boolPref(prefs, Prefs.LEARN_WORDS, true))

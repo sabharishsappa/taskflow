@@ -57,6 +57,15 @@ for g in "${groups[@]}"; do
       T2:*) tap_text "$(echo ${c#T2:} | tr '_' ' ')" 2; sleep 1.5 ;;
       T:*) tap_text "$(echo ${c#T:} | tr '_' ' ')"; sleep 1.5 ;;
       A:*) adb shell am start -S -n $PKG/.settings.SettingsActivity; sleep 4 ;;
+      G:*) # swipe through points x,y/x,y/... with smooth moves
+        pts=(${c#G:}); IFS='/' read -ra pts <<< "${c#G:}"
+        cmd="input motionevent DOWN ${pts[0]/,/ }"
+        for ((q=1; q<${#pts[@]}; q++)); do
+          IFS=',' read -r ax ay <<< "${pts[q-1]}"; IFS=',' read -r bx by <<< "${pts[q]}"
+          for st in 1 2 3 4 5 6; do cmd="$cmd; input motionevent MOVE $((ax+(bx-ax)*st/6)) $((ay+(by-ay)*st/6))"; done
+        done
+        IFS=',' read -r lx ly <<< "${pts[-1]}"; cmd="$cmd; input motionevent UP $lx $ly"
+        adb shell "$cmd"; sleep 1 ;;
       K:*) adb shell input keyevent ${c#K:}; sleep 1 ;;
       W:*) sleep ${c#W:} ;;
       S:*) adb shell input swipe 540 1900 540 ${c#S:} 400; sleep 1 ;;

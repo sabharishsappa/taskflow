@@ -122,6 +122,90 @@ class Dictionary private constructor(private val appContext: Context) {
         return if (isNeighbour(typed, intended)) 4.0 else 8.0
     }
 
+    /**
+     * Swipe typing: the words whose key-to-key path best matches the traced [path].
+     * Words must start near where the finger went down, end near where it lifted, and pass close to
+     * each of their letters in order; then the path shape, word frequency and the previous word decide.
+     */
+    fun glide(path: List<android.graphics.PointF>, keys: Map<Char, android.graphics.PointF>, keyW: Float,
+              prev: String? = null, limit: Int = 4): List<String> {
+        if (!loaded || path.size < 2 || keys.isEmpty()) return emptyList()
+        fun near(pt: android.graphics.PointF, r: Float) = keys.filter { (_, c) -> kotlin.math.hypot(c.x - pt.x, c.y - pt.y) < r * keyW }.keys
+        val starts = near(path.first(), 0.9f)
+        val ends = near(path.last(), 0.9f)
+        if (starts.isEmpty() || ends.isEmpty()) return emptyList()
+        val userLen = pathLength(path)
+        val user = resample(path, 40)
+        val arr = synchronized(this) { sorted }
+        val scored = ArrayList<Pair<String, Double>>()
+        for (start in starts) {
+            var i = lowerBound(arr, start.toString())
+            while (i < arr.size && arr[i][0] == start) {
+                val word = arr[i++]
+                val letters = word.filter { it != '\'' && it != '-' }
+                if (letters.length < 2 || letters.last() !in ends) continue
+                // Collapse double letters ("hello" -> h e l o) for the key path.
+                val pts = ArrayList<android.graphics.PointF>(letters.length)
+                var ok = true
+                var lastCh = ' '
+                for (ch in letters) {
+                    if (ch == lastCh) continue
+                    val c = keys[ch]; if (c == null) { ok = false; break }
+                    pts += c; lastCh = ch
+                }
+                if (!ok) continue
+                val idealLen = pathLength(pts)
+                if (pts.size > 1 && (userLen < idealLen * 0.45f || userLen > idealLen * 2.6f + keyW)) continue
+                // Every letter must lie near the path, in order.
+                var j = 0
+                for (c in pts) {
+                    var found = -1
+                    while (j < path.size) {
+                        if (kotlin.math.hypot(path[j].x - c.x, path[j].y - c.y) < keyW * 0.95f) { found = j; break }
+                        j++
+                    }
+                    if (found < 0) { ok = false; break }
+                }
+                if (!ok) continue
+                val ideal = if (pts.size == 1) List(40) { pts[0] } else resample(pts, 40)
+                var d = 0.0
+                for (k in 0 until 40) d += kotlin.math.hypot((user[k].x - ideal[k].x).toDouble(), (user[k].y - ideal[k].y).toDouble())
+                d /= 40 * keyW
+                val s = -d * 30 + score(word) + contextBoost(prev, word)
+                scored += word to s
+            }
+        }
+        return scored.sortedByDescending { it.second }.map { it.first }.distinct().take(limit)
+    }
+
+    private fun pathLength(p: List<android.graphics.PointF>): Float {
+        var l = 0f
+        for (i in 1 until p.size) l += kotlin.math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y)
+        return l
+    }
+
+    private fun resample(p: List<android.graphics.PointF>, n: Int): List<android.graphics.PointF> {
+        val total = pathLength(p)
+        if (total <= 0f) return List(n) { p[0] }
+        val step = total / (n - 1)
+        val out = ArrayList<android.graphics.PointF>(n)
+        out += p[0]
+        var acc = 0f
+        var i = 1
+        var prevPt = p[0]
+        while (i < p.size && out.size < n) {
+            val cur = p[i]
+            val seg = kotlin.math.hypot(cur.x - prevPt.x, cur.y - prevPt.y)
+            if (acc + seg >= step && seg > 0f) {
+                val t = (step - acc) / seg
+                val q = android.graphics.PointF(prevPt.x + t * (cur.x - prevPt.x), prevPt.y + t * (cur.y - prevPt.y))
+                out += q; prevPt = q; acc = 0f
+            } else { acc += seg; prevPt = cur; i++ }
+        }
+        while (out.size < n) out += p.last()
+        return out
+    }
+
     /** Up to [limit] completions/corrections for the word being typed. */
     fun suggest(typed: String, limit: Int = 3, prev: String? = null, touches: List<Map<Char, Float>?>? = null): List<Suggestion> {
         if (!loaded || typed.isEmpty()) return emptyList()

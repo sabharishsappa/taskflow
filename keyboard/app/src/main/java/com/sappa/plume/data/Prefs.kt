@@ -48,6 +48,8 @@ class Prefs(context: Context) {
 
     // Voice typing
     val voiceEnabled get() = b(VOICE_ENABLED, true)
+    val voiceAutoStart get() = b(VOICE_AUTO_START, false)
+    val glide get() = b(GLIDE, true)
     /** "offline" = open-source model on the phone, "online" = the phone's speech service. */
     val voiceEngine get() = s(VOICE_ENGINE, "offline")
     val voiceModel get() = s(VOICE_MODEL, com.sappa.plume.voice.SpeechModels.DEFAULT_ID)
@@ -100,6 +102,8 @@ class Prefs(context: Context) {
         const val AI_VOICE_TIDY = "ai_voice_polish"
         const val AI_FIX_BUTTON = "ai_fix_button"
         const val VOICE_ENABLED = "voice_enabled"
+        const val VOICE_AUTO_START = "voice_auto_start"
+        const val GLIDE = "glide_typing"
         const val VOICE_ENGINE = "voice_engine"
         const val VOICE_MODEL = "voice_model"
         const val VOICE_LANG = "voice_lang"

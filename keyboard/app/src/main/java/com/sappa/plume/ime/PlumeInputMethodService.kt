@@ -62,7 +62,12 @@ class PlumeInputMethodService : InputMethodService(),
     // Text field state
     private var fieldKind = FieldKind.TEXT
     private var suggestionsAllowed = true
+    /** Autocorrect is off in fields that ask for no suggestions (names, codes), but suggestions still show. */
+    private var autoCorrectAllowed = true
+    /** The word being composed came from swipe typing (no autocorrect; delete removes it whole). */
+    private var glidedWord = false
     private var autoCapAllowed = true
+    private var textFieldForVoice = false
     private var numericField: Layout.Kind? = null
     private var enterAction = EditorInfo.IME_ACTION_NONE
     private var selStart = 0
@@ -156,6 +161,7 @@ class PlumeInputMethodService : InputMethodService(),
             it.listener = this
             it.keyBorders = prefs.keyBorders
             it.popupOnPress = prefs.popupOnPress
+            it.glideEnabled = prefs.glide
             it.longPressMs = prefs.longPressMs.toLong()
             it.heightScale = prefs.keyHeightPct / 100f
             it.oneHanded = prefs.oneHanded
@@ -200,6 +206,11 @@ class PlumeInputMethodService : InputMethodService(),
         updateShift()
         showToolbar()
         styleNavBar()
+        glidedWord = false
+        // Auto-start voice: listen as soon as a text box is opened (setting), otherwise only on a mic tap.
+        if (prefs.voiceEnabled && prefs.voiceAutoStart && textFieldForVoice && !listening && voice.hasPermission()) {
+            main.postDelayed({ if (!listening && isInputViewShown && prefs.voiceAutoStart) onMic() }, 350)
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -233,8 +244,11 @@ class PlumeInputMethodService : InputMethodService(),
         val password = variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
             variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
             variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
-        suggestionsAllowed = cls == InputType.TYPE_CLASS_TEXT && !password && fieldKind == FieldKind.TEXT &&
-            (flags and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0 && prefs.suggestions
+        // Many apps mark ordinary text boxes "no suggestions" or "visible password"; like Gboard, still suggest there.
+        val realPassword = variation == InputType.TYPE_TEXT_VARIATION_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+        suggestionsAllowed = cls == InputType.TYPE_CLASS_TEXT && !realPassword && fieldKind == FieldKind.TEXT && prefs.suggestions
+        autoCorrectAllowed = suggestionsAllowed && !password && (flags and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0
+        textFieldForVoice = cls == InputType.TYPE_CLASS_TEXT && !password
         autoCapAllowed = cls == InputType.TYPE_CLASS_TEXT && !password && fieldKind == FieldKind.TEXT
         enterAction = if ((info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0 ||
             (cls == InputType.TYPE_CLASS_TEXT && (flags and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0 &&
@@ -367,6 +381,9 @@ class PlumeInputMethodService : InputMethodService(),
 
     private fun typeText(text: String) {
         val ic = currentInputConnection ?: return
+        if (glidedWord && composing.isNotEmpty() && isWordChar(text)) {
+            commitComposing(false); ic.commitText(" ", 1)
+        }
         if (suggestionsAllowed && isWordChar(text)) {
             if (composing.isEmpty()) touchTrail.clear()
             while (touchTrail.size > composing.length) touchTrail.removeAt(touchTrail.size - 1)
@@ -442,6 +459,12 @@ class PlumeInputMethodService : InputMethodService(),
         }
         lastAutoCorrectArmed = false
         pickedSuggestion = false
+        if (glidedWord && composing.isNotEmpty()) {
+            composing.setLength(0); glidedWord = false
+            ic.commitText("", 1)
+            updateSuggestions(); updateShift()
+            return
+        }
         if (composing.isNotEmpty()) {
             composing.setLength(composing.length - 1)
             if (composing.isEmpty()) ic.commitText("", 1) else ic.setComposingText(composing, 1)
@@ -465,7 +488,7 @@ class PlumeInputMethodService : InputMethodService(),
         val typed = composing.toString()
         var out = typed
         val prev = previousWord(typed.length)
-        if (autocorrect && suggestionsAllowed && prefs.autoCorrect) {
+        if (autocorrect && autoCorrectAllowed && prefs.autoCorrect && !glidedWord) {
             val best = dict.suggest(typed, 3, prev, trailFor(typed)).firstOrNull { it.isCorrection }
             if (best != null && !best.word.equals(typed, ignoreCase = false)) {
                 out = best.word
@@ -478,6 +501,7 @@ class PlumeInputMethodService : InputMethodService(),
         if (prefs.learnWords && suggestionsAllowed) { dict.learn(out); prev?.takeIf { it.isNotEmpty() }?.let { dict.learnPair(it, out) } }
         composing.setLength(0)
         touchTrail.clear()
+        glidedWord = false
     }
 
     /** Where the finger landed for each letter of the word being typed (touch-aware correction). */
@@ -524,7 +548,7 @@ class PlumeInputMethodService : InputMethodService(),
         if (composing.isEmpty()) { showPredictions(); return }
         val typed = composing.toString()
         val list = dict.suggest(typed, 3, previousWord(typed.length), trailFor(typed))
-        val correction = if (prefs.autoCorrect) list.firstOrNull { it.isCorrection && it.word != typed } else null
+        val correction = if (prefs.autoCorrect && autoCorrectAllowed) list.firstOrNull { it.isCorrection && it.word != typed } else null
         val shownText: List<String>
         val bold: Int
         if (correction != null) {
@@ -600,6 +624,36 @@ class PlumeInputMethodService : InputMethodService(),
     // ------------------------------------------------------------------------------------------
     // Gestures
     // ------------------------------------------------------------------------------------------
+
+    override fun onGlide(path: List<android.graphics.PointF>, keys: Map<Char, android.graphics.PointF>, keyWidth: Float) {
+        val ic = currentInputConnection ?: return
+        fixVoiceLive()
+        // Finish the previous word and add a space, as Gboard does between swiped words.
+        val hadWord = composing.isNotEmpty()
+        commitComposing(autocorrect = !glidedWord && hadWord)
+        val before = ic.getTextBeforeCursor(1, 0)?.toString().orEmpty()
+        val prev = previousWord(0).takeIf { it != "" }
+        val words = dict.glide(path, keys, keyWidth, prev, 4)
+        if (words.isEmpty()) { feedback(null); return }
+        if (before.isNotEmpty() && !before[0].isWhitespace() && before[0] !in "([\"'") ic.commitText(" ", 1)
+        val upper = shift != ShiftState.OFF && kb.layout.kind == Layout.Kind.ALPHA
+        fun cased(w: String) = when {
+            shift == ShiftState.LOCKED -> w.uppercase()
+            upper -> w.replaceFirstChar { it.uppercase() }
+            else -> Dictionary.matchCase(w, w)
+        }
+        val best = cased(words[0])
+        composing.setLength(0); composing.append(best)
+        touchTrail.clear()
+        glidedWord = true
+        ic.setComposingText(composing, 1)
+        pickedSuggestion = false
+        if (shift == ShiftState.ON) { shift = ShiftState.OFF; kb.shift = shift }
+        // Alternatives in the strip: tap one to swap it in.
+        val alts = words.drop(1).map { cased(it) }
+        displayed = listOfNotNull(alts.getOrNull(0), best, alts.getOrNull(1))
+        if (::strip.isInitialized && panel == Panel.KEYS) strip.showSuggestions(displayed, displayed.indexOf(best))
+    }
 
     override fun onSpaceCursor(steps: Int) {
         fixVoiceLive()

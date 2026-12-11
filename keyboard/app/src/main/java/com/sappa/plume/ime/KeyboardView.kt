@@ -39,6 +39,8 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
         fun onDeleteSwipe(words: Int)
         fun onDeleteSwipeEnd(commit: Boolean)
         fun onOneHanded(action: OneHandedAction)
+        /** Swipe typing: the finger traced [path] across the letters; [keys] gives each letter's centre. */
+        fun onGlide(path: List<android.graphics.PointF>, keys: Map<Char, android.graphics.PointF>, keyWidth: Float) {}
     }
 
     enum class OneHandedAction { SWAP, EXIT }
@@ -64,6 +66,21 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
     var oneHanded = "off"
         set(v) { field = v; requestLayout(); computeBoxes() }
     var spaceLabel = "English"
+    /** Swipe (glide) typing on the letter layout. */
+    var glideEnabled = true
+
+    private val trail = ArrayList<android.graphics.PointF>()
+    private var trailAlpha = 0f
+    private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val fadeTrail = object : Runnable {
+        override fun run() {
+            trailAlpha -= 0.12f
+            if (trailAlpha <= 0f) { trailAlpha = 0f; trail.clear() } else mainHandler.postDelayed(this, 16)
+            invalidate()
+        }
+    }
 
     var layout: Layout = Layouts.alpha(false, true, true, FieldKind.TEXT)
         set(v) { field = v; computeBoxes(); requestLayout(); invalidate() }
@@ -234,6 +251,15 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
             drawIcon(canvas, R.drawable.ic_swap_horiz, scx, height * 0.33f, t.textFn, 26f)
             drawIcon(canvas, R.drawable.ic_open_with, scx, height * 0.66f, t.textFn, 24f)
         }
+        if (trail.size > 1 && trailAlpha > 0f) {
+            trailPaint.color = t.accent
+            trailPaint.alpha = (trailAlpha * 200).toInt()
+            trailPaint.strokeWidth = dp(5f)
+            val path = android.graphics.Path()
+            path.moveTo(trail[0].x, trail[0].y)
+            for (k in 1 until trail.size) path.lineTo(trail[k].x, trail[k].y)
+            canvas.drawPath(path, trailPaint)
+        }
     }
 
     private fun drawIcon(canvas: Canvas, res: Int, cx: Float, cy: Float, color: Int, sizeDp: Float) {
@@ -246,7 +272,7 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
 
     // ---- Touch ----
 
-    private enum class Mode { NORMAL, POPUP, SPACE_DRAG, DELETE_SWIPE, CONSUMED }
+    private enum class Mode { NORMAL, POPUP, SPACE_DRAG, DELETE_SWIPE, CONSUMED, GLIDE }
 
     private inner class Ptr(val id: Int, var box: Box?, val downX: Float, val downY: Float) {
         var mode = Mode.NORMAL
@@ -402,7 +428,18 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
                     mainHandler.removeCallbacks(p.repeat); p.mode = Mode.DELETE_SWIPE; p.lastWords = 0
                     listener?.onDeleteSwipe(0)
                 }
-                KeyType.CHAR, KeyType.TEXT -> {
+                KeyType.CHAR, KeyType.TEXT -> if (glideEnabled && layout.kind == Layout.Kind.ALPHA && pointers.size == 1 &&
+                    isLetterKey(b.key) && kotlin.math.hypot(x - p.downX, y - p.downY) > b.rect.width() * 0.75f) {
+                    // Swipe typing starts once the finger travels most of a key away.
+                    mainHandler.removeCallbacks(p.longPress)
+                    pressedKeys -= b.key
+                    p.mode = Mode.GLIDE
+                    overlay.showPreview(null, null, null)
+                    mainHandler.removeCallbacks(fadeTrail)
+                    trail.clear(); trail += android.graphics.PointF(p.downX, p.downY); trail += android.graphics.PointF(x, y)
+                    trailAlpha = 1f
+                    invalidate()
+                } else {
                     val now = boxAt(x, y)
                     if (now != null && now !== b && (now.key.type == KeyType.CHAR || now.key.type == KeyType.TEXT)) {
                         // Slide to a neighbouring key: the key under the finger is typed on release.
@@ -418,7 +455,19 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
                 else -> Unit
             }
             Mode.CONSUMED -> Unit
+            Mode.GLIDE -> {
+                val last = trail.lastOrNull()
+                if (last == null || kotlin.math.hypot(x - last.x, y - last.y) > dp(2f)) { trail += android.graphics.PointF(x, y); invalidate() }
+            }
         }
+    }
+
+    private fun isLetterKey(k: Key) = k.type == KeyType.CHAR && k.text.length == 1 && k.text[0].isLetter()
+
+    private fun letterCentres(): Map<Char, android.graphics.PointF> {
+        val m = HashMap<Char, android.graphics.PointF>(32)
+        for (b in boxes) if (isLetterKey(b.key)) m[b.key.text[0].lowercaseChar()] = android.graphics.PointF(b.rect.centerX(), b.rect.centerY())
+        return m
     }
 
     private fun release(p: Ptr, commit: Boolean) {
@@ -432,6 +481,10 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
                 Mode.POPUP -> p.popup?.let { pop -> listener?.onKey(k, pop.labels.getOrNull(pop.selected)) }
                 Mode.DELETE_SWIPE -> listener?.onDeleteSwipeEnd(true)
                 Mode.SPACE_DRAG, Mode.CONSUMED -> Unit
+                Mode.GLIDE -> {
+                    val w = boxes.firstOrNull { isLetterKey(it.key) }?.rect?.width() ?: dp(36f)
+                    listener?.onGlide(ArrayList(trail), letterCentres(), w)
+                }
                 Mode.NORMAL -> when (k.type) {
                     KeyType.DELETE, KeyType.SHIFT -> Unit
                     else -> {
@@ -442,6 +495,7 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
                 }
             } else if (p.mode == Mode.DELETE_SWIPE) listener?.onDeleteSwipeEnd(false)
         }
+        if (p.mode == Mode.GLIDE) mainHandler.postDelayed(fadeTrail, 60)
         if (pointers.values.none { it !== p && it.mode == Mode.POPUP }) overlay.showPreview(null, null, null)
         invalidate()
     }
