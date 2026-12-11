@@ -17,12 +17,15 @@ import com.sappa.plume.dictation.TextTarget
  */
 class NodeTarget(
     private val context: Context,
-    private val node: AccessibilityNodeInfo,
+    val node: AccessibilityNodeInfo,
     override val appName: String,
 ) : TextTarget {
     private val prefs = Prefs(context)
 
     fun sameAs(other: AccessibilityNodeInfo?) = other != null && other == node
+
+    /** Cheap check that this box still has the focus. */
+    fun stillFocused(): Boolean = try { node.refresh() && node.isFocused && node.isEditable } catch (t: Throwable) { false }
 
     private fun fresh(): AccessibilityNodeInfo? = try {
         if (node.refresh() && node.isEditable) node else null

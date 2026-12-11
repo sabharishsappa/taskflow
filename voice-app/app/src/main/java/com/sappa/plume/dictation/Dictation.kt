@@ -342,6 +342,7 @@ object Dictation {
     private var liveStart = -1
     private var liveText = ""
     private var liveOff = false
+    private var lastLiveAt = 0L
 
     private fun beforeLive(t: TextTarget): CharSequence? {
         val b = t.before() ?: return null
@@ -358,6 +359,10 @@ object Dictation {
         if (t == null || liveOff || !prefs.voiceLivePreview || prefs.insertMode != "instant" || pending > 0) {
             _live.value = raw; return
         }
+        // At most ~5 updates a second into the box (each one is a full text update in the other app).
+        val now = SystemClock.elapsedRealtime()
+        if (liveStart >= 0 && now - lastLiveAt < 200) return
+        lastLiveAt = now
         val out = proc(raw, if (liveStart >= 0) beforeLive(t) else t.before())
         if (out.isBlank()) return
         if (liveStart < 0) {

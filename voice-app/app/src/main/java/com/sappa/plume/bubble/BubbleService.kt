@@ -74,7 +74,7 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         var seen = 0
-        while (queue.isNotEmpty() && seen < 1500) {
+        while (queue.isNotEmpty() && seen < 500) {
             val n = queue.removeFirst(); seen++
             if (n.isEditable && n.isFocused && !n.isPassword) return n
             for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
@@ -89,7 +89,7 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
         prefs = Prefs(this)
         wm = getSystemService(WindowManager::class.java)
         Dictation.init(this)
-        Dictation.targetProvider = { scan(); target }
+        Dictation.targetProvider = { target ?: run { scan(); target } }
         prefs.sp.registerOnSharedPreferenceChangeListener(this)
         scope.cancel(); scope = MainScope()
         scope.launch {
@@ -147,7 +147,7 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
         override fun run() {
             if (instance !== this@BubbleService) return
             if (prefs.bubbleOn && getSystemService(android.os.PowerManager::class.java)?.isInteractive != false) { scan(); refreshVisibility() }
-            main.postDelayed(this, if (Dictation.isActive) 600 else 1200)
+            main.postDelayed(this, if (Dictation.isActive) 1000 else 2000)
         }
     }
 
@@ -159,7 +159,7 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
             if (src != null && src.isEditable && !src.isPassword) { focusedHint = src; focusedHintPkg = e.packageName?.toString().orEmpty() }
         }
         main.removeCallbacks(scanLater)
-        main.postDelayed(scanLater, 120)
+        main.postDelayed(scanLater, 200)
     }
 
     /** Finds the focused editable text box and where the on-screen keyboard is. */
@@ -170,23 +170,34 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
         var pkg = ""
         val r = Rect()
         for (w in ws) {
-            if (w.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) { w.getBoundsInScreen(r); ime = minOf(ime, r.top); continue }
-            if (w.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY || found != null) continue
+            if (w.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) { w.getBoundsInScreen(r); ime = minOf(ime, r.top) }
+        }
+        // Light path: with the keyboard closed there is nothing to show (unless listening or "always").
+        if (ime == Int.MAX_VALUE && !Dictation.isActive && prefs.bubbleShow != "always") {
+            imeTop = ime; lastFocusKey = 0
+            target = null; targetPkg = ""
+            return
+        }
+        for (w in ws) {
+            if (w.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD || w.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue
             val root = try { w.root } catch (t: Throwable) { null } ?: continue
             val f = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable && !it.isPassword }
-                ?: if (w.isFocused || w.isActive) findFocusedEditable(root) else null
-            if (f != null) { found = f; pkg = root.packageName?.toString().orEmpty() }
+            if (f != null) { found = f; pkg = root.packageName?.toString().orEmpty(); break }
         }
+        // The current box is still focused: nothing more to look for.
+        val current = target
+        if (found == null && current != null && current.stillFocused()) { found = current.node; pkg = targetPkg }
         if (found == null) {
             val h = focusedHint
             if (h != null && runCatching { h.refresh() && h.isFocused && h.isEditable }.getOrDefault(false)) { found = h; pkg = focusedHintPkg }
         }
-        if (found == null) {
-            val f = try { rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) } catch (t: Throwable) { null }
-            if (f != null && f.isEditable && !f.isPassword) { found = f; pkg = f.packageName?.toString().orEmpty() }
+        if (found == null && ime != Int.MAX_VALUE) {
+            // Last resort for apps that don't answer findFocus (some Compose apps): a bounded walk of the active window.
+            val root = try { rootInActiveWindow } catch (t: Throwable) { null }
+            val f = root?.let { findFocusedEditable(it) }
+            if (f != null) { found = f; pkg = root.packageName?.toString().orEmpty() }
         }
         imeTop = ime
-        if (found != null || target != null) android.util.Log.d("PlumeVoice", "scan: ${ws.joinToString { "${it.type}" }} windows, text box=${found != null} in '$pkg', keyboard top=$ime")
         if (pkg != targetPkg && hiddenFor != null && hiddenFor != pkg) hiddenFor = null
         if (found == null) {
             if (Dictation.isActive && Dictation.startedInTextBox) {

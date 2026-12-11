@@ -29,38 +29,33 @@ class BubbleView(context: Context) : View(context) {
     private val pad = 10 * density
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.TRANSPARENT; setShadowLayer(8 * density, 0f, 3 * density, 0x55000000) }
+    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33000000 }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; color = Color.WHITE; strokeWidth = 2.6f * density }
     private val mic = context.getDrawable(R.drawable.ic_mic)!!.mutate()
     private val stopIcon = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
     private val spinner = ValueAnimator.ofFloat(0f, 360f).apply {
-        duration = 1100; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
+        duration = 1400; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
         addUpdateListener { phase = it.animatedValue as Float; invalidate() }
     }
-    private val pulse = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 16_000; repeatCount = ValueAnimator.INFINITE
-        addUpdateListener {
-            shownLevel += (level - shownLevel) * 0.25f
-            invalidate()
-        }
+    // Light on battery: no animation loop while listening, the ring is redrawn only when the voice
+    // level changes noticeably (hardware drawn, no software layer).
+    fun setLevel(l: Float) {
+        level = l.coerceIn(0f, 1f)
+        val next = shownLevel + (level - shownLevel) * 0.5f
+        if (state == Dictation.State.LISTENING && kotlin.math.abs(next - shownLevel) > 0.04f) { shownLevel = next; invalidate() }
     }
-
-    init { setLayerType(LAYER_TYPE_SOFTWARE, null) }
-
-    fun setLevel(l: Float) { level = l.coerceIn(0f, 1f) }
 
     private fun updateSpin() {
         val spin = state == Dictation.State.LOADING || busy
         if (spin && !spinner.isRunning) spinner.start() else if (!spin && spinner.isRunning) spinner.cancel()
-        val listening = state == Dictation.State.LISTENING
-        if (listening && !pulse.isRunning) pulse.start() else if (!listening && pulse.isRunning) { pulse.cancel(); shownLevel = 0f }
+        if (state != Dictation.State.LISTENING) shownLevel = 0f
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        spinner.cancel(); pulse.cancel()
+        spinner.cancel()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -73,7 +68,7 @@ class BubbleView(context: Context) : View(context) {
             ring.color = c1; ring.alpha = (70 + shownLevel * 120).toInt(); ring.strokeWidth = grow
             canvas.drawCircle(cx, cy, r + grow / 2f, ring)
         }
-        canvas.drawCircle(cx, cy, r, shadow.apply { color = c1 })
+        canvas.drawCircle(cx, cy + 1.5f * density, r + 0.5f * density, shadow)
         fill.shader = LinearGradient(cx - r, cy - r, cx + r, cy + r, c1, c2, Shader.TileMode.CLAMP)
         canvas.drawCircle(cx, cy, r, fill)
         if (state == Dictation.State.LISTENING) {
