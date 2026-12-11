@@ -110,6 +110,8 @@ class PlumeInputMethodService : InputMethodService(),
     private val main = Handler(Looper.getMainLooper())
 
     private var viewDirty = true
+    /** The app asked for no learning (incognito browser tabs, private fields). */
+    private var incognito = false
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key != Prefs.ONE_HANDED && key != "emoji_recents" && key?.startsWith("voice") != true &&
             key != Prefs.AI_MODEL && key != Prefs.AI_VOICE_TIDY && key != Prefs.CURRENT_LANG &&
@@ -121,8 +123,11 @@ class PlumeInputMethodService : InputMethodService(),
         if (!prefs.clipboardHistory) return@OnPrimaryClipChangedListener
         runCatching {
             val cm = getSystemService(ClipboardManager::class.java)
-            val text = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()
-            if (!text.isNullOrBlank()) {
+            val clip = cm.primaryClip
+            // Never keep passwords or codes copied from password managers, or anything copied in incognito.
+            val sensitive = clip?.description?.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true
+            val text = clip?.getItemAt(0)?.coerceToText(this)?.toString()
+            if (!text.isNullOrBlank() && !sensitive && !incognito) {
                 clips.add(text)
                 if (panel == Panel.KEYS && composing.isEmpty()) showToolbar()
             }
@@ -360,6 +365,8 @@ class PlumeInputMethodService : InputMethodService(),
             variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
             variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
         // Many apps mark ordinary text boxes "no suggestions" or "visible password"; like Gboard, still suggest there.
+        // Incognito tabs and private fields ask keyboards not to learn from what is typed.
+        incognito = (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
         val realPassword = variation == InputType.TYPE_TEXT_VARIATION_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
         suggestionsAllowed = cls == InputType.TYPE_CLASS_TEXT && !realPassword && fieldKind == FieldKind.TEXT && prefs.suggestions
         autoCorrectAllowed = suggestionsAllowed && !password && (flags and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0
@@ -630,7 +637,7 @@ class PlumeInputMethodService : InputMethodService(),
         }
         if (suggestionsAllowed && (out == "i" || out.startsWith("i'"))) out = "I" + out.substring(1)
         ic.commitText(out, 1)
-        if (prefs.learnWords && suggestionsAllowed) { dict.learn(out); prev?.takeIf { it.isNotEmpty() }?.let { dict.learnPair(it, out) } }
+        if (prefs.learnWords && suggestionsAllowed && !incognito) { dict.learn(out); prev?.takeIf { it.isNotEmpty() }?.let { dict.learnPair(it, out) } }
         composing.setLength(0)
         touchTrail.clear()
         glidedWord = false
@@ -865,7 +872,7 @@ class PlumeInputMethodService : InputMethodService(),
         translitScript?.let { script ->
             if (composing.isNotEmpty()) {
                 val latin = composing.toString()
-                if (index != 0 || actual == latin) TypingLanguages.remember(this, script, latin, actual)
+                if (!incognito && (index != 0 || actual == latin)) TypingLanguages.remember(this, script, latin, actual)
                 ic.commitText("$actual ", 1)
                 composing.setLength(0); touchTrail.clear(); glidedWord = false
                 pickedSuggestion = true; lastAutoCorrect = null
@@ -882,7 +889,7 @@ class PlumeInputMethodService : InputMethodService(),
         }
         val prev = previousWord(composing.length)
         ic.commitText("$actual ", 1)
-        if (prefs.learnWords && suggestionsAllowed) { dict.learn(actual); prev?.takeIf { it.isNotEmpty() }?.let { dict.learnPair(it, actual) } }
+        if (prefs.learnWords && suggestionsAllowed && !incognito) { dict.learn(actual); prev?.takeIf { it.isNotEmpty() }?.let { dict.learnPair(it, actual) } }
         composing.setLength(0)
         pickedSuggestion = true
         lastAutoCorrect = null

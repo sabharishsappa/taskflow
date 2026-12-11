@@ -343,8 +343,8 @@ private fun HomePage(prefs: Prefs, tick: Int, open: (String) -> Unit) {
         item {
             Card(padding = 4.dp) {
                 NavRow(Icons.Rounded.Mic, "Voice typing", "On-phone model or online, language", highlight = true) { open("voice") }
-                NavRow(Icons.Rounded.Palette, "Theme", "7 themes, key borders") { open("themes") }
-                NavRow(Icons.Rounded.Keyboard, "Keys & layout", "Number row, height, one-handed") { open("prefs") }
+                NavRow(Icons.Rounded.Palette, "Theme", "7 themes, your own colours or photo, key shape") { open("themes") }
+                NavRow(Icons.Rounded.Keyboard, "Keys & layout", "Number row, size, floating, toolbar") { open("prefs") }
                 NavRow(Icons.Rounded.AutoFixHigh, "AI correction", "On-phone AI model fixes grammar & spelling", highlight = true) { open("ai") }
                 NavRow(Icons.Rounded.Spellcheck, "Autocorrect & punctuation", "Suggestions, autocorrect, capitals, full stops") { open("correction") }
                 NavRow(Icons.Rounded.Translate, "Languages", "English, Hindi and Telugu typing") { open("languages") }
