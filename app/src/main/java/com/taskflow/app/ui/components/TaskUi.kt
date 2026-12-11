@@ -268,6 +268,7 @@ fun TaskRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TaskRowLine(
     t: TaskItem, checked: Boolean, showCategories: Boolean,
