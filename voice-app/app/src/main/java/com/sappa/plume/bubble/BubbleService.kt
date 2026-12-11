@@ -64,6 +64,7 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
     private var imeTop = Int.MAX_VALUE
     private var hiddenFor: String? = null
     private var lastFocusKey: Int = 0
+    private var lostSince = 0L
     /** The editable box from the last focus event (some apps, such as Compose ones, don't answer findFocus). */
     private var focusedHint: AccessibilityNodeInfo? = null
     private var focusedHintPkg = ""
@@ -146,7 +147,7 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
         override fun run() {
             if (instance !== this@BubbleService) return
             if (prefs.bubbleOn && getSystemService(android.os.PowerManager::class.java)?.isInteractive != false) { scan(); refreshVisibility() }
-            main.postDelayed(this, 1200)
+            main.postDelayed(this, if (Dictation.isActive) 600 else 1200)
         }
     }
 
@@ -188,9 +189,17 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
         if (found != null || target != null) android.util.Log.d("PlumeVoice", "scan: ${ws.joinToString { "${it.type}" }} windows, text box=${found != null} in '$pkg', keyboard top=$ime")
         if (pkg != targetPkg && hiddenFor != null && hiddenFor != pkg) hiddenFor = null
         if (found == null) {
-            // Keep typing into the last box while listening (the keyboard may hide meanwhile).
+            if (Dictation.isActive && Dictation.startedInTextBox) {
+                // You left the text box: stop listening shortly after (a short grace period covers screen changes).
+                if (lostSince == 0L) lostSince = android.os.SystemClock.elapsedRealtime()
+                else if (android.os.SystemClock.elapsedRealtime() - lostSince > 1500) { lostSince = 0L; Dictation.stop() }
+            }
             if (!Dictation.isActive) { target = null; targetPkg = "" }
             return
+        }
+        lostSince = 0L
+        if (Dictation.isActive && Dictation.startedInTextBox && targetPkg.isNotEmpty() && pkg != targetPkg) {
+            Dictation.stop() // moved to another app
         }
         if (target?.sameAs(found) != true) {
             target = NodeTarget(this, found, appLabel(pkg))
@@ -350,11 +359,9 @@ class BubbleService : AccessibilityService(), SharedPreferences.OnSharedPreferen
         val active = Dictation.isActive
         val text = when {
             note != null -> note
-            !prefs.bubbleCaption && !(active && target == null) -> null
+            !prefs.bubbleCaption && !(active && target == null && !Dictation.startedInTextBox) -> null
             live.isNotEmpty() -> live
-            active && target == null && Dictation.session.value.isNotEmpty() -> Dictation.session.value.takeLast(160) + "\nTap to copy"
-            Dictation.state.value == Dictation.State.LOADING -> "Loading the speech model…"
-            active && Dictation.session.value.isEmpty() -> if (target == null) "Listening… (no text box: tap here to copy)" else "Listening…"
+            active && target == null && !Dictation.startedInTextBox && Dictation.session.value.isNotEmpty() -> Dictation.session.value.takeLast(160) + "\nTap to copy"
             else -> null
         }
         if (text == null || bubble == null) {

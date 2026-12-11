@@ -53,7 +53,7 @@ class Prefs(context: Context) {
     val bubbleMode get() = s(BUBBLE_MODE, "tap")
     val bubbleX get() = i(BUBBLE_X, -1)
     val bubbleY get() = i(BUBBLE_Y, -1)
-    val bubbleCaption get() = b(BUBBLE_CAPTION, true)
+    val bubbleCaption get() = b(BUBBLE_CAPTION, false)
     /** Stop listening after this many seconds without speech (0 = never). */
     val autoStopSec get() = i(AUTO_STOP, 8)
     /** "instant" = type each phrase at once and improve it in place, "improved" = type the improved phrase. */

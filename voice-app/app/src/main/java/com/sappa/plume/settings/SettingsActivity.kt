@@ -1118,7 +1118,7 @@ private fun BubblePage(prefs: Prefs) {
             listOf("tap" to "Tap to start, tap to stop · long-press for menu", "hold" to "Hold to talk, release to stop · tap for menu"))
         SliderRow("Size", intPref(prefs, Prefs.BUBBLE_SIZE, 60), 40..84, 4, { "$it dp" })
         SliderRow("Opacity when idle", intPref(prefs, Prefs.BUBBLE_OPACITY, 100), 30..100, 10, { "$it%" })
-        SwitchRow("Live caption", "Show the words next to the bubble while you speak", boolPref(prefs, Prefs.BUBBLE_CAPTION, true))
+        SwitchRow("Live caption", "Show the words in a small bubble while you speak, before they are typed. Off: nothing covers the screen", boolPref(prefs, Prefs.BUBBLE_CAPTION, false))
         ActionRow("Reset bubble position", "Moves it back to the right edge") {
             prefs.sp.edit().remove(Prefs.BUBBLE_X).remove(Prefs.BUBBLE_Y).apply()
             prefs.put("bubble_reset", System.currentTimeMillis().toString())

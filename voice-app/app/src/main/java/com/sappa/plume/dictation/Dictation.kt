@@ -107,6 +107,14 @@ object Dictation {
 
     fun toggle(context: Context) { if (isActive) stop() else start(context) }
 
+    private val saidOnce = HashSet<String>()
+
+    /** Like [say], but only the first time in this run (for "using X instead of Y" notes). */
+    private fun sayOnce(text: String) { if (saidOnce.add(text)) say(text) }
+
+    /** True when this session started in a text box (it then stops when you leave the box). */
+    val startedInTextBox get() = sessionApp.isNotEmpty()
+
     fun say(text: String?) {
         _note.value = text
         if (text != null && com.sappa.plume.bubble.BubbleService.instance == null && ::app.isInitialized) {
@@ -138,19 +146,19 @@ object Dictation {
         mode = when (prefs.voiceEngine) {
             "cloud" -> when {
                 cloudVoiceReady -> "cloud"
-                installed -> { say("Cloud voice needs a ${prefs.voiceProvider.label} key. Using ${model.name}"); "offline" }
+                installed -> { sayOnce("Cloud voice needs a ${prefs.voiceProvider.label} key. Using ${model.name}"); "offline" }
                 else -> { say("Add your API key in Voice settings"); openApp("voice"); return }
             }
             "online" -> when {
                 probe.isAvailable() -> "online"
-                installed -> { say("No phone speech service. Using ${model.name}"); "offline" }
+                installed -> { sayOnce("No phone speech service. Using ${model.name}"); "offline" }
                 cloudVoiceReady -> "cloud"
                 else -> { say("Download a speech model in Voice settings"); openApp("voice"); return }
             }
             else -> when {
                 installed -> "offline"
-                cloudVoiceReady -> { say("${model.name} isn't downloaded. Using cloud voice"); "cloud" }
-                probe.isAvailable() -> { say("${model.name} isn't downloaded. Using the phone's speech service"); "online" }
+                cloudVoiceReady -> { sayOnce("${model.name} isn't downloaded. Using cloud voice"); "cloud" }
+                probe.isAvailable() -> { sayOnce("${model.name} isn't downloaded. Using the phone's speech service"); "online" }
                 else -> { say("Download a speech model in Voice settings"); openApp("voice"); return }
             }
         }
