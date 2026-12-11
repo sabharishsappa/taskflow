@@ -195,11 +195,11 @@ class PlumeInputMethodService : InputMethodService(),
         panel = Panel.KEYS
         viewDirty = false
         floatCard = null
+        // Keep room for the system's hide/switch buttons even before the first insets arrive.
+        if (Build.VERSION.SDK_INT >= 30 && !prefs.floating) r.setPadding(0, 0, 0, (44 * resources.displayMetrics.density).toInt())
         if (prefs.floating) return floatingFrame(r)
         r.setOnApplyWindowInsetsListener { v, insets ->
-            val bottom = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-            else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
-            v.setPadding(0, 0, 0, bottom)
+            v.setPadding(0, 0, 0, navStripHeight(insets))
             insets
         }
         return r
@@ -254,9 +254,7 @@ class PlumeInputMethodService : InputMethodService(),
             true
         }
         frame.setOnApplyWindowInsetsListener { v, insets ->
-            val bottom = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-            else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
-            v.setPadding(0, 0, 0, bottom)
+            v.setPadding(0, 0, 0, navStripHeight(insets))
             insets
         }
         floatCard = card; floatFrame = frame
@@ -279,6 +277,24 @@ class PlumeInputMethodService : InputMethodService(),
     }
 
     companion object { const val BG_FILE = "kb_background.jpg" }
+
+    /**
+     * Height of the strip under the keys where Android draws its own hide-keyboard arrow and
+     * switch-keyboard button. Some phones report no inset there and the buttons land on top of
+     * ?123 and Enter, so keep at least 44 dp free.
+     */
+    private fun navStripHeight(insets: WindowInsets): Int {
+        val d = resources.displayMetrics.density
+        if (Build.VERSION.SDK_INT < 30) {
+            @Suppress("DEPRECATION") return insets.systemWindowInsetBottom
+        }
+        val reported = maxOf(
+            insets.getInsets(WindowInsets.Type.navigationBars()).bottom,
+            insets.getInsets(WindowInsets.Type.tappableElement()).bottom,
+            insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom,
+        )
+        return maxOf(reported, (44 * d).toInt())
+    }
 
     private fun styleNavBar() {
         val w = window?.window ?: return

@@ -195,17 +195,21 @@ class KeyboardView(context: Context, private val overlay: PreviewHost) : View(co
                 else -> t.key
             }
             val drawBg = keyBorders || isEnter || pressed
+            // Pill-shaped ?123 / ABC and Enter on the bottom row (unless square keys were chosen).
+            val pill = keyShape != "square" && layout.kind != Layout.Kind.NUMPAD && layout.kind != Layout.Kind.PHONE &&
+                (isEnter || k.type == KeyType.TO_SYMBOLS || k.type == KeyType.TO_ALPHA)
+            val kr = if (pill) min(tmp.height(), tmp.width()) / 2f else radius
             if (drawBg) {
                 if (keyBorders && Color.alpha(t.shadow) > 0) {
                     keyPaint.color = t.shadow
-                    canvas.drawRoundRect(tmp.left, tmp.top + dp(1.2f), tmp.right, tmp.bottom + dp(1.2f), radius, radius, keyPaint)
+                    canvas.drawRoundRect(tmp.left, tmp.top + dp(1.2f), tmp.right, tmp.bottom + dp(1.2f), kr, kr, keyPaint)
                 }
                 keyPaint.color = bg
                 if (isEnter && !keyBorders) {
                     // Borderless themes still get a round accent pill for Enter.
                     val r = min(tmp.height(), tmp.width()) / 2f
                     canvas.drawRoundRect(tmp, r, r, keyPaint)
-                } else canvas.drawRoundRect(tmp, radius, radius, keyPaint)
+                } else canvas.drawRoundRect(tmp, kr, kr, keyPaint)
             }
 
             val cx = tmp.centerX(); val cy = tmp.centerY()
