@@ -66,6 +66,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Info
@@ -823,6 +824,90 @@ private fun AboutPage() {
 
 
 // ---------------------------------------------------------------------------------------------
+// Settings search
+// ---------------------------------------------------------------------------------------------
+
+private data class Option(val title: String, val where: String, val page: String, val keywords: String = "")
+
+private val allOptions = listOf(
+    Option("Floating bubble on or off", "Floating bubble", "bubble", "overlay mic float show hide enable disable"),
+    Option("Show the bubble only when typing or always", "Floating bubble", "bubble", "visible every screen text box"),
+    Option("Tap or hold to talk", "Floating bubble", "bubble", "push to talk press hold mode mic works"),
+    Option("Bubble size", "Floating bubble", "bubble", "big small large"),
+    Option("Bubble opacity", "Floating bubble", "bubble", "transparent transparency fade"),
+    Option("Live caption next to the bubble", "Floating bubble", "bubble", "words preview subtitle"),
+    Option("Reset bubble position", "Floating bubble", "bubble", "move drag edge"),
+    Option("Stop after silence", "Floating bubble", "bubble", "auto stop timeout pause seconds"),
+    Option("Auto-listen when you tap a text box", "Floating bubble", "bubble", "auto start automatic mic"),
+    Option("Vibrate or sound on start and stop", "Floating bubble", "bubble", "haptic beep feedback"),
+    Option("When to type (instant or improved)", "Floating bubble", "bubble", "insert delay"),
+    Option("How to type (set text or paste)", "Floating bubble", "bubble", "clipboard insert method app not working"),
+    Option("Add \"Speak\" to quick settings", "Floating bubble", "bubble", "tile shortcut shade notification"),
+    Option("Accessibility permission", "Floating bubble", "bubble", "type into apps restricted setting"),
+    Option("Voice engine: on-phone, phone speech or cloud", "Voice", "voice", "offline online google engine"),
+    Option("Download a speech model (Kroko, Parakeet, Whisper…)", "Voice", "voice", "model kroko parakeet nemotron moonshine whisper qwen asr omnilingual download delete"),
+    Option("Add a speech model from a link", "Voice", "voice", "custom url sherpa onnx"),
+    Option("Language and second language", "Voice", "voice", "hindi telugu tamil english switch"),
+    Option("Cloud voice with your API key (Gemini, OpenAI)", "Voice", "voice", "api key gemini openai cloud transcribe hinglish accent"),
+    Option("Re-check each sentence with a stronger model", "Voice", "voice", "parakeet recheck accuracy"),
+    Option("Auto punctuation", "Voice", "voice", "full stop comma question mark"),
+    Option("Spoken punctuation (say \"comma\", \"new line\")", "Voice", "voice", "commands period"),
+    Option("Auto capitals and spacing", "Voice", "voice", "capitalise format"),
+    Option("AI polishes what you say", "Voice", "voice", "grammar fix filler tidy"),
+    Option("Hide offensive words", "Voice", "voice", "mask profanity"),
+    Option("Download an AI model (Qwen)", "AI writing", "ai", "qwen gguf llm on phone offline"),
+    Option("Cloud AI with your API key (Claude, Gemini, OpenAI)", "AI writing", "ai", "api key anthropic claude gemini openai provider model"),
+    Option("Fix, Rephrase, Formal, Friendly, Shorter", "AI writing", "ai", "magic wand rewrite grammar tone"),
+    Option("Add an AI model from a link", "AI writing", "ai", "custom gguf hugging face"),
+    Option("History of dictations", "History", "history", "copy share past search transcripts"),
+    Option("Keep history on or off", "Floating bubble", "bubble", "save history privacy"),
+    Option("Export everything (models, keys, settings)", "Export & import", "backup", "backup save transfer new phone"),
+    Option("Import from a folder or Plume Keyboard", "Export & import", "backup", "restore plume keyboard models keys settings"),
+    Option("Import a model file (.gguf or .tar.bz2)", "Export & import", "backup", "file manual"),
+    Option("Privacy and licences", "About", "about", "version data"),
+)
+
+private fun searchOptions(q: String): List<Option> {
+    val words = q.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (words.isEmpty()) return emptyList()
+    return allOptions.map { o ->
+        val hay = (o.title + " " + o.where + " " + o.keywords).lowercase()
+        o to words.sumOf { w -> when { o.title.lowercase().contains(w) -> 3; hay.contains(w) -> 1; hay.split(' ').any { it.startsWith(w.take(3)) && w.length >= 3 } -> 0; else -> -100 }.toInt() }
+    }.filter { it.second >= 0 }.sortedByDescending { it.second }.map { it.first }
+}
+
+@Composable
+private fun SearchBox(query: MutableState<String>) {
+    OutlinedTextField(
+        value = query.value, onValueChange = { query.value = it },
+        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(50), singleLine = true,
+        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+        trailingIcon = { if (query.value.isNotEmpty()) IconButton(onClick = { query.value = "" }) { Icon(Icons.Rounded.Close, "Clear") } },
+        placeholder = { Text("Search settings, e.g. \"API key\" or \"size\"") },
+    )
+}
+
+@Composable
+private fun SearchResults(q: String, open: (String) -> Unit) {
+    val results = searchOptions(q)
+    Card(padding = 4.dp) {
+        if (results.isEmpty()) Text("No setting matches \"$q\"", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        results.take(12).forEach { o ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { open(o.page) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(o.title, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                    Text(o.where, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.primary)
+                }
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Home
 // ---------------------------------------------------------------------------------------------
 
@@ -847,6 +932,7 @@ private fun HomeScreen(prefs: Prefs, tick: Int, open: (String) -> Unit) {
     val aiReady = remember(aiChanges, tick) { AiModels.isInstalled(ctx, aiModel) }
     val anyModel = remember(speechChanges, tick) { SpeechModels.all.any { SpeechModels.isInstalled(ctx, it) } }
     val ready = mic && access && bubbleOn.value
+    val search = remember { mutableStateOf("") }
     val engineReady = anyModel || prefs.voiceEngine == "online" ||
         prefs.cloudKey(com.sappa.plume.ai.CloudProvider.GEMINI).isNotBlank() || prefs.cloudKey(com.sappa.plume.ai.CloudProvider.OPENAI).isNotBlank()
 
@@ -855,6 +941,11 @@ private fun HomeScreen(prefs: Prefs, tick: Int, open: (String) -> Unit) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { SearchBox(search) }
+        if (search.value.isNotBlank()) {
+            item { SearchResults(search.value) { open(it) } }
+            return@LazyColumn
+        }
         item {
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
