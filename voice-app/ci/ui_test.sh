@@ -94,5 +94,9 @@ adb shell am start -n $ACT --es page home
 sleep 2; adb shell input tap $EX $EY; sleep 1; adb shell input text "api"
 shot 20_settings_search 2
 adb shell input keyevent BACK
+adb shell input keyevent BACK
+adb shell am start -n $ACT --es page about; sleep 1; adb shell am start -n $ACT --es page home; sleep 2
+adb shell input swipe 540 1900 540 400 300; sleep 0.5; adb shell input swipe 540 1900 540 400 300; sleep 0.5; adb shell input swipe 540 1900 540 400 300
+shot 21_home_quick_settings 1.5
 adb logcat -d | grep -E "FATAL|Exception|PlumeVoice|PlumeOffline|PlumeAI|PlumeCloud|ModelStore|AccessibilityManager|com.sappa" | grep -v uiautomator | head -200 > "$OUT/logcat.txt"
 cat "$OUT/logcat.txt"

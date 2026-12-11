@@ -422,7 +422,7 @@ private fun VoicePage(prefs: Prefs, tick: Int) {
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text("Tap the bubble and speak", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text("Words appear in the bubble's caption as you speak and are typed into the text box when you pause. Tap again to stop. Long-press for languages and the magic wand.",
+                Text("Words are typed straight into the text box as you speak, like Plume Keyboard. Tap again to stop. Long-press for languages and the magic wand.",
                     fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -969,7 +969,7 @@ private fun HomeScreen(prefs: Prefs, tick: Int, open: (String) -> Unit) {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text("Floating bubble", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                            Text(if (bubbleOn.value) "Shows when you tap a text box" else "Off", color = Color.White.copy(alpha = 0.8f), fontSize = 12.5.sp)
+                            Text(if (bubbleOn.value) "Shows when the keyboard opens" else "Off", color = Color.White.copy(alpha = 0.8f), fontSize = 12.5.sp)
                         }
                         Switch(checked = bubbleOn.value, onCheckedChange = {
                             bubbleOn.value = it
@@ -1060,9 +1060,14 @@ private fun HomeScreen(prefs: Prefs, tick: Int, open: (String) -> Unit) {
             Card(padding = 4.dp) {
                 Text("Quick settings", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 2.dp))
-                        SwitchRow("Auto punctuation", "Full stops, commas and question marks", boolPref(prefs, Prefs.VOICE_AUTO_PUNCT, true))
-                SwitchRow("Re-check each sentence", "A stronger model (Parakeet) listens again when you pause", boolPref(prefs, Prefs.VOICE_RECHECK, true))
-                SwitchRow("AI polishes what you say", "Fixes grammar and filler words in each sentence", boolPref(prefs, Prefs.AI_VOICE_TIDY, true))
+                SwitchRow("Auto-listen", "Start listening as soon as the keyboard opens in a text box. Off: tap the mic to start", boolPref(prefs, Prefs.VOICE_AUTO_START, false))
+                SwitchRow("Auto punctuation", "Full stops, commas and question marks", boolPref(prefs, Prefs.VOICE_AUTO_PUNCT, true))
+                SwitchRow("Re-check each sentence", "When you pause, a stronger model (Parakeet, Whisper small or Moonshine base) listens again and swaps in better words", boolPref(prefs, Prefs.VOICE_RECHECK, true))
+                SwitchRow("AI polishes what you say", "With an AI model or cloud AI set up, fixes grammar and filler words in each sentence", boolPref(prefs, Prefs.AI_VOICE_TIDY, true))
+                SliderRow("Mic size", intPref(prefs, Prefs.BUBBLE_SIZE, 40), 32..72, 4, { "$it dp" })
+                SwitchRow("Live caption", "Show the words beside the mic while you speak. Off: nothing covers the screen", boolPref(prefs, Prefs.BUBBLE_CAPTION, false))
+                SwitchRow("Vibrate on start and stop", null, boolPref(prefs, Prefs.VOICE_HAPTIC, true))
+                SwitchRow("Sound on start and stop", null, boolPref(prefs, Prefs.SOUNDS, false))
             }
         }
         if (Build.VERSION.SDK_INT >= 33 && mic && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) item {
@@ -1109,7 +1114,6 @@ private fun BubblePage(prefs: Prefs) {
     }
     Section("Listening") {
         SliderRow("Stop after silence", intPref(prefs, Prefs.AUTO_STOP, 0), 0..30, 2, { if (it == 0) "Never" else "$it s" })
-        SwitchRow("Auto-listen", "Start listening as soon as you tap a text box", boolPref(prefs, Prefs.VOICE_AUTO_START, false))
     }
     Section("Typing into apps") {
         ChoiceRow("When to type", strPref(prefs, Prefs.INSERT_MODE, "instant"), listOf(

@@ -110,7 +110,7 @@ object Dictation {
     private val saidOnce = HashSet<String>()
 
     /** Like [say], but only the first time in this run (for "using X instead of Y" notes). */
-    private fun sayOnce(text: String) { if (saidOnce.add(text)) say(text) }
+    private fun hintOnce(text: String) { if (saidOnce.add(text)) main.post { hint(text) } }
 
     /** True when this session started in a text box (it then stops when you leave the box). */
     val startedInTextBox get() = sessionApp.isNotEmpty()
@@ -149,19 +149,19 @@ object Dictation {
         mode = when (prefs.voiceEngine) {
             "cloud" -> when {
                 cloudVoiceReady -> "cloud"
-                installed -> { sayOnce("Cloud voice needs a ${prefs.voiceProvider.label} key. Using ${model.name}"); "offline" }
+                installed -> { hintOnce("Cloud voice needs a ${prefs.voiceProvider.label} key. Using ${model.name}"); "offline" }
                 else -> { say("Add your API key in Voice settings"); openApp("voice"); return }
             }
             "online" -> when {
                 probe.isAvailable() -> "online"
-                installed -> { sayOnce("No phone speech service. Using ${model.name}"); "offline" }
+                installed -> { hintOnce("No phone speech service. Using ${model.name}"); "offline" }
                 cloudVoiceReady -> "cloud"
                 else -> { say("Download a speech model in Voice settings"); openApp("voice"); return }
             }
             else -> when {
                 installed -> "offline"
-                cloudVoiceReady -> { sayOnce("${model.name} isn't downloaded. Using cloud voice"); "cloud" }
-                probe.isAvailable() -> { sayOnce("${model.name} isn't downloaded. Using the phone's speech service"); "online" }
+                cloudVoiceReady -> { hintOnce("${model.name} isn't downloaded. Using cloud voice"); "cloud" }
+                probe.isAvailable() -> { hintOnce("${model.name} isn't downloaded. Using the phone's speech service"); "online" }
                 else -> { say("Download a speech model in Voice settings"); openApp("voice"); return }
             }
         }
