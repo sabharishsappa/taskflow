@@ -517,8 +517,8 @@ private fun WeekStrip(
 ) {
     val ext = LocalCadenceColors.current
     val days = remember(selected) { (selected - 10L..selected + 10L).toList() }
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = 7)
-    LaunchedEffect(selected) { listState.animateScrollToItem(7) }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = 8)
+    LaunchedEffect(selected) { listState.animateScrollToItem(8) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
             Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
@@ -604,7 +604,9 @@ private fun UpNextCard(
 ) {
     val ext = LocalCadenceColors.current
     val next = state.events.first()
-    val later = state.events.drop(1)
+    val later = state.events.drop(1).take(3)
+    val isLate = next.effectiveTimestampMillis < state.nowMillis
+    val badge = if (isLate) ext.overdue else accent
     val accent = ColorPalette.colorFromArgb(next.colorArgb)
     CadenceCard(contentPadding = PaddingValues(0.dp), modifier = Modifier.testTag("up_next_card")) {
         Row(
@@ -620,11 +622,11 @@ private fun UpNextCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Eyebrow("Up next", color = accent)
                     Spacer(Modifier.width(8.dp))
-                    Surface(shape = CircleShape, color = accent.copy(alpha = 0.14f)) {
+                    Surface(shape = CircleShape, color = badge.copy(alpha = 0.14f)) {
                         Text(
                             DateTimeUtil.formatRelativeTime(next.effectiveTimestampMillis, state.nowMillis),
                             style = MaterialTheme.typography.labelSmall,
-                            color = accent,
+                            color = badge,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )

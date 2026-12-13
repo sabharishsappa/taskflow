@@ -267,7 +267,7 @@ fun buildExtendedColors(theme: AppColorTheme, isDark: Boolean): CadenceExtendedC
         card = surface,
         cardMuted = if (isDark) Neutral.dContainerLow else Neutral.lContainerLow,
         hairline = if (isDark) Color(0x14FFFFFF) else Color(0x0F000000),
-        dock = if (isDark) Color(0xF21C1D22) else Color(0xF2FFFFFF),
+        dock = if (isDark) Color(0xFF1C1D22) else Color(0xFFFFFFFF),
         flame = if (isDark) Color(0xFFFF9F43) else Color(0xFFE8740C),
         isDark = isDark
     )
