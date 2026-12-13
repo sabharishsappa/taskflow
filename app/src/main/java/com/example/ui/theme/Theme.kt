@@ -329,8 +329,12 @@ fun CadenceTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = typography,
-            shapes = CadenceShapes,
-            content = content
-        )
+            shapes = CadenceShapes
+        ) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides colorScheme.onBackground,
+                content = content
+            )
+        }
     }
 }
