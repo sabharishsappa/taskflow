@@ -90,8 +90,12 @@ fun CategoryIconBadge(
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(14.dp))
-            .background(accent.copy(alpha = 0.14f)),
+            .clip(RoundedCornerShape(percent = 34))
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(accent.copy(alpha = 0.24f), accent.copy(alpha = 0.10f))
+                )
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(

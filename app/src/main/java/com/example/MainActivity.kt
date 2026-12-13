@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.notifications.ReminderScheduler
 import com.example.ui.CadenceApp
@@ -19,6 +20,8 @@ class MainActivity : ComponentActivity() {
         val app = application as CadenceApplication
         CadenceViewModel.Factory(app.repository)
     }
+
+    private val requestedTab = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,7 +36,11 @@ class MainActivity : ComponentActivity() {
                 displaySize = prefs.displaySize,
                 fontStyle = prefs.fontStyle
             ) {
-                CadenceApp(viewModel = viewModel)
+                CadenceApp(
+                    viewModel = viewModel,
+                    requestedTab = requestedTab.value,
+                    onRequestedTabConsumed = { requestedTab.value = null }
+                )
             }
         }
     }
@@ -51,6 +58,10 @@ class MainActivity : ComponentActivity() {
 
     private fun handleNotificationIntent(intent: Intent?) {
         if (intent == null) return
+        intent.getStringExtra(EXTRA_TAB)?.let {
+            requestedTab.value = it
+            intent.removeExtra(EXTRA_TAB)
+        }
         if (intent.getBooleanExtra(ReminderScheduler.EXTRA_OPEN_RESCHEDULE, false)) {
             val activityId = intent.getLongExtra(ReminderScheduler.EXTRA_ACTIVITY_ID, -1L)
             val originalDay = intent.getLongExtra(ReminderScheduler.EXTRA_ORIGINAL_DAY, -1L)
@@ -59,5 +70,9 @@ class MainActivity : ComponentActivity() {
             }
             intent.removeExtra(ReminderScheduler.EXTRA_OPEN_RESCHEDULE)
         }
+    }
+
+    companion object {
+        const val EXTRA_TAB = "tab"
     }
 }

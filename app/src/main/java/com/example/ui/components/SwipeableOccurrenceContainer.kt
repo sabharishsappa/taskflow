@@ -113,11 +113,11 @@ fun SwipeableOccurrenceContainer(
             }
             val targetAccentColor = when (direction) {
                 SwipeToDismissBoxValue.StartToEnd -> {
-                    if (isCompleted) MaterialTheme.colorScheme.onSecondaryContainer
+                    if (isCompleted) ext.rescheduled
                     else ext.completed
                 }
                 SwipeToDismissBoxValue.EndToStart -> {
-                    if (isSkipped) MaterialTheme.colorScheme.onSecondaryContainer
+                    if (isSkipped) ext.rescheduled
                     else ext.skipped
                 }
                 SwipeToDismissBoxValue.Settled -> Color.Transparent
@@ -146,11 +146,7 @@ fun SwipeableOccurrenceContainer(
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     shape = shape,
-                    color = bgColor,
-                    border = BorderStroke(
-                        width = if (isTriggered) 1.5.dp else 1.dp,
-                        color = accentColor.copy(alpha = if (isTriggered) 0.7f else 0.35f)
-                    )
+                    color = accentColor.copy(alpha = if (isTriggered) 1f else 0.82f)
                 ) {
                     Box(
                         modifier = Modifier
@@ -170,7 +166,7 @@ fun SwipeableOccurrenceContainer(
                                 Icon(
                                     imageVector = if (isCompleted) Icons.Rounded.Replay else Icons.Rounded.CheckCircle,
                                     contentDescription = if (isCompleted) "Undo completion" else "Complete",
-                                    tint = accentColor,
+                                    tint = Color.White,
                                     modifier = Modifier
                                         .size(22.dp)
                                         .scale(iconScale)
@@ -179,7 +175,7 @@ fun SwipeableOccurrenceContainer(
                                     text = if (isCompleted) "Undo" else "Complete",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = accentColor
+                                    color = Color.White
                                 )
                             }
                         } else {
@@ -191,12 +187,12 @@ fun SwipeableOccurrenceContainer(
                                     text = if (isSkipped) "Undo" else "Skip",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = accentColor
+                                    color = Color.White
                                 )
                                 Icon(
                                     imageVector = if (isSkipped) Icons.Rounded.Replay else Icons.Rounded.SkipNext,
                                     contentDescription = if (isSkipped) "Undo skip" else "Skip",
-                                    tint = accentColor,
+                                    tint = Color.White,
                                     modifier = Modifier
                                         .size(22.dp)
                                         .scale(iconScale)

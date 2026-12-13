@@ -2,88 +2,107 @@ package com.example.ui
 
 import android.Manifest
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.ViewTimeline
+import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.ViewTimeline
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
-import com.example.R
 import com.example.data.local.ActivityEntity
 import com.example.data.local.CategoryEntity
 import com.example.data.model.ScheduledOccurrence
+import com.example.data.model.TimelineViewMode
 import com.example.domain.HabitStreakInfo
 import com.example.ui.components.HabitMilestonesDetailDialog
 import com.example.ui.components.MilestoneCelebrationDialog
+import com.example.ui.components.OccurrenceDetailsSheet
 import com.example.ui.components.RescheduleOccurrenceDialog
-import com.example.ui.screens.ActivityEditorDialog
-import com.example.ui.screens.CategoryEditorDialog
+import com.example.ui.components.contentOn
+import com.example.ui.screens.ActivityEditorScreen
+import com.example.ui.screens.CategoryEditorSheet
+import com.example.ui.screens.HabitsScreen
 import com.example.ui.screens.InsightsScreen
-import com.example.ui.screens.ManageActivitiesDialog
 import com.example.ui.screens.SettingsScreen
-import com.example.ui.screens.TimelineScreen
+import com.example.ui.screens.TodayScreen
+import com.example.ui.theme.LocalCadenceColors
 import com.example.ui.viewmodel.CadenceViewModel
 
-private enum class CadenceDestination(
-    val route: String,
-    val labelRes: Int,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector
-) {
-    TIMELINE("timeline", R.string.nav_timeline, Icons.Rounded.ViewTimeline, Icons.Outlined.ViewTimeline),
-    INSIGHTS("insights", R.string.nav_insights, Icons.Rounded.Insights, Icons.Outlined.Insights),
-    SETTINGS("settings", R.string.nav_settings, Icons.Rounded.Settings, Icons.Outlined.Settings)
+enum class CadenceTab(val label: String, val selectedIcon: ImageVector, val icon: ImageVector) {
+    TODAY("Today", Icons.Rounded.Today, Icons.Outlined.Today),
+    ROUTINES("Routines", Icons.Rounded.Widgets, Icons.Outlined.Widgets),
+    INSIGHTS("Insights", Icons.Rounded.Insights, Icons.Outlined.Insights),
+    SETTINGS("Settings", Icons.Rounded.Settings, Icons.Outlined.Settings)
 }
 
 @Composable
-fun CadenceApp(viewModel: CadenceViewModel) {
-    val navController = rememberNavController()
+fun CadenceApp(
+    viewModel: CadenceViewModel,
+    requestedTab: String? = null,
+    onRequestedTabConsumed: () -> Unit = {}
+) {
     val snackbarHostState = remember { SnackbarHostState() }
 
     val timelineState by viewModel.timelineState.collectAsStateWithLifecycle()
+    val upcomingState by viewModel.upcomingState.collectAsStateWithLifecycle()
     val analyticsState by viewModel.analyticsState.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
@@ -93,37 +112,52 @@ fun CadenceApp(viewModel: CadenceViewModel) {
     val milestoneCelebration by viewModel.milestoneCelebration.collectAsStateWithLifecycle()
     val deepLinkReschedule by viewModel.deepLinkReschedule.collectAsStateWithLifecycle()
 
-    // Shared modal states
-    var showActivityEditor by remember { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(CadenceTab.TODAY) }
+    var showEditor by remember { mutableStateOf(false) }
     var editingActivity by remember { mutableStateOf<ActivityEntity?>(null) }
     var rescheduleTarget by remember { mutableStateOf<ScheduledOccurrence?>(null) }
-    var showManageActivities by remember { mutableStateOf(false) }
+    var detailsTarget by remember { mutableStateOf<ScheduledOccurrence?>(null) }
     var showCategoryEditor by remember { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
     var selectedHabitStreak by remember { mutableStateOf<HabitStreakInfo?>(null) }
 
-    var requestedStartupNotifPermission by remember { mutableStateOf(false) }
-    val startupNotifPermLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            viewModel.refreshNotifications()
-        }
+    fun openEditor(activity: ActivityEntity?) {
+        editingActivity = activity
+        showEditor = true
     }
 
+    // Test / shortcut navigation from launch intents.
+    LaunchedEffect(requestedTab) {
+        when (requestedTab) {
+            null -> Unit
+            "today" -> { tab = CadenceTab.TODAY; viewModel.setTimelineViewMode(TimelineViewMode.DAY) }
+            "list" -> { tab = CadenceTab.TODAY; viewModel.setTimelineViewMode(TimelineViewMode.DATE_WISE_LIST) }
+            "habits", "routines" -> tab = CadenceTab.ROUTINES
+            "insights" -> tab = CadenceTab.INSIGHTS
+            "settings" -> tab = CadenceTab.SETTINGS
+            "editor" -> openEditor(null)
+        }
+        if (requestedTab != null) onRequestedTabConsumed()
+    }
+
+    var requestedStartupPermission by remember { mutableStateOf(false) }
+    val startupPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.refreshNotifications()
+    }
     LaunchedEffect(preferences.alwaysOnTimelineEnabled) {
-        if (!requestedStartupNotifPermission &&
+        if (!requestedStartupPermission &&
             preferences.alwaysOnTimelineEnabled &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !viewModel.hasNotificationPermission()
         ) {
-            requestedStartupNotifPermission = true
-            startupNotifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            requestedStartupPermission = true
+            startupPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
     LaunchedEffect(Unit) {
         viewModel.snackbarEvents.collect { msg ->
+            snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(msg)
         }
     }
@@ -137,224 +171,184 @@ fun CadenceApp(viewModel: CadenceViewModel) {
         }
     }
 
-    val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentDestination = navBackStackEntry?.destination
-    val currentRoute = currentDestination?.route ?: CadenceDestination.TIMELINE.route
+    BackHandler(enabled = tab != CadenceTab.TODAY && !showEditor) { tab = CadenceTab.TODAY }
 
-    fun navigateTo(dest: CadenceDestination) {
-        navController.navigate(dest.route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        AnimatedContent(
+            targetState = tab,
+            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+            label = "tabs"
+        ) { current ->
+            when (current) {
+                CadenceTab.TODAY -> TodayScreen(
+                    timelineState = timelineState,
+                    upcomingState = upcomingState,
+                    preferences = preferences,
+                    onPreviousDay = viewModel::selectPreviousDay,
+                    onNextDay = viewModel::selectNextDay,
+                    onSelectToday = viewModel::selectToday,
+                    onSelectDate = viewModel::selectDate,
+                    onSelectFilter = viewModel::selectTimelineFilter,
+                    onSelectViewMode = { viewModel.setTimelineViewMode(it) },
+                    onExpandHorizon = viewModel::expandDateWiseHorizon,
+                    onTogglePastDays = viewModel::toggleIncludePastDaysInList,
+                    onComplete = viewModel::completeOccurrence,
+                    onSkip = viewModel::skipOccurrence,
+                    onUndo = viewModel::undoOccurrence,
+                    onOpenOccurrence = { detailsTarget = it },
+                    onCreateActivity = { openEditor(null) },
+                    onLoadStarterRoutine = viewModel::loadStarterRoutine,
+                    onStreakClick = { selectedHabitStreak = it }
+                )
+                CadenceTab.ROUTINES -> HabitsScreen(
+                    activities = activities,
+                    categories = categories,
+                    streaks = dailyHabitStreaks,
+                    use24HourFormat = preferences.use24HourFormat,
+                    onCreateNew = { openEditor(null) },
+                    onEditActivity = { openEditor(it) },
+                    onStatusChange = { act, st -> viewModel.setActivityStatus(act.id, act.name, st) },
+                    onDeletePermanently = { viewModel.deleteActivityPermanently(it.id, it.name) },
+                    onAddCategory = { editingCategory = null; showCategoryEditor = true },
+                    onEditCategory = { editingCategory = it; showCategoryEditor = true },
+                    onStreakClick = { selectedHabitStreak = it },
+                    onLoadStarterRoutine = viewModel::loadStarterRoutine
+                )
+                CadenceTab.INSIGHTS -> InsightsScreen(
+                    snapshot = analyticsState,
+                    timelineState = timelineState,
+                    preferences = preferences,
+                    dailyHabitStreaks = dailyHabitStreaks.values.sortedWith(
+                        compareByDescending<HabitStreakInfo> { it.currentStreak }.thenByDescending { it.longestStreak }
+                    ),
+                    onSelectTimeframe = viewModel::selectTimeframe,
+                    onCompleteOccurrence = viewModel::completeOccurrence,
+                    onUndoOccurrence = viewModel::undoOccurrence,
+                    onHabitStreakClick = { selectedHabitStreak = it }
+                )
+                CadenceTab.SETTINGS -> SettingsScreen(
+                    preferences = preferences,
+                    categories = categories,
+                    localBackups = localBackups,
+                    totalActivitiesCount = activities.size,
+                    hasNotificationPermission = viewModel.hasNotificationPermission(),
+                    onSetThemeMode = { viewModel.setThemeMode(it) },
+                    onSetColorTheme = { viewModel.setColorTheme(it) },
+                    onSetDisplaySize = { viewModel.setDisplaySize(it) },
+                    onSetFontStyle = { viewModel.setFontStyle(it) },
+                    onSetUse24Hour = { viewModel.setUse24HourFormat(it) },
+                    onSetShowCompleted = { viewModel.setShowCompletedInTimeline(it) },
+                    onSetShowSkipped = { viewModel.setShowSkippedInTimeline(it) },
+                    onSetTimelineViewMode = { viewModel.setTimelineViewMode(it) },
+                    onSetUpcomingCount = { viewModel.setUpcomingEventsCount(it) },
+                    onSetRemindersEnabled = { viewModel.setRemindersGloballyEnabled(it) },
+                    onSetAlwaysOnTimeline = { viewModel.setAlwaysOnTimelineEnabled(it) },
+                    onRefreshNotifications = { viewModel.refreshNotifications() },
+                    onSetDefaultReminderOffset = { viewModel.setDefaultReminderOffset(it) },
+                    onSendTestNotification = viewModel::sendTestNotification,
+                    onAddCategory = { editingCategory = null; showCategoryEditor = true },
+                    onEditCategory = { editingCategory = it; showCategoryEditor = true },
+                    onDeleteCategory = viewModel::deleteCategory,
+                    onOpenRoutines = { tab = CadenceTab.ROUTINES },
+                    onBackUpNow = viewModel::createManualBackupNow,
+                    onSetBackupScheduleFrequency = { viewModel.setBackupScheduleFrequency(it) },
+                    onSetBackupScheduleTime = { h, m -> viewModel.setBackupScheduleTime(h, m) },
+                    onSetBackupRetentionCount = { viewModel.setBackupRetentionCount(it) },
+                    onSetBackupFolder = { uri, label -> viewModel.setBackupFolder(uri, label) },
+                    onRestoreLocalBackup = viewModel::restoreLocalBackup,
+                    onReadLocalBackupJson = { viewModel.readLocalBackupJson(it) },
+                    onDeleteLocalBackup = viewModel::deleteLocalBackup,
+                    onGenerateCsv = { viewModel.generateCsvExport() },
+                    onImportCsv = viewModel::importCsvContent,
+                    onGenerateBackupJson = { viewModel.generateJsonBackup() },
+                    onRestoreBackupJson = viewModel::restoreBackupContent,
+                    onNotify = viewModel::notifyMessage
+                )
             }
-            launchSingleTop = true
-            restoreState = true
+        }
+
+        // Floating dock + snackbar
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            SnackbarHost(snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                    modifier = Modifier.widthIn(max = 560.dp)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            FloatingDock(
+                current = tab,
+                onSelect = { tab = it },
+                onAdd = { openEditor(null) }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showEditor,
+            enter = slideInVertically(tween(320)) { it / 2 } + fadeIn(tween(220)),
+            exit = slideOutVertically(tween(260)) { it / 2 } + fadeOut(tween(200))
+        ) {
+            ActivityEditorScreen(
+                initialActivity = editingActivity,
+                categories = categories,
+                use24HourFormat = preferences.use24HourFormat,
+                defaultReminderOffsetMinutes = preferences.defaultReminderOffsetMinutes,
+                onDismiss = { showEditor = false },
+                onSave = { entity ->
+                    viewModel.saveActivity(entity, isEdit = editingActivity != null)
+                    showEditor = false
+                },
+                onQuickAddCategory = {
+                    editingCategory = null
+                    showCategoryEditor = true
+                }
+            )
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 840.dp
-
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-            floatingActionButton = {
-                if (currentRoute == CadenceDestination.TIMELINE.route) {
-                    FloatingActionButton(
-                        onClick = {
-                            editingActivity = null
-                            showActivityEditor = true
-                        },
-                        shape = RoundedCornerShape(18.dp),
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.testTag("fab_add_activity")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.cd_add_activity)
-                        )
-                    }
-                }
-            },
-            bottomBar = {
-                if (!useRail) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 2.dp
-                    ) {
-                        CadenceDestination.entries.forEach { dest ->
-                            val selected = currentDestination?.hierarchy?.any { it.route == dest.route } == true
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateTo(dest) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = stringResource(dest.labelRes)
-                                    )
-                                },
-                                label = { Text(stringResource(dest.labelRes)) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                                ),
-                                modifier = Modifier.testTag("nav_${dest.route}")
-                            )
-                        }
-                    }
-                }
-            }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                if (useRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.statusBarsPadding()
-                    ) {
-                        CadenceDestination.entries.forEach { dest ->
-                            val selected = currentDestination?.hierarchy?.any { it.route == dest.route } == true
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { navigateTo(dest) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = stringResource(dest.labelRes)
-                                    )
-                                },
-                                label = { Text(stringResource(dest.labelRes)) },
-                                modifier = Modifier.testTag("nav_${dest.route}")
-                            )
-                        }
-                    }
-                }
-
-                Box(modifier = Modifier.weight(1f)) {
-                    NavHost(
-                        navController = navController,
-                        startDestination = CadenceDestination.TIMELINE.route
-                    ) {
-                        composable(CadenceDestination.TIMELINE.route) {
-                            TimelineScreen(
-                                timelineState = timelineState,
-                                preferences = preferences,
-                                onPreviousDay = viewModel::selectPreviousDay,
-                                onNextDay = viewModel::selectNextDay,
-                                onSelectToday = viewModel::selectToday,
-                                onSelectDate = viewModel::selectDate,
-                                onSelectFilter = viewModel::selectTimelineFilter,
-                                onSelectViewMode = viewModel::setTimelineViewMode,
-                                onExpandDateWiseHorizon = viewModel::expandDateWiseHorizon,
-                                onToggleIncludePastDays = viewModel::toggleIncludePastDaysInList,
-                                onComplete = viewModel::completeOccurrence,
-                                onSkip = viewModel::skipOccurrence,
-                                onUndo = viewModel::undoOccurrence,
-                                onActivityClick = { occ ->
-                                    val found = activities.firstOrNull { it.id == occ.activityId }
-                                    if (found != null) {
-                                        editingActivity = found
-                                        showActivityEditor = true
-                                    }
-                                },
-                                onCreateActivityClick = {
-                                    editingActivity = null
-                                    showActivityEditor = true
-                                },
-                                onManageActivitiesClick = { showManageActivities = true },
-                                onLoadStarterRoutine = viewModel::loadStarterRoutine,
-                                onStreakClick = { selectedHabitStreak = it }
-                            )
-                        }
-
-                        composable(CadenceDestination.INSIGHTS.route) {
-                            InsightsScreen(
-                                snapshot = analyticsState,
-                                timelineState = timelineState,
-                                preferences = preferences,
-                                dailyHabitStreaks = dailyHabitStreaks.values.sortedWith(
-                                    compareByDescending<HabitStreakInfo> { it.currentStreak }
-                                        .thenByDescending { it.longestStreak }
-                                ),
-                                onSelectTimeframe = viewModel::selectTimeframe,
-                                onCompleteOccurrence = viewModel::completeOccurrence,
-                                onUndoOccurrence = viewModel::undoOccurrence,
-                                onHabitStreakClick = { selectedHabitStreak = it }
-                            )
-                        }
-
-                        composable(CadenceDestination.SETTINGS.route) {
-                            SettingsScreen(
-                                preferences = preferences,
-                                categories = categories,
-                                localBackups = localBackups,
-                                totalActivitiesCount = activities.size,
-                                hasNotificationPermission = viewModel.hasNotificationPermission(),
-                                onSetThemeMode = viewModel::setThemeMode,
-                                onSetColorTheme = viewModel::setColorTheme,
-                                onSetDisplaySize = viewModel::setDisplaySize,
-                                onSetFontStyle = viewModel::setFontStyle,
-                                onSetUse24Hour = viewModel::setUse24HourFormat,
-                                onSetShowCompleted = viewModel::setShowCompletedInTimeline,
-                                onSetShowSkipped = viewModel::setShowSkippedInTimeline,
-                                onSetTimelineViewMode = viewModel::setTimelineViewMode,
-                                onSetRemindersEnabled = viewModel::setRemindersGloballyEnabled,
-                                onSetAlwaysOnTimeline = viewModel::setAlwaysOnTimelineEnabled,
-                                onRefreshNotifications = viewModel::refreshNotifications,
-                                onSetDefaultReminderOffset = viewModel::setDefaultReminderOffset,
-                                onSendTestNotification = viewModel::sendTestNotification,
-                                onAddCategory = {
-                                    editingCategory = null
-                                    showCategoryEditor = true
-                                },
-                                onEditCategory = {
-                                    editingCategory = it
-                                    showCategoryEditor = true
-                                },
-                                onDeleteCategory = viewModel::deleteCategory,
-                                onManageActivities = { showManageActivities = true },
-                                onBackUpNow = viewModel::createManualBackupNow,
-                                onSetBackupScheduleFrequency = viewModel::setBackupScheduleFrequency,
-                                onSetBackupScheduleTime = viewModel::setBackupScheduleTime,
-                                onSetBackupRetentionCount = viewModel::setBackupRetentionCount,
-                                onSetBackupFolder = viewModel::setBackupFolder,
-                                onRestoreLocalBackup = viewModel::restoreLocalBackup,
-                                onReadLocalBackupJson = { viewModel.readLocalBackupJson(it) },
-                                onDeleteLocalBackup = viewModel::deleteLocalBackup,
-                                onGenerateCsv = { viewModel.generateCsvExport() },
-                                onImportCsv = viewModel::importCsvContent,
-                                onGenerateBackupJson = { viewModel.generateJsonBackup() },
-                                onRestoreBackupJson = viewModel::restoreBackupContent,
-                                onNotify = viewModel::notifyMessage
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Shared Dialogs
-    if (showActivityEditor) {
-        ActivityEditorDialog(
-            initialActivity = editingActivity,
-            categories = categories,
+    detailsTarget?.let { target ->
+        // Keep the sheet in sync with live data (e.g. after completion elsewhere).
+        val live = (timelineState.allItemsForDay + timelineState.dateWiseSections.flatMap { it.items } + upcomingState.events)
+            .firstOrNull { it.uniqueKey == target.uniqueKey } ?: target
+        OccurrenceDetailsSheet(
+            occurrence = live,
             use24HourFormat = preferences.use24HourFormat,
-            defaultReminderOffsetMinutes = preferences.defaultReminderOffsetMinutes,
-            onDismiss = { showActivityEditor = false },
-            onSave = { entity ->
-                viewModel.saveActivity(entity, isEdit = editingActivity != null)
-                showActivityEditor = false
+            streakInfo = dailyHabitStreaks[live.activityId],
+            onDismiss = { detailsTarget = null },
+            onComplete = { viewModel.completeOccurrence(live) },
+            onSkip = { viewModel.skipOccurrence(live) },
+            onUndo = { viewModel.undoOccurrence(live) },
+            onSnooze = { viewModel.snoozeOccurrence(live, it) },
+            onReschedule = {
+                detailsTarget = null
+                rescheduleTarget = live
             },
-            onQuickAddCategory = {
-                editingCategory = null
-                showCategoryEditor = true
+            onEdit = {
+                detailsTarget = null
+                activities.firstOrNull { it.id == live.activityId }?.let { openEditor(it) }
+            },
+            onStreakClick = {
+                dailyHabitStreaks[live.activityId]?.let {
+                    detailsTarget = null
+                    selectedHabitStreak = it
+                }
             }
         )
     }
@@ -364,63 +358,114 @@ fun CadenceApp(viewModel: CadenceViewModel) {
             occurrence = target,
             use24HourFormat = preferences.use24HourFormat,
             onDismiss = { rescheduleTarget = null },
-            onConfirm = { newDay, newHour, newMin ->
-                viewModel.rescheduleOccurrence(target, newDay, newHour, newMin)
+            onConfirm = { day, h, m ->
+                viewModel.rescheduleOccurrence(target, day, h, m)
                 rescheduleTarget = null
             }
         )
     }
 
-    if (showManageActivities) {
-        ManageActivitiesDialog(
-            activities = activities,
-            categories = categories,
-            use24HourFormat = preferences.use24HourFormat,
-            onDismiss = { showManageActivities = false },
-            onCreateNew = {
-                showManageActivities = false
-                editingActivity = null
-                showActivityEditor = true
-            },
-            onEditActivity = { act ->
-                showManageActivities = false
-                editingActivity = act
-                showActivityEditor = true
-            },
-            onStatusChange = { act, newStatus ->
-                viewModel.setActivityStatus(act.id, act.name, newStatus)
-            },
-            onDeletePermanently = { act ->
-                viewModel.deleteActivityPermanently(act.id, act.name)
-            }
-        )
-    }
-
     if (showCategoryEditor) {
-        CategoryEditorDialog(
+        CategoryEditorSheet(
             initialCategory = editingCategory,
             nextSortOrder = categories.size,
             onDismiss = { showCategoryEditor = false },
-            onSave = { cat ->
-                viewModel.saveCategory(cat)
+            onSave = {
+                viewModel.saveCategory(it)
                 showCategoryEditor = false
             }
         )
     }
 
     selectedHabitStreak?.let { streak ->
-        // Keep displayed streak live if updated while open
-        val liveStreak = dailyHabitStreaks[streak.activityId] ?: streak
         HabitMilestonesDetailDialog(
-            streakInfo = liveStreak,
+            streakInfo = dailyHabitStreaks[streak.activityId] ?: streak,
             onDismiss = { selectedHabitStreak = null }
         )
     }
 
-    milestoneCelebration?.let { celebration ->
-        MilestoneCelebrationDialog(
-            event = celebration,
-            onDismiss = viewModel::dismissMilestoneCelebration
+    milestoneCelebration?.let {
+        MilestoneCelebrationDialog(event = it, onDismiss = viewModel::dismissMilestoneCelebration)
+    }
+}
+
+@Composable
+private fun FloatingDock(
+    current: CadenceTab,
+    onSelect: (CadenceTab) -> Unit,
+    onAdd: () -> Unit
+) {
+    val ext = LocalCadenceColors.current
+    val haptic = LocalHapticFeedback.current
+    Surface(
+        modifier = Modifier
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
+            .shadow(18.dp, RoundedCornerShape(34.dp), ambientColor = Color(0x33000000), spotColor = Color(0x40000000))
+            .testTag("floating_dock"),
+        shape = RoundedCornerShape(34.dp),
+        color = ext.dock,
+        border = BorderStroke(1.dp, if (ext.isDark) ext.hairline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            val tabs = CadenceTab.entries
+            tabs.take(2).forEach { t -> DockItem(t, t == current, Modifier.weight(1f)) { onSelect(t) } }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .shadow(10.dp, CircleShape, spotColor = ext.accent)
+                        .clip(CircleShape)
+                        .background(ext.heroBrush)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onAdd()
+                        }
+                        .testTag("fab_add_activity"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Create new activity", tint = Color.White, modifier = Modifier.size(28.dp))
+                }
+            }
+            tabs.drop(2).forEach { t -> DockItem(t, t == current, Modifier.weight(1f)) { onSelect(t) } }
+        }
+    }
+}
+
+@Composable
+private fun DockItem(tab: CadenceTab, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val ext = LocalCadenceColors.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp)
+            .testTag("nav_${tab.name.lowercase()}"),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier
+                .clip(CircleShape)
+                .background(if (selected) ext.accentSoft else Color.Transparent)
+                .padding(horizontal = 14.dp, vertical = 5.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (selected) tab.selectedIcon else tab.icon,
+                contentDescription = tab.label,
+                tint = if (selected) ext.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Text(
+            tab.label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) ext.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
         )
     }
 }
