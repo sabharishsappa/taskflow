@@ -1,0 +1,58 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Calculating task graph as no cached configuration is available for tasks: testDebugUnitTest
+> Task :app:preBuild UP-TO-DATE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:processDebugGoogleServices FROM-CACHE
+> Task :app:generateDebugResources FROM-CACHE
+> Task :app:generateDebugBuildConfig
+> Task :app:javaPreCompileDebug FROM-CACHE
+> Task :app:packageDebugResources
+> Task :app:mapDebugSourceSetPaths
+> Task :app:processDebugNavigationResources FROM-CACHE
+> Task :app:parseDebugLocalResources FROM-CACHE
+> Task :app:javaPreCompileDebugUnitTest
+> Task :app:compileDebugNavigationResources FROM-CACHE
+> Task :app:checkDebugAarMetadata
+> Task :app:generateDebugRFile FROM-CACHE
+> Task :app:extractDeepLinksDebug FROM-CACHE
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:mergeDebugAssets
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+> Task :app:processDebugUnitTestManifest
+> Task :app:mergeDebugResources
+> Task :app:processDebugResources
+> Task :app:packageDebugUnitTestForUnitTest
+> Task :app:generateDebugUnitTestConfig
+> Task :app:kspDebugKotlin
+
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/taskflow/taskflow/app/src/main/java/com/example/data/model/CadenceModels.kt:373:53 'val Icons.Rounded.DirectionsWalk: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.DirectionsWalk.
+w: file:///home/runner/work/taskflow/taskflow/app/src/main/java/com/example/data/model/CadenceModels.kt:374:52 'val Icons.Rounded.DirectionsRun: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.DirectionsRun.
+w: file:///home/runner/work/taskflow/taskflow/app/src/main/java/com/example/data/model/CadenceModels.kt:385:53 'val Icons.Rounded.MenuBook: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.MenuBook.
+w: file:///home/runner/work/taskflow/taskflow/app/src/main/java/com/example/ui/components/BackupComponents.kt:198:41 'val Icons.Rounded.ScheduleSend: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ScheduleSend.
+w: file:///home/runner/work/taskflow/taskflow/app/src/main/java/com/example/ui/screens/InsightsScreen.kt:311:50 'val Icons.Rounded.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.TrendingUp.
+w: file:///home/runner/work/taskflow/taskflow/app/src/main/java/com/example/ui/screens/InsightsScreen.kt:322:54 'val Icons.Rounded.TrendingDown: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.TrendingDown.
+w: file:///home/runner/work/taskflow/taskflow/app/src/main/java/com/example/ui/viewmodel/CadenceViewModel.kt:411:45 Condition is always 'true'.
+w: file:///home/runner/work/taskflow/taskflow/app/src/main/java/com/example/ui/viewmodel/CadenceViewModel.kt:421:44 Condition is always 'true'.
+
+> Task :app:processDebugJavaRes
+> Task :app:compileDebugJavaWithJavac
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:kspDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+> Task :app:testDebugUnitTest
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1797150627336.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/taskflow/taskflow/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 1m 5s
+33 actionable tasks: 25 executed, 8 from cache
+Configuration cache entry stored.
