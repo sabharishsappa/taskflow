@@ -606,8 +606,8 @@ private fun UpNextCard(
     val next = state.events.first()
     val later = state.events.drop(1).take(3)
     val isLate = next.effectiveTimestampMillis < state.nowMillis
-    val badge = if (isLate) ext.overdue else accent
     val accent = ColorPalette.colorFromArgb(next.colorArgb)
+    val badge = if (isLate) ext.overdue else accent
     CadenceCard(contentPadding = PaddingValues(0.dp), modifier = Modifier.testTag("up_next_card")) {
         Row(
             modifier = Modifier
