@@ -267,7 +267,8 @@ class SuggestionStrip(context: Context) : View(context) {
                 bg.color = ColorUtils.blendARGB(t.accent, t.onAccent, 0.12f * blinkPhase)
                 canvas.drawCircle(mx, cy, dp(16f), bg)
                 drawIcon(canvas, R.drawable.ic_mic, mx, cy, t.onAccent, 21f, false)
-                postInvalidateOnAnimation()
+                // About 30 redraws a second is smooth for a slow pulse and half the work of every frame.
+                postInvalidateDelayed(33)
             } else {
                 drawIcon(canvas, R.drawable.ic_mic_none, mx, cy, t.stripText, 24f, pressedSlot == 200)
             }

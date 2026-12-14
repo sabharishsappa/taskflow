@@ -15,7 +15,7 @@ class Dictionary private constructor(private val appContext: Context) {
     @Volatile private var loaded = false
     private var sorted: Array<String> = emptyArray()
     private val freq = HashMap<String, Int>(80_000)
-    private val learned = HashMap<String, Int>()
+    private val learned = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private var learnedDirty = false
     private val io = Executors.newSingleThreadExecutor()
 
@@ -23,7 +23,10 @@ class Dictionary private constructor(private val appContext: Context) {
     private val pairsFile get() = File(appContext.filesDir, "learned_pairs.txt")
 
     /** Most likely next words after each word (from web bigram counts), plus pairs this user types. */
-    private val next = HashMap<String, Array<String>>(16_000)
+    /** Next-word table; loaded after the word list (suggestions work first), swapped in whole. */
+    @Volatile private var next: Map<String, Array<String>> = emptyMap()
+    /** Most common words for each 1- and 2-letter start, so the first letters of a word are instant. */
+    @Volatile private var topByPrefix: Map<String, Array<String>> = emptyMap()
     private val userPairs = HashMap<String, HashMap<String, Int>>()
 
     fun loadAsync() {
@@ -48,14 +51,6 @@ class Dictionary private constructor(private val appContext: Context) {
                 }
             }
             runCatching {
-                appContext.assets.open("en_next.txt").bufferedReader().useLines { lines ->
-                    lines.forEach { line ->
-                        val tab = line.indexOf('\t')
-                        if (tab > 0) next[line.substring(0, tab)] = line.substring(tab + 1).split(' ').toTypedArray()
-                    }
-                }
-            }
-            runCatching {
                 if (pairsFile.exists()) pairsFile.forEachLine { line ->
                     val p = line.split('\t')
                     if (p.size == 3) userPairs.getOrPut(p[0]) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
@@ -65,10 +60,38 @@ class Dictionary private constructor(private val appContext: Context) {
             list.sort()
             synchronized(this) { sorted = list.toTypedArray() }
             loaded = true
+            // Second step, after suggestions already work: the prefix index and the next-word table.
+            topByPrefix = buildPrefixIndex(list)
+            runCatching {
+                val table = HashMap<String, Array<String>>(16_000)
+                appContext.assets.open("en_next.txt").bufferedReader().useLines { lines ->
+                    lines.forEach { line ->
+                        val tab = line.indexOf('\t')
+                        if (tab > 0) table[line.substring(0, tab)] = line.substring(tab + 1).split(' ').toTypedArray()
+                    }
+                }
+                next = table
+            }
         }
     }
 
     fun isLoaded() = loaded
+
+    private fun buildPrefixIndex(words: List<String>): Map<String, Array<String>> {
+        val groups = HashMap<String, ArrayList<String>>()
+        for (w in words) {
+            if (w.isEmpty()) continue
+            groups.getOrPut(w.substring(0, 1)) { ArrayList() } += w
+            if (w.length >= 2) groups.getOrPut(w.substring(0, 2)) { ArrayList() } += w
+        }
+        val out = HashMap<String, Array<String>>(groups.size * 2)
+        for ((k, v) in groups) {
+            if (v.size <= PREFIX_TOP) continue // small groups are scanned directly
+            v.sortByDescending { freq[it] ?: 18 }
+            out[k] = v.subList(0, PREFIX_TOP).toTypedArray()
+        }
+        return out
+    }
 
     /** How common an English word is (Zipf x10, about 10..80), or null if unknown. Learned words count as common. */
     fun frequency(word: String): Int? {
@@ -221,14 +244,27 @@ class Dictionary private constructor(private val appContext: Context) {
 
         // Prefix completions.
         val arr = synchronized(this) { sorted }
-        var lo = lowerBound(arr, lower)
         val best = ArrayList<Pair<String, Double>>()
-        var scanned = 0
-        while (lo < arr.size && arr[lo].startsWith(lower) && scanned < 4000) {
-            val w = arr[lo]
+        fun add(w: String) {
             val lengthPenalty = (w.length - lower.length) * 0.35
             best += w to (score(w) - lengthPenalty + contextBoost(prev, w) + if (w == lower) 6.0 else 0.0)
-            lo++; scanned++
+        }
+        val top = if (lower.length <= 2) topByPrefix[lower] else null
+        if (top != null) {
+            // Short start of a word: the most common words, plus the user's own and the likely next words.
+            val seen = HashSet<String>(top.size * 2)
+            for (w in top) if (seen.add(w)) add(w)
+            for (w in learned.keys) if (w.startsWith(lower) && seen.add(w)) add(w)
+            if (prev != null) {
+                val p = prev.lowercase()
+                next[p]?.forEach { w -> if (w.startsWith(lower) && seen.add(w)) add(w) }
+                userPairs[p]?.keys?.forEach { w -> if (w.startsWith(lower) && seen.add(w)) add(w) }
+            }
+            if (lower in freq && seen.add(lower)) add(lower)
+        } else {
+            var lo = lowerBound(arr, lower)
+            var scanned = 0
+            while (lo < arr.size && arr[lo].startsWith(lower) && scanned < 4000) { add(arr[lo]); lo++; scanned++ }
         }
         // Touch-aware completions: the finger landed near another key (for example between "o" and "i").
         if (taps != null) {
@@ -332,7 +368,7 @@ class Dictionary private constructor(private val appContext: Context) {
     /** Reloads everything from disk (after a restore). */
     fun reload() {
         learned.clear(); userPairs.clear(); learnedDirty = false
-        loaded = false; freq.clear(); next.clear(); loadAsync()
+        loaded = false; freq.clear(); next = emptyMap(); topByPrefix = emptyMap(); loadAsync()
     }
 
     fun saveIfNeeded() {
@@ -385,6 +421,7 @@ class Dictionary private constructor(private val appContext: Context) {
 
     companion object {
         @Volatile private var instance: Dictionary? = null
+        private const val PREFIX_TOP = 160
         fun get(context: Context): Dictionary =
             instance ?: synchronized(this) { instance ?: Dictionary(context.applicationContext).also { instance = it } }
 

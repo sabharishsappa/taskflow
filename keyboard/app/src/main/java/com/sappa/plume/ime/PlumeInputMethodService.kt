@@ -115,7 +115,9 @@ class PlumeInputMethodService : InputMethodService(),
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key != Prefs.ONE_HANDED && key != "emoji_recents" && key?.startsWith("voice") != true &&
             key != Prefs.AI_MODEL && key != Prefs.AI_VOICE_TIDY && key != Prefs.CURRENT_LANG &&
-            key != Prefs.FLOAT_X && key != Prefs.FLOAT_LIFT) viewDirty = true
+            key != Prefs.FLOAT_X && key != Prefs.FLOAT_LIFT && key?.startsWith("ai_") != true &&
+            key?.startsWith("cloud") != true && key != "toolbar_v2") viewDirty = true
+        if (key == Prefs.AI_FIX_BUTTON) viewDirty = true
         if (key == Prefs.LANGUAGES) TypingLanguages.preload(this, prefs.languages)
         if (key == Prefs.VOICE_ENABLED) viewDirty = true
     }
@@ -163,6 +165,8 @@ class PlumeInputMethodService : InputMethodService(),
         val liveEngine = live; live = null
         voiceWorker.execute { engine?.release(); liveEngine?.release() }
         voiceWorker.shutdown()
+        main.removeCallbacks(voiceIdleRelease)
+        runCatching { feedbackThread.quitSafely() }
         dict.saveIfNeeded()
         super.onDestroy()
     }
@@ -178,9 +182,7 @@ class PlumeInputMethodService : InputMethodService(),
         val r = KeyboardRoot(this, theme)
         r.setBackgroundColor(theme.bg)
         // Custom theme photo behind the keys: the strip goes see-through so the photo shows.
-        val photo = if (prefs.theme == "custom" && prefs.bgImage) runCatching {
-            android.graphics.BitmapFactory.decodeFile(java.io.File(filesDir, BG_FILE).path)
-        }.getOrNull() else null
+        val photo = if (prefs.theme == "custom" && prefs.bgImage) backgroundPhoto() else null
         r.bgImage = photo; r.bgDim = prefs.bgDim
         strip = SuggestionStrip(this).also {
             it.theme = if (photo != null) theme.copy(strip = 0) else theme
@@ -292,6 +294,25 @@ class PlumeInputMethodService : InputMethodService(),
 
     companion object { const val BG_FILE = "kb_background.jpg" }
 
+    // The background photo is decoded once (at screen width, not full camera size) and kept until the
+    // file changes, instead of being decoded again every time the keyboard is rebuilt.
+    private var bgPhoto: android.graphics.Bitmap? = null
+    private var bgPhotoStamp = 0L
+    private fun backgroundPhoto(): android.graphics.Bitmap? = runCatching {
+        val f = java.io.File(filesDir, BG_FILE)
+        if (!f.exists()) return@runCatching null
+        val stamp = f.lastModified() xor f.length()
+        bgPhoto?.takeIf { stamp == bgPhotoStamp }?.let { return@runCatching it }
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(f.path, bounds)
+        val target = resources.displayMetrics.widthPixels.coerceAtLeast(720)
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= target) sample *= 2
+        val bmp = android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+        bgPhoto = bmp; bgPhotoStamp = stamp
+        bmp
+    }.getOrNull()
+
     /**
      * Height of the strip under the keys where Android draws its own hide-keyboard arrow and
      * switch-keyboard button. Some phones report no inset there and the buttons land on top of
@@ -335,6 +356,7 @@ class PlumeInputMethodService : InputMethodService(),
         readField(info)
         selStart = info.initialSelStart; selEnd = info.initialSelEnd
         composing.setLength(0)
+        prevWordKnown = false
         pickedSuggestion = false
         lastAutoCorrect = null
         emojiQuery = null
@@ -351,11 +373,14 @@ class PlumeInputMethodService : InputMethodService(),
         if (prefs.voiceEnabled && prefs.voiceAutoStart && textFieldForVoice && !listening && voice.hasPermission()) {
             main.postDelayed({ if (!listening && isInputViewShown && prefs.voiceAutoStart) onMic() }, 350)
         }
+        // Get the offline voice model ready in the background, so the first mic tap starts at once.
+        main.removeCallbacks(voicePreload); main.postDelayed(voicePreload, 600)
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         main.removeCallbacks(micWatchdog)
+        main.removeCallbacks(voicePreload)
         stopVoice()
         fixVoiceLive()
         voiceSkipWords = 0
@@ -453,19 +478,35 @@ class PlumeInputMethodService : InputMethodService(),
     private val vibrator by lazy { getSystemService(Vibrator::class.java) }
     private val audio by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
 
+    // Vibration and key sounds are calls into the system that can take a few milliseconds; they run on
+    // their own thread so the key press is never held up. The vibration pattern is made once per strength.
+    private val feedbackThread by lazy {
+        android.os.HandlerThread("plume-feedback", android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
+    }
+    private val feedbackHandler by lazy { Handler(feedbackThread.looper) }
+    private var hapticStrength = -1
+    private var hapticEffect: VibrationEffect? = null
+    private fun hapticFor(s: Int): VibrationEffect? {
+        if (s == hapticStrength) return hapticEffect
+        val v = vibrator ?: return null
+        hapticEffect = runCatching {
+            if (v.hasAmplitudeControl()) VibrationEffect.createOneShot((6 + s / 6).toLong(), (s * 2.55f).toInt().coerceIn(1, 255))
+            else if (Build.VERSION.SDK_INT >= 29) VibrationEffect.createPredefined(when {
+                s < 34 -> VibrationEffect.EFFECT_TICK
+                s < 67 -> VibrationEffect.EFFECT_CLICK
+                else -> VibrationEffect.EFFECT_HEAVY_CLICK
+            })
+            else VibrationEffect.createOneShot((8 + s / 5).toLong(), VibrationEffect.DEFAULT_AMPLITUDE)
+        }.getOrNull()
+        hapticStrength = s
+        return hapticEffect
+    }
+
     private fun feedback(key: Key?) {
-        if (prefs.vibrate) runCatching {
-            val v = vibrator ?: return@runCatching
-            val s = prefs.vibrateStrength
-            if (v.hasAmplitudeControl()) {
-                v.vibrate(VibrationEffect.createOneShot((6 + s / 6).toLong(), (s * 2.55f).toInt().coerceIn(1, 255)))
-            } else if (Build.VERSION.SDK_INT >= 29) {
-                v.vibrate(VibrationEffect.createPredefined(when {
-                    s < 34 -> VibrationEffect.EFFECT_TICK
-                    s < 67 -> VibrationEffect.EFFECT_CLICK
-                    else -> VibrationEffect.EFFECT_HEAVY_CLICK
-                }))
-            } else v.vibrate(VibrationEffect.createOneShot((8 + s / 5).toLong(), VibrationEffect.DEFAULT_AMPLITUDE))
+        if (prefs.vibrate) {
+            val effect = hapticFor(prefs.vibrateStrength)
+            val v = vibrator
+            if (effect != null && v != null) feedbackHandler.post { runCatching { v.vibrate(effect) } }
         }
         if (prefs.sound) {
             val fx = when (key?.type) {
@@ -474,7 +515,8 @@ class PlumeInputMethodService : InputMethodService(),
                 KeyType.ENTER -> AudioManager.FX_KEYPRESS_RETURN
                 else -> AudioManager.FX_KEYPRESS_STANDARD
             }
-            audio.playSoundEffect(fx, prefs.soundVolume / 100f)
+            val vol = prefs.soundVolume / 100f
+            feedbackHandler.post { runCatching { audio.playSoundEffect(fx, vol) } }
         }
     }
 
@@ -538,10 +580,11 @@ class PlumeInputMethodService : InputMethodService(),
             while (touchTrail.size > composing.length) touchTrail.removeAt(touchTrail.size - 1)
             while (touchTrail.size < composing.length) touchTrail.add(null)
             touchTrail.add(if (text.length == 1) kb.lastTap else null)
+            if (composing.isEmpty()) prevWordKnown = false // a new word: look up the word before it once
             composing.append(text)
             ic.setComposingText(composingView(), 1)
             pickedSuggestion = false
-            updateSuggestions()
+            updateSuggestionsSoon()
             return
         }
         val isPunct = text.length == 1 && text[0] in ".,!?;:)"
@@ -617,8 +660,8 @@ class PlumeInputMethodService : InputMethodService(),
         if (composing.isNotEmpty()) {
             composing.setLength(composing.length - 1)
             if (composing.isEmpty()) ic.commitText("", 1) else ic.setComposingText(composingView(), 1)
-            updateSuggestions()
-            updateShift()
+            updateSuggestionsSoon()
+            if (composing.isEmpty()) updateShift() // inside a word the shift state doesn't change
             return
         }
         deleteOne()
@@ -642,7 +685,8 @@ class PlumeInputMethodService : InputMethodService(),
             composing.setLength(0); touchTrail.clear(); glidedWord = false
             return
         }
-        val prev = previousWord(typed.length)
+        val prev = if (typed.isNotEmpty() && typed == composing.toString()) previousWordForComposing() else previousWord(typed.length)
+        prevWordKnown = false
         if (autocorrect && autoCorrectAllowed && prefs.autoCorrect && !glidedWord) {
             val best = dict.suggest(typed, 3, prev, trailFor(typed)).firstOrNull { it.isCorrection }
             if (best != null && !best.word.equals(typed, ignoreCase = false)) {
@@ -664,6 +708,15 @@ class PlumeInputMethodService : InputMethodService(),
 
     private fun trailFor(typed: String): List<Map<Char, Float>?>? =
         if (touchTrail.size == typed.length) touchTrail else null
+
+    /** The word before the word being typed, asked from the app once per word (each ask waits on the app). */
+    private var prevWordKnown = false
+    private var prevWordValue: String? = null
+    private fun previousWordForComposing(): String? {
+        if (composing.isEmpty()) return previousWord(0)
+        if (!prevWordKnown) { prevWordValue = previousWord(composing.length); prevWordKnown = true }
+        return prevWordValue
+    }
 
     /** The word before the cursor (skipping [skip] chars of the word being typed); null at a sentence start. */
     private fun previousWord(skip: Int): String? {
@@ -699,7 +752,23 @@ class PlumeInputMethodService : InputMethodService(),
         strip.showToolbar(chip)
     }
 
+    // Suggestions are worked out after the key press has been drawn, and only once for a burst of
+    // fast key presses: the letter never waits for the suggestion list.
+    private var suggestionsPending = false
+    private val suggestionsRun = Runnable { if (suggestionsPending) { suggestionsPending = false; updateSuggestions() } }
+    private val suggestionsFrame = android.view.Choreographer.FrameCallback { main.post(suggestionsRun) }
+    private fun updateSuggestionsSoon() {
+        if (suggestionsPending) return
+        suggestionsPending = true
+        android.view.Choreographer.getInstance().postFrameCallback(suggestionsFrame)
+    }
+
     private fun updateSuggestions() {
+        if (suggestionsPending) {
+            suggestionsPending = false
+            android.view.Choreographer.getInstance().removeFrameCallback(suggestionsFrame)
+            main.removeCallbacks(suggestionsRun)
+        }
         showingAiChoices = false
         if (!::strip.isInitialized || panel != Panel.KEYS) return
         emojiQuery?.let { showEmojiResults(it.toString()); return }
@@ -718,7 +787,7 @@ class PlumeInputMethodService : InputMethodService(),
         }
         if (composing.isEmpty()) { showPredictions(); return }
         val typed = composing.toString()
-        val list = dict.suggest(typed, 3, previousWord(typed.length), trailFor(typed))
+        val list = dict.suggest(typed, 3, previousWordForComposing(), trailFor(typed))
         val correction = if (prefs.autoCorrect && autoCorrectAllowed) list.firstOrNull { it.isCorrection && it.word != typed } else null
         val shownText: List<String>
         val bold: Int
@@ -945,7 +1014,7 @@ class PlumeInputMethodService : InputMethodService(),
         if (voiceLive.isNotEmpty() && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) fixVoiceLive()
         if (composing.isNotEmpty() && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) {
             // The cursor moved away from the word being typed.
-            composing.setLength(0)
+            composing.setLength(0); prevWordKnown = false
             currentInputConnection?.finishComposingText()
             updateSuggestions()
         }
@@ -1151,6 +1220,7 @@ class PlumeInputMethodService : InputMethodService(),
         }
         listening = true
         strip.listening = true
+        main.removeCallbacks(voiceIdleRelease)
         voiceSkipWords = 0
         voiceField = fieldKey()
         if (prefs.voiceHaptics) feedback(null)
@@ -1234,6 +1304,45 @@ class PlumeInputMethodService : InputMethodService(),
         }
     }
 
+    // --- Voice model preload and release --------------------------------------------------------
+    // The same model, settings and engine as a mic tap; only loaded a little earlier. It is let go
+    // after 10 minutes without the mic, or at once when Android is short of memory.
+    private val voicePreload = Runnable {
+        if (listening || !isInputViewShown || !prefs.voiceEnabled || prefs.voiceEngine != "offline") return@Runnable
+        val model = SpeechModels.byId(prefs.voiceModel)
+        if (!SpeechModels.isInstalled(this, model)) return@Runnable
+        if (voiceLang.isEmpty() || (voiceLang != prefs.voiceLanguage && voiceLang != prefs.voiceLanguage2)) voiceLang = prefs.voiceLanguage
+        if (model.isStreaming) {
+            if (live?.model?.id == model.id) { scheduleVoiceRelease(); return@Runnable }
+        } else {
+            val o = offline
+            if (o != null && o.model.id == model.id && o.language == offlineLanguage(model)) { scheduleVoiceRelease(); return@Runnable }
+        }
+        startOffline(model) // not listening, so this only loads the model
+        scheduleVoiceRelease()
+    }
+
+    private val voiceIdleRelease = Runnable { releaseVoiceModels() }
+    private fun scheduleVoiceRelease() {
+        main.removeCallbacks(voiceIdleRelease)
+        main.postDelayed(voiceIdleRelease, 10 * 60_000L)
+    }
+
+    private fun releaseVoiceModels() {
+        if (listening || loadingModels.isNotEmpty()) { scheduleVoiceRelease(); return }
+        val o = offline; val l = live
+        if (o == null && l == null) return
+        offline = null; live = null
+        voiceWorker.execute { runCatching { o?.release() }; runCatching { l?.release() } }
+        Log.i("PlumeVoice", "Voice model released to free memory")
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        @Suppress("DEPRECATION")
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && !listening) releaseVoiceModels()
+    }
+
     /** Words of the phrase being spoken that are not yet fixed in the text. */
     private fun unfixedWords(text: String): Pair<String, Int> {
         val words = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -1307,6 +1416,7 @@ class PlumeInputMethodService : InputMethodService(),
         live?.stop()
         voice.stop() // always: the phone's recognizer can still be capturing after a late error said it ended
         stoppedAt = android.os.SystemClock.uptimeMillis()
+        scheduleVoiceRelease()
         if (prefs.voiceHaptics) feedback(null)
     }
 
