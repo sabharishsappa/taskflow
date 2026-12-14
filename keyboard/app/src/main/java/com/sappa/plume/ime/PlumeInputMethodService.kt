@@ -346,6 +346,7 @@ class PlumeInputMethodService : InputMethodService(),
         showToolbar()
         styleNavBar()
         glidedWord = false
+        main.removeCallbacks(micWatchdog); main.postDelayed(micWatchdog, 700)
         // Auto-start voice: listen as soon as a text box is opened (setting), otherwise only on a mic tap.
         if (prefs.voiceEnabled && prefs.voiceAutoStart && textFieldForVoice && !listening && voice.hasPermission()) {
             main.postDelayed({ if (!listening && isInputViewShown && prefs.voiceAutoStart) onMic() }, 350)
@@ -354,6 +355,7 @@ class PlumeInputMethodService : InputMethodService(),
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        main.removeCallbacks(micWatchdog)
         stopVoice()
         fixVoiceLive()
         voiceSkipWords = 0
@@ -1185,7 +1187,7 @@ class PlumeInputMethodService : InputMethodService(),
             val engine = try {
                 OfflineEngine(applicationContext, model, lang,
                     onText = { t -> main.post { commitVoice(t) } },
-                    onLevel = { l -> main.post { if (::strip.isInitialized) strip.setLevel(l) } })
+                    onLevel = { l -> main.post { heardAudio(); if (::strip.isInitialized) strip.setLevel(l) } })
             } catch (t: Throwable) {
                 main.post { loadingModels.remove("offline:" + model.id + ":" + lang); toast("Couldn't load ${model.name}. Try downloading it again"); stopVoice() }
                 return@execute
@@ -1215,7 +1217,7 @@ class PlumeInputMethodService : InputMethodService(),
                 StreamingEngine(applicationContext, model,
                     onPartial = { t -> main.post { showVoicePartial(t) } },
                     onFinal = { t, pcm -> main.post { onVoiceFinal(t, pcm) } },
-                    onLevel = { l -> main.post { if (::strip.isInitialized) strip.setLevel(l) } })
+                    onLevel = { l -> main.post { heardAudio(); if (::strip.isInitialized) strip.setLevel(l) } })
             } catch (t: Throwable) {
                 Log.e("PlumeOffline", "Couldn't load ${model.id}", t)
                 main.post { loadingModels.remove("live:" + model.id); toast("Couldn't load ${model.name}. Try downloading it again"); stopVoice() }
@@ -1303,8 +1305,48 @@ class PlumeInputMethodService : InputMethodService(),
         if (::strip.isInitialized) { strip.listening = false; if (strip.isVoice) updateSuggestions() }
         offline?.stop()
         live?.stop()
-        if (voice.listening) voice.stop()
+        voice.stop() // always: the phone's recognizer can still be capturing after a late error said it ended
+        stoppedAt = android.os.SystemClock.uptimeMillis()
         if (prefs.voiceHaptics) feedback(null)
+    }
+
+    // --- Mic watchdog --------------------------------------------------------------------------
+    // The mic button must always match what the microphone is really doing. Audio levels arrive only
+    // while audio is captured, so if they arrive while the button shows "not listening" (a late
+    // "ended" from the phone's recognizer, an engine that started after a stop), show it again: the
+    // user can see it and tap to stop it. Audio for a text box that is no longer open is stopped.
+    private var lastAudioAt = 0L
+    private var stoppedAt = 0L
+
+    private fun heardAudio() {
+        val now = android.os.SystemClock.uptimeMillis()
+        lastAudioAt = now
+        if (listening || now - stoppedAt < 1500) return
+        main.removeCallbacks(micWatchdog); main.post(micWatchdog)
+    }
+
+    private fun reallyRecording(): Boolean =
+        offline?.isListening == true || live?.isListening == true ||
+            android.os.SystemClock.uptimeMillis() - lastAudioAt < 900
+
+    private val micWatchdog = object : Runnable {
+        override fun run() {
+            main.removeCallbacks(this)
+            val now = android.os.SystemClock.uptimeMillis()
+            if (!listening && now - stoppedAt >= 1500 && reallyRecording()) {
+                if (isInputViewShown && voiceField.isNotEmpty() && voiceField == fieldKey()) {
+                    Log.w("PlumeVoice", "Mic was recording without showing it; showing it again")
+                    listening = true
+                    usingOffline = offline?.isListening == true || live?.isListening == true
+                    if (::strip.isInitialized) strip.listening = true
+                } else {
+                    Log.w("PlumeVoice", "Mic was recording for a closed text box; stopping it")
+                    offline?.stop(); live?.stop(); voice.cancel()
+                    stoppedAt = now
+                }
+            }
+            if (isInputViewShown) main.postDelayed(this, 700)
+        }
     }
 
     /** Insert a recognised phrase at the cursor, even if the user is typing at the same time. */
@@ -1457,7 +1499,7 @@ class PlumeInputMethodService : InputMethodService(),
     // Online (phone speech service) callbacks.
     override fun onReady() {}
     override fun onSpeechStart() {}
-    override fun onLevel(rmsDb: Float) { if (::strip.isInitialized) strip.setLevel(((rmsDb + 2f) / 12f)) }
+    override fun onLevel(rmsDb: Float) { heardAudio(); if (::strip.isInitialized) strip.setLevel(((rmsDb + 2f) / 12f)) }
 
     override fun onPartial(text: String) = showVoicePartial(text)
 
@@ -1473,6 +1515,7 @@ class PlumeInputMethodService : InputMethodService(),
         if (!usingOffline) { fixVoiceLive(); voiceSkipWords = 0 }
         if (listening && !usingOffline) {
             listening = false
+            stoppedAt = android.os.SystemClock.uptimeMillis()
             strip.listening = false
             if (strip.isVoice) updateSuggestions()
         }

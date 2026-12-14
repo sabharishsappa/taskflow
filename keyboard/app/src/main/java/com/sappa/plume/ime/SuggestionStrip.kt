@@ -49,20 +49,20 @@ class SuggestionStrip(context: Context) : View(context) {
         set(v) {
             if (field == v) return
             field = v
-            if (v) blink.start() else { blink.cancel(); level = 0f }
+            if (v) blinkStart = android.os.SystemClock.uptimeMillis() else level = 0f
             invalidate()
         }
     private var level = 0f
     fun setLevel(v: Float) { level = v.coerceIn(0f, 1f) }
-    private var blinkPhase = 0f
-    private val blink = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 1100; repeatCount = android.animation.ValueAnimator.INFINITE
-        repeatMode = android.animation.ValueAnimator.REVERSE
-        interpolator = android.view.animation.AccelerateDecelerateInterpolator()
-        addUpdateListener { blinkPhase = it.animatedValue as Float; invalidate() }
+    // The pulse is timed from the clock, not a ValueAnimator: animators freeze when the phone's
+    // animations are off (battery saver, "Remove animations"), which left the mic recording but still.
+    private var blinkStart = 0L
+    private val blinkPhase: Float get() {
+        if (!listening) return 0f
+        val t = ((android.os.SystemClock.uptimeMillis() - blinkStart) % 2200L) / 1100f
+        val x = if (t > 1f) 2f - t else t
+        return ((1f - kotlin.math.cos(Math.PI * x)) / 2f).toFloat()
     }
-    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); blink.cancel() }
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); if (listening && !blink.isStarted) blink.start() }
 
     /** Short name of the typing language on the language button (EN, हि, తె). */
     var langLabel = "EN"
@@ -220,11 +220,23 @@ class SuggestionStrip(context: Context) : View(context) {
                                 paint.textSize = sp(16.5f)
                             }
                             Tool.AUTO_MIC -> {
-                                // Auto-mic: accent dot behind the icon when on, "A" badge always.
-                                if (autoMicOn) { bg.color = ColorUtils.setAlphaComponent(t.accent, 60); canvas.drawCircle(cx, cy, dp(17f), bg) }
-                                drawIcon(canvas, res, cx, cy, if (autoMicOn) t.accent else t.stripText, 21f, pressedSlot == 100 + i)
-                                paint.typeface = bold; paint.textSize = sp(9.5f); paint.color = if (autoMicOn) t.accent else t.stripText
-                                canvas.drawText("AUTO", cx, cy + dp(19f), paint)
+                                // Auto-mic chip, the same size and shape as the language chip and centred on the
+                                // toolbar line: filled accent when on, outlined when off. Mic icon + "A".
+                                if (pressedSlot == 100 + i) { bg.color = ColorUtils.setAlphaComponent(t.stripText, 30); canvas.drawCircle(cx, cy, dp(20f), bg) }
+                                val r = RectF(cx - dp(19f), cy - dp(12f), cx + dp(19f), cy + dp(12f))
+                                if (autoMicOn) {
+                                    bg.color = t.accent
+                                    canvas.drawRoundRect(r, dp(12f), dp(12f), bg)
+                                } else {
+                                    bg.color = ColorUtils.setAlphaComponent(t.stripText, 70)
+                                    bg.style = Paint.Style.STROKE; bg.strokeWidth = dp(1.5f)
+                                    canvas.drawRoundRect(r, dp(12f), dp(12f), bg)
+                                    bg.style = Paint.Style.FILL
+                                }
+                                val fg = if (autoMicOn) t.onAccent else t.stripText
+                                drawIcon(canvas, R.drawable.ic_mic, cx - dp(6f), cy, fg, 15f, false)
+                                paint.typeface = bold; paint.textSize = sp(12f); paint.color = fg
+                                canvas.drawText("A", cx + dp(8f), cy - (paint.ascent() + paint.descent()) / 2, paint)
                                 paint.textSize = sp(16.5f)
                             }
                             else -> drawIcon(canvas, res, cx, cy, t.stripText, 22f, pressedSlot == 100 + i)
@@ -255,6 +267,7 @@ class SuggestionStrip(context: Context) : View(context) {
                 bg.color = ColorUtils.blendARGB(t.accent, t.onAccent, 0.12f * blinkPhase)
                 canvas.drawCircle(mx, cy, dp(16f), bg)
                 drawIcon(canvas, R.drawable.ic_mic, mx, cy, t.onAccent, 21f, false)
+                postInvalidateOnAnimation()
             } else {
                 drawIcon(canvas, R.drawable.ic_mic_none, mx, cy, t.stripText, 24f, pressedSlot == 200)
             }
