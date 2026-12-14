@@ -976,10 +976,11 @@ private fun KeysPage(prefs: Prefs) {
         val bar = strPref(prefs, Prefs.TOOLBAR, Prefs.DEFAULT_TOOLBAR)
         val on = bar.value.split(',').filter { it.isNotEmpty() }
         listOf("FIX" to "AI fix (magic wand)", "CLIPBOARD" to "Clipboard", "TEXT_EDIT" to "Text editing", "EMOJI" to "Emoji",
-            "ONE_HANDED" to "One-handed mode", "FLOAT" to "Floating keyboard", "THEMES" to "Themes", "SETTINGS" to "Settings (always shown)").forEach { (id, label) ->
+            "ONE_HANDED" to "One-handed mode", "FLOAT" to "Floating keyboard", "THEMES" to "Themes", "SETTINGS" to "Settings (always shown)",
+            "LANG" to "Typing language (EN / हि / తె)", "AUTO_MIC" to "Auto-mic on/off", "HIDE" to "Hide keyboard").forEach { (id, label) ->
             val checked = id in on
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(enabled = id != "SETTINGS") {
-                val order = listOf("FIX", "CLIPBOARD", "TEXT_EDIT", "EMOJI", "ONE_HANDED", "FLOAT", "THEMES", "SETTINGS")
+                val order = listOf("FIX", "CLIPBOARD", "TEXT_EDIT", "EMOJI", "ONE_HANDED", "FLOAT", "THEMES", "SETTINGS", "LANG", "AUTO_MIC", "HIDE")
                 val next = if (checked) on - id else on + id
                 bar.value = order.filter { it in next }.joinToString(",")
             }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

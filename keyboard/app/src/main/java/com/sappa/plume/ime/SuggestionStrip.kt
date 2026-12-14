@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
 @SuppressLint("ViewConstructor")
 class SuggestionStrip(context: Context) : View(context) {
 
-    enum class Tool { FIX, CLIPBOARD, TEXT_EDIT, ONE_HANDED, THEMES, SETTINGS, HIDE, EMOJI, FLOAT }
+    enum class Tool { FIX, CLIPBOARD, TEXT_EDIT, ONE_HANDED, THEMES, SETTINGS, HIDE, EMOJI, FLOAT, LANG, AUTO_MIC }
 
     interface Listener {
         fun onSuggestion(index: Int, word: String)
@@ -62,6 +62,14 @@ class SuggestionStrip(context: Context) : View(context) {
         addUpdateListener { blinkPhase = it.animatedValue as Float; invalidate() }
     }
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); blink.cancel() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); if (listening && !blink.isStarted) blink.start() }
+
+    /** Short name of the typing language on the language button (EN, हि, తె). */
+    var langLabel = "EN"
+        set(v) { field = v; invalidate() }
+    /** Whether the mic starts by itself when a text box opens (shown on the auto-mic button). */
+    var autoMicOn = false
+        set(v) { field = v; invalidate() }
 
     /** Suggestions: left, centre, right. [boldIndex] marks the autocorrect choice. */
     private var words: List<String> = emptyList()
@@ -96,6 +104,9 @@ class SuggestionStrip(context: Context) : View(context) {
         Tool.SETTINGS to R.drawable.ic_settings,
         Tool.EMOJI to R.drawable.ic_sentiment_satisfied,
         Tool.FLOAT to R.drawable.ic_keyboard,
+        Tool.LANG to R.drawable.ic_language,
+        Tool.AUTO_MIC to R.drawable.ic_record_voice_over,
+        Tool.HIDE to R.drawable.ic_keyboard_hide,
     )
     private var chosen: List<Pair<Tool, Int>> = icons0.entries.take(6).map { it.key to it.value }
 
@@ -193,8 +204,31 @@ class SuggestionStrip(context: Context) : View(context) {
                 } else {
                     val area = width - micW
                     val slot = minOf(dp(56f), area / tools.size)
-                    tools.forEachIndexed { i, (_, res) ->
-                        drawIcon(canvas, res, dp(6f) + slot * i + slot / 2, cy, t.stripText, 22f, pressedSlot == 100 + i)
+                    tools.forEachIndexed { i, (tool, res) ->
+                        val cx = dp(6f) + slot * i + slot / 2
+                        when (tool) {
+                            Tool.LANG -> {
+                                // Language chip: EN / हि / తె
+                                if (pressedSlot == 100 + i) { bg.color = ColorUtils.setAlphaComponent(t.stripText, 30); canvas.drawCircle(cx, cy, dp(19f), bg) }
+                                bg.color = ColorUtils.setAlphaComponent(t.stripText, 60)
+                                val r = RectF(cx - dp(17f), cy - dp(12f), cx + dp(17f), cy + dp(12f))
+                                bg.style = Paint.Style.STROKE; bg.strokeWidth = dp(1.5f)
+                                canvas.drawRoundRect(r, dp(8f), dp(8f), bg)
+                                bg.style = Paint.Style.FILL
+                                paint.typeface = bold; paint.color = t.stripText; paint.textSize = sp(13f)
+                                canvas.drawText(langLabel, cx, cy - (paint.ascent() + paint.descent()) / 2, paint)
+                                paint.textSize = sp(16.5f)
+                            }
+                            Tool.AUTO_MIC -> {
+                                // Auto-mic: accent dot behind the icon when on, "A" badge always.
+                                if (autoMicOn) { bg.color = ColorUtils.setAlphaComponent(t.accent, 60); canvas.drawCircle(cx, cy, dp(17f), bg) }
+                                drawIcon(canvas, res, cx, cy, if (autoMicOn) t.accent else t.stripText, 21f, pressedSlot == 100 + i)
+                                paint.typeface = bold; paint.textSize = sp(9.5f); paint.color = if (autoMicOn) t.accent else t.stripText
+                                canvas.drawText("AUTO", cx, cy + dp(19f), paint)
+                                paint.textSize = sp(16.5f)
+                            }
+                            else -> drawIcon(canvas, res, cx, cy, t.stripText, 22f, pressedSlot == 100 + i)
+                        }
                     }
                 }
             }

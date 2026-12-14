@@ -141,6 +141,14 @@ class PlumeInputMethodService : InputMethodService(),
         dict = Dictionary.get(this).also { it.loadAsync() }
         Thread({ EmojiSearch.forWord(this, "pizza") }, "emoji-index").apply { priority = Thread.MIN_PRIORITY }.start()
         TypingLanguages.preload(this, prefs.languages)
+        // Toolbars saved before 1.12 get the new auto-mic button once.
+        if (!prefs.sp.getBoolean("toolbar_v2", false)) {
+            prefs.sp.getString(Prefs.TOOLBAR, null)?.let { saved ->
+                val add = listOf("AUTO_MIC").filter { it !in saved.split(',') }
+                if (add.isNotEmpty()) prefs.put(Prefs.TOOLBAR, (saved.split(',') + add).joinToString(","))
+            }
+            prefs.put("toolbar_v2", true)
+        }
         clips = ClipStore.get(this)
         voice = VoiceInput(this, prefs, this)
         prefs.sp.registerOnSharedPreferenceChangeListener(prefListener)
@@ -179,6 +187,7 @@ class PlumeInputMethodService : InputMethodService(),
             it.listener = this; it.showMic = prefs.voiceEnabled; it.listening = listening
             it.showFix = prefs.aiFixButton
             it.setTools(prefs.toolbar)
+            it.autoMicOn = prefs.voiceAutoStart
         }
         kb = KeyboardView(this, r).also {
             it.theme = theme
@@ -348,6 +357,9 @@ class PlumeInputMethodService : InputMethodService(),
         stopVoice()
         fixVoiceLive()
         voiceSkipWords = 0
+        // Words still arriving from the stopped mic belong to the old text box: what was shown stays,
+        // nothing is typed again (this used to repeat the last phrase).
+        voiceField = ""
         if (::kb.isInitialized) kb.cancelAll()
         dict.saveIfNeeded()
     }
@@ -506,15 +518,7 @@ class PlumeInputMethodService : InputMethodService(),
             KeyType.TO_MORE -> { kb.layout = Layouts.moreSymbols(prefs.showEmojiKey, fieldKind) }
             KeyType.TO_ALPHA -> { kb.layout = baseLayout(); updateShift() }
             KeyType.EMOJI -> { commitComposing(false); showPanel(Panel.EMOJI) }
-            KeyType.LANG -> {
-                // Next typing language (English, Hindi, Telugu…).
-                commitComposing(autocorrect = true)
-                val langs = prefs.languages
-                val next = langs[(langs.indexOf(prefs.currentLanguage) + 1) % langs.size]
-                prefs.put(Prefs.CURRENT_LANG, next)
-                applyLanguage()
-                updateShift(); updateSuggestions()
-            }
+            KeyType.LANG -> switchLanguage()
         }
     }
 
@@ -758,12 +762,28 @@ class PlumeInputMethodService : InputMethodService(),
     /** Script to type in, or null for English (also null in fields without suggestions). */
     private val translitScript: Translit.Script? get() = if (suggestionsAllowed && emojiQuery == null) language.script else null
 
+    /** Next typing language (English, Hindi, Telugu…). With only English on, Hindi is turned on. */
+    private fun switchLanguage() {
+        commitComposing(autocorrect = true)
+        var langs = prefs.languages
+        if (langs.size == 1) {
+            langs = TypingLanguages.all.map { it.id }.filter { it in langs || it == "hi" }
+            prefs.put(Prefs.LANGUAGES, langs.joinToString(","))
+            toast("Hindi turned on. Add Telugu in Settings → Languages")
+        }
+        val next = langs[(langs.indexOf(prefs.currentLanguage) + 1) % langs.size]
+        prefs.put(Prefs.CURRENT_LANG, next)
+        applyLanguage()
+        updateShift(); updateSuggestions()
+    }
+
     private fun applyLanguage() {
         language = TypingLanguages.byId(prefs.currentLanguage)
         if (!::kb.isInitialized) return
         kb.spaceLabel = if (prefs.languages.size > 1 || language.script != null) language.spaceLabel else "English"
         kb.glideEnabled = prefs.glide && translitScript == null
         kb.invalidate()
+        if (::strip.isInitialized) strip.langLabel = when (language.id) { "hi" -> "हि"; "te" -> "తె"; else -> "EN" }
     }
 
     /** What the word being typed shows as in the text field: the script spelling while typing Hindi/Telugu. */
@@ -1038,6 +1058,13 @@ class PlumeInputMethodService : InputMethodService(),
             }
             SuggestionStrip.Tool.THEMES -> openSettings("themes")
             SuggestionStrip.Tool.EMOJI -> { commitComposing(false); showPanel(Panel.EMOJI) }
+            SuggestionStrip.Tool.LANG -> switchLanguage()
+            SuggestionStrip.Tool.AUTO_MIC -> {
+                val on = !prefs.voiceAutoStart
+                prefs.put(Prefs.VOICE_AUTO_START, on)
+                strip.autoMicOn = on
+                toast(if (on) "Auto-mic on: the mic starts when you open a text box" else "Auto-mic off: tap the mic to talk")
+            }
             SuggestionStrip.Tool.FLOAT -> {
                 prefs.put(Prefs.FLOATING, !prefs.floating)
                 setInputView(onCreateInputView())
@@ -1122,9 +1149,22 @@ class PlumeInputMethodService : InputMethodService(),
         }
         listening = true
         strip.listening = true
+        voiceSkipWords = 0
+        voiceField = fieldKey()
         if (prefs.voiceHaptics) feedback(null)
         if (usingOffline) startOffline(model) else voice.start(voiceLang)
     }
+
+    /** The text box voice typing started in; late results for another box are dropped. */
+    private var voiceField = ""
+    private fun fieldKey(): String {
+        val i = currentInputEditorInfo ?: return "none"
+        return "${i.packageName}|${i.fieldId}|${i.inputType}"
+    }
+    private fun voiceFieldOk() = voiceField.isNotEmpty() && voiceField == fieldKey()
+
+    /** Speech models being loaded right now (so a second mic tap doesn't load and start a second copy). */
+    private val loadingModels = HashSet<String>()
 
     private fun offlineLanguage(model: SpeechModel) =
         if (model.multilingual) voiceLang.substringBefore('-') else ""
@@ -1137,6 +1177,7 @@ class PlumeInputMethodService : InputMethodService(),
             current.start { main.post { onMicFailure() } }
             return
         }
+        if (!loadingModels.add("offline:" + model.id + ":" + lang)) return // already loading; it starts when ready
         offline = null
         main.postDelayed({ if (listening && offline == null) toast("Loading ${model.name}…") }, 700)
         voiceWorker.execute {
@@ -1146,10 +1187,13 @@ class PlumeInputMethodService : InputMethodService(),
                     onText = { t -> main.post { commitVoice(t) } },
                     onLevel = { l -> main.post { if (::strip.isInitialized) strip.setLevel(l) } })
             } catch (t: Throwable) {
-                main.post { toast("Couldn't load ${model.name}. Try downloading it again"); stopVoice() }
+                main.post { loadingModels.remove("offline:" + model.id + ":" + lang); toast("Couldn't load ${model.name}. Try downloading it again"); stopVoice() }
                 return@execute
             }
             main.post {
+                loadingModels.remove("offline:" + model.id + ":" + lang)
+                val old = offline
+                if (old != null && old !== engine) { old.stop(); voiceWorker.execute { old.release() } }
                 offline = engine
                 if (listening && usingOffline) engine.start { main.post { onMicFailure() } }
             }
@@ -1162,6 +1206,7 @@ class PlumeInputMethodService : InputMethodService(),
             current.start { main.post { onMicFailure() } }
             return
         }
+        if (!loadingModels.add("live:" + model.id)) return // already loading; it starts when ready
         live = null
         main.postDelayed({ if (listening && live == null) toast("Loading ${model.name}…") }, 700)
         voiceWorker.execute {
@@ -1173,10 +1218,14 @@ class PlumeInputMethodService : InputMethodService(),
                     onLevel = { l -> main.post { if (::strip.isInitialized) strip.setLevel(l) } })
             } catch (t: Throwable) {
                 Log.e("PlumeOffline", "Couldn't load ${model.id}", t)
-                main.post { toast("Couldn't load ${model.name}. Try downloading it again"); stopVoice() }
+                main.post { loadingModels.remove("live:" + model.id); toast("Couldn't load ${model.name}. Try downloading it again"); stopVoice() }
                 return@execute
             }
             main.post {
+                loadingModels.remove("live:" + model.id)
+                // Never leave an older copy recording in the background.
+                val old = live
+                if (old != null && old !== engine) { old.stop(); voiceWorker.execute { old.release() } }
                 live = engine
                 if (listening && usingOffline) engine.start { main.post { onMicFailure() } }
             }
@@ -1196,7 +1245,7 @@ class PlumeInputMethodService : InputMethodService(),
 
     /** Live words while speaking: shown underlined in the text field, replaced as recognition improves. */
     private fun showVoicePartial(text: String) {
-        if (!listening || !prefs.voiceLivePreview) return
+        if (!listening || !prefs.voiceLivePreview || !voiceFieldOk()) return
         val ic = currentInputConnection ?: return
         if (composing.isNotEmpty() || swipeAnchor >= 0) {
             // The user is in the middle of typing a word; show the words above the keys for now.
@@ -1215,6 +1264,7 @@ class PlumeInputMethodService : InputMethodService(),
 
     /** The phrase is finished (the speaker paused): put its final words in place. */
     private fun onVoiceFinal(text: String, pcm: FloatArray? = null) {
+        if (!voiceFieldOk()) { voiceSkipWords = 0; return }
         val (rest, _) = unfixedWords(text)
         val wholePhrase = voiceSkipWords == 0
         voiceSkipWords = 0
@@ -1259,6 +1309,7 @@ class PlumeInputMethodService : InputMethodService(),
 
     /** Insert a recognised phrase at the cursor, even if the user is typing at the same time. */
     private fun commitVoice(text: String) {
+        if (!voiceFieldOk()) return
         insertVoice(text)?.let { polishLater(it) }
     }
 

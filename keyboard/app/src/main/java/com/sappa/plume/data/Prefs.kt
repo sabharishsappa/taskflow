@@ -127,7 +127,7 @@ class Prefs(context: Context) {
         const val BG_IMAGE = "bg_image"
         const val BG_DIM = "bg_dim"
         const val TOOLBAR = "toolbar"
-        const val DEFAULT_TOOLBAR = "FIX,CLIPBOARD,TEXT_EDIT,ONE_HANDED,THEMES,SETTINGS"
+        const val DEFAULT_TOOLBAR = "FIX,CLIPBOARD,TEXT_EDIT,ONE_HANDED,THEMES,SETTINGS,AUTO_MIC"
         const val POPUP_ON_PRESS = "popup_on_press"
         const val LONG_PRESS_MS = "long_press_ms"
         const val VIBRATE = "vibrate"
