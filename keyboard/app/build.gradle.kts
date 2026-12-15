@@ -11,8 +11,8 @@ android {
     applicationId = "com.sappa.plume"
     minSdk = 26
     targetSdk = 35
-    versionCode = 18
-    versionName = "1.13.2"
+    versionCode = 19
+    versionName = "1.13.3"
     externalNativeBuild {
       cmake { arguments += listOf("-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_shared") }
     }

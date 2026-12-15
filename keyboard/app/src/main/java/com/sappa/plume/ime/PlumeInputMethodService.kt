@@ -1557,13 +1557,12 @@ class PlumeInputMethodService : InputMethodService(),
         val recheckOn = pcm != null && (cloudVoiceReady || (prefs.voiceRecheck && Rechecker.pick(this) != null))
         if (!aiOn && !recheckOn) return
         val ic = currentInputConnection ?: return
-        val (cursor, text) = cursorAndText(ic) ?: return
-        val lead = inserted.length - inserted.trimStart().length
         val body = inserted.trim()
         if (!body.any { it.isLetter() }) return
-        val start = cursor - inserted.length + lead
-        if (start < 0) return
-        val before = text.subSequence(maxOf(0, start - 64), start).toString()
+        val around = ic.getTextBeforeCursor(64 + inserted.length, 0)?.toString() ?: return
+        if (!around.trimEnd().endsWith(body)) return
+        val before = around.trimEnd().dropLast(body.length)
+        val start = inserted.length - inserted.trimEnd().length // spaces typed after the phrase
         aiWorker.execute {
             var better = body
             var label = ""
@@ -1589,31 +1588,17 @@ class PlumeInputMethodService : InputMethodService(),
             if (attempt < 20) main.postDelayed({ swapPolished(start, body, fixed, attempt + 1, label) }, 300)
             return
         }
-        val (cursor, text) = cursorAndText(ic) ?: return
-        val end = start + body.length
-        if (end > text.length || text.subSequence(start, end).toString() != body) return
-        // Replace with plain delete-and-type at the phrase's end. (Some apps ignore "set composing
-        // region"; the polished phrase was then added next to the old one, so the text appeared twice.)
+        // Only swap while the phrase is the last thing before the cursor, and never move the cursor:
+        // some apps ignore cursor moves and "replace this range", which put a second copy of the
+        // phrase in the text. If more was said or typed after it, the phrase is simply kept as heard.
+        if (ic.getSelectedText(0)?.isNotEmpty() == true) return
+        val tail = ic.getTextBeforeCursor(body.length + start + 1, 0)?.toString() ?: return
+        val ws = tail.takeLast(start)
+        if (ws.isNotBlank() || !tail.dropLast(start).endsWith(body)) return
         ic.beginBatchEdit()
-        ic.finishComposingText()
-        ic.setSelection(end, end)
-        ic.deleteSurroundingText(body.length, 0)
-        ic.commitText(fixed, 1)
-        val newCursor = if (cursor >= end) cursor + fixed.length - body.length else cursor
-        ic.setSelection(newCursor, newCursor)
+        ic.deleteSurroundingText(body.length + start, 0)
+        ic.commitText(fixed + ws, 1)
         ic.endBatchEdit()
-        // Check it took: if the old phrase is still there right before the new one, take the new one out.
-        main.postDelayed({
-            val c = currentInputConnection ?: return@postDelayed
-            val (_, now) = cursorAndText(c) ?: return@postDelayed
-            val s0 = now.toString()
-            if (s0.regionMatches(start, body, 0, body.length) && s0.indexOf(fixed, start + body.length) in (start + body.length)..(start + body.length + 1)) {
-                val from = s0.indexOf(fixed, start + body.length)
-                c.beginBatchEdit(); c.setSelection(from + fixed.length, from + fixed.length)
-                c.deleteSurroundingText(fixed.length + (from - start - body.length), 0); c.endBatchEdit()
-                Log.w("PlumeAI", "polish was added instead of replacing; undone")
-            }
-        }, 250)
         Log.i("PlumeAI", "polished in place")
         if (panel == Panel.KEYS && composing.isEmpty()) {
             lastPolish = Triple(start, fixed, body)
@@ -1736,19 +1721,14 @@ class PlumeInputMethodService : InputMethodService(),
 
     override fun onActionChip() {
         val ic = currentInputConnection ?: return
-        lastPolish?.let { (start, fixed, body) ->
+        lastPolish?.let { (_, fixed, body) ->
             feedback(null)
             lastPolish = null
-            val (cursor, text) = cursorAndText(ic) ?: return showToolbar()
-            val end = start + fixed.length
-            if (end <= text.length && text.subSequence(start, end).toString() == fixed) {
+            val tail = ic.getTextBeforeCursor(fixed.length + 1, 0)?.toString()
+            if (tail != null && tail.endsWith(fixed)) {
                 ic.beginBatchEdit()
-                ic.finishComposingText()
-                ic.setSelection(end, end)
                 ic.deleteSurroundingText(fixed.length, 0)
                 ic.commitText(body, 1)
-                val c = if (cursor >= end) cursor + body.length - fixed.length else cursor
-                ic.setSelection(c, c)
                 ic.endBatchEdit()
             }
             showToolbar()
