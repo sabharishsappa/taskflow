@@ -1498,8 +1498,9 @@ class PlumeInputMethodService : InputMethodService(),
     /** Absolute cursor position in the field, or -1 if the app doesn't share its text. */
     private fun cursorAndText(ic: android.view.inputmethod.InputConnection): Pair<Int, CharSequence>? {
         val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest().apply { hintMaxChars = 20000 }, 0) ?: return null
-        if (et.text == null || et.selectionStart < 0) return null
-        return (et.startOffset + et.selectionStart) to et.text
+        // Only when the app gives the whole text: positions are then the same in the text and the field.
+        if (et.text == null || et.selectionStart < 0 || et.startOffset != 0) return null
+        return et.selectionStart to et.text
     }
 
     /**
@@ -1591,12 +1592,28 @@ class PlumeInputMethodService : InputMethodService(),
         val (cursor, text) = cursorAndText(ic) ?: return
         val end = start + body.length
         if (end > text.length || text.subSequence(start, end).toString() != body) return
+        // Replace with plain delete-and-type at the phrase's end. (Some apps ignore "set composing
+        // region"; the polished phrase was then added next to the old one, so the text appeared twice.)
         ic.beginBatchEdit()
-        ic.setComposingRegion(start, end)
+        ic.finishComposingText()
+        ic.setSelection(end, end)
+        ic.deleteSurroundingText(body.length, 0)
         ic.commitText(fixed, 1)
         val newCursor = if (cursor >= end) cursor + fixed.length - body.length else cursor
         ic.setSelection(newCursor, newCursor)
         ic.endBatchEdit()
+        // Check it took: if the old phrase is still there right before the new one, take the new one out.
+        main.postDelayed({
+            val c = currentInputConnection ?: return@postDelayed
+            val (_, now) = cursorAndText(c) ?: return@postDelayed
+            val s0 = now.toString()
+            if (s0.regionMatches(start, body, 0, body.length) && s0.indexOf(fixed, start + body.length) in (start + body.length)..(start + body.length + 1)) {
+                val from = s0.indexOf(fixed, start + body.length)
+                c.beginBatchEdit(); c.setSelection(from + fixed.length, from + fixed.length)
+                c.deleteSurroundingText(fixed.length + (from - start - body.length), 0); c.endBatchEdit()
+                Log.w("PlumeAI", "polish was added instead of replacing; undone")
+            }
+        }, 250)
         Log.i("PlumeAI", "polished in place")
         if (panel == Panel.KEYS && composing.isEmpty()) {
             lastPolish = Triple(start, fixed, body)
@@ -1726,7 +1743,9 @@ class PlumeInputMethodService : InputMethodService(),
             val end = start + fixed.length
             if (end <= text.length && text.subSequence(start, end).toString() == fixed) {
                 ic.beginBatchEdit()
-                ic.setComposingRegion(start, end)
+                ic.finishComposingText()
+                ic.setSelection(end, end)
+                ic.deleteSurroundingText(fixed.length, 0)
                 ic.commitText(body, 1)
                 val c = if (cursor >= end) cursor + body.length - fixed.length else cursor
                 ic.setSelection(c, c)
