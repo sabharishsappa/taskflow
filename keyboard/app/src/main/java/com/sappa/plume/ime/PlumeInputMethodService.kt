@@ -1221,6 +1221,7 @@ class PlumeInputMethodService : InputMethodService(),
         listening = true
         strip.listening = true
         main.removeCallbacks(voiceIdleRelease)
+        listenStartedAt = android.os.SystemClock.uptimeMillis()
         voiceSkipWords = 0
         voiceField = fieldKey()
         if (prefs.voiceHaptics) feedback(null)
@@ -1329,7 +1330,12 @@ class PlumeInputMethodService : InputMethodService(),
     }
 
     private fun releaseVoiceModels() {
+        // Never while listening or loading, and not right after a stop: the engine's audio thread
+        // may still be finishing the last words, and freeing it under that thread crashes the keyboard.
         if (listening || loadingModels.isNotEmpty()) { scheduleVoiceRelease(); return }
+        if (android.os.SystemClock.uptimeMillis() - stoppedAt < 5000) {
+            main.removeCallbacks(voiceIdleRelease); main.postDelayed(voiceIdleRelease, 5000); return
+        }
         val o = offline; val l = live
         if (o == null && l == null) return
         offline = null; live = null
@@ -1340,7 +1346,10 @@ class PlumeInputMethodService : InputMethodService(),
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         @Suppress("DEPRECATION")
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && !listening) releaseVoiceModels()
+        // Only when the phone is really short of memory. (UI_HIDDEN comes every time the keyboard hides;
+        // releasing then made every mic tap reload the model.)
+        if ((level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+                level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE) && !listening) releaseVoiceModels()
     }
 
     /** Words of the phrase being spoken that are not yet fixed in the text. */
@@ -1426,6 +1435,8 @@ class PlumeInputMethodService : InputMethodService(),
     // "ended" from the phone's recognizer, an engine that started after a stop), show it again: the
     // user can see it and tap to stop it. Audio for a text box that is no longer open is stopped.
     private var lastAudioAt = 0L
+    private var listenStartedAt = 0L
+    private var staleChecks = 0
     private var stoppedAt = 0L
 
     private fun heardAudio() {
@@ -1455,6 +1466,13 @@ class PlumeInputMethodService : InputMethodService(),
                     stoppedAt = now
                 }
             }
+            if (listening && usingOffline && loadingModels.isEmpty() && now - listenStartedAt > 4000 &&
+                offline?.isListening != true && live?.isListening != true) {
+                if (++staleChecks >= 2) {
+                    Log.w("PlumeVoice", "Mic showed listening but nothing was recording; reset")
+                    staleChecks = 0; stopVoice()
+                }
+            } else staleChecks = 0
             if (isInputViewShown) main.postDelayed(this, 700)
         }
     }
