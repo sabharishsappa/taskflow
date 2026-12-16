@@ -350,9 +350,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun setHabitCount(id: Long, day: Long, count: Int) = viewModelScope.launch { container.habits.setCount(id, day, count) }
     fun createHabit(d: com.taskflow.app.data.repo.HabitDraft) = viewModelScope.launch { container.habits.create(d); say("Habit added") }
     fun updateHabit(id: Long, d: com.taskflow.app.data.repo.HabitDraft) = viewModelScope.launch { container.habits.update(id, d) }
-    fun archiveHabit(id: Long, archived: Boolean) = viewModelScope.launch {
+    fun archiveHabit(id: Long, archived: Boolean): kotlinx.coroutines.Job = viewModelScope.launch {
         container.habits.setArchived(id, archived)
-        say(if (archived) "Habit paused" else "Habit resumed", undo = { archiveHabit(id, !archived) })
+        say(if (archived) "Habit paused" else "Habit resumed", undo = { archiveHabit(id, !archived); Unit })
     }
     fun deleteHabit(id: Long) = viewModelScope.launch { container.habits.delete(id); say("Habit deleted") }
 
