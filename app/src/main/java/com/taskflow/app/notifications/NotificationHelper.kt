@@ -19,19 +19,73 @@ import com.taskflow.app.domain.DateUtils
 import java.time.format.DateTimeFormatter
 
 object NotificationHelper {
-    const val CHANNEL_REMINDERS = "reminders"
+    /** v2: reminders play the phone's notification sound and vibrate. Channel settings can't change after creation. */
+    const val CHANNEL_REMINDERS = "reminders_sound"
+    const val CHANNEL_AGENDA = "agenda"
+    const val AGENDA_ID = 2_000_000
 
     fun notificationId(taskId: Long): Int = (taskId % 900_000).toInt() + 1
+    fun habitNotificationId(habitId: Long): Int = 1_000_000 + (habitId % 900_000).toInt()
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.deleteNotificationChannel("digest")
+        nm.deleteNotificationChannel("reminders")
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_REMINDERS, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Reminders for your tasks"
+                description = "Task and habit reminders, with sound"
                 enableVibration(true)
+                vibrationPattern = longArrayOf(0, 250, 150, 250)
+                enableLights(true)
+                setSound(
+                    android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
             }
         )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_AGENDA, "Today's agenda", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "A quiet notification listing what's due today"
+                setShowBadge(false)
+                setSound(null, null)
+            }
+        )
+    }
+
+    fun openAppIntent(context: Context, tab: String?): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_TAB, tab)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        return PendingIntent.getActivity(context, if (tab == "habits") 7 else 8, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    fun broadcast(context: Context, action: String, id: Long): PendingIntent {
+        val intent = Intent(context, NotificationActionReceiver::class.java)
+            .setAction(action)
+            .setData(Uri.parse("taskflow://action/$action/$id"))
+            .putExtra(ReminderReceiver.EXTRA_TASK_ID, id)
+        return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    fun showHabit(context: Context, h: com.taskflow.app.domain.Habit, today: Long) {
+        if (!canNotify(context)) return
+        val progress = if (h.target > 1) "${h.countOn(today)} of ${h.target} today" else h.schedule.label()
+        val n = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(h.color.toInt())
+            .setContentTitle("${h.icon}  ${h.name}")
+            .setContentText("Habit reminder · $progress")
+            .setSubText("Habit")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent(context, "habits"))
+            .addAction(0, "Done", broadcast(context, NotificationActionReceiver.ACTION_HABIT_DONE, h.id))
+            .build()
+        try { NotificationManagerCompat.from(context).notify(habitNotificationId(h.id), n) } catch (_: SecurityException) { }
     }
 
     fun canNotify(context: Context): Boolean {

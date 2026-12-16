@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.UnfoldMore
@@ -138,13 +140,8 @@ fun TasksScreen(viewModel: MainViewModel, onOpenTask: (Long) -> Unit, bottomPadd
                 val name = state.savedViews.firstOrNull { it.id == state.activeSavedView }?.name ?: q.view.label
                 ShowingBanner(name) { viewModel.setView(TaskView.ALL) }
             }
-            CategoryRow(state, viewModel)
-            PriorityRow(state, viewModel)
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 8.dp)) {
-                val sel = when (q.filter.scheduled) { null -> 0; true -> 1; false -> 2 }
-                SimpleToggle(
-                    listOf("All", "Scheduled · ${state.scheduledCount}", "Unscheduled · ${state.unscheduledCount}"), sel,
-                ) { viewModel.setScheduled(when (it) { 1 -> true; 2 -> false; else -> null }) }
+            CompactFilters(state, viewModel)
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) {
                 val f = q.filter
                 if (f.dateFrom != null || f.dateTo != null || f.statuses.isNotEmpty() || f.recurring != null || f.timings.isNotEmpty()) {
                     ActiveFilters(state, viewModel, onEdit = { showFilters = true })
@@ -271,6 +268,96 @@ private fun ShowingBanner(name: String, onClose: () -> Unit) {
     ) {
         Text("Showing: $name", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
         IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Back to all tasks", modifier = Modifier.size(18.dp)) }
+    }
+}
+
+/** Category, priority and schedule as compact multi-select dropdowns on one line. */
+@Composable
+private fun CompactFilters(state: TasksUiState, viewModel: MainViewModel) {
+    val f = state.query.filter
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val cats = state.categories.filter { it.id in f.categoryIds }
+        DropFilter(
+            "Category", when { cats.isEmpty() -> null; cats.size == 1 -> cats.first().name; else -> "${cats.first().name} +${cats.size - 1}" },
+            dot = cats.firstOrNull()?.color?.asColor(), onClear = viewModel::clearCategories,
+        ) {
+            state.categories.forEach { c ->
+                CheckRow(c.name, c.id in f.categoryIds, state.categoryCounts[c.id], dot = c.color.asColor()) { viewModel.toggleCategory(c.id) }
+            }
+        }
+        val pr = Priority.entries.sortedByDescending { it.rank }.filter { it in f.priorities }
+        DropFilter(
+            "Priority", when { pr.isEmpty() -> null; pr.size == 1 -> pr.first().label; else -> pr.joinToString(", ") { it.label } },
+            onClear = viewModel::clearPriorities,
+        ) {
+            Priority.entries.sortedByDescending { it.rank }.forEach { p ->
+                CheckRow(p.label, p in f.priorities, state.priorityCounts[p], flag = p.color() ?: MaterialTheme.colorScheme.onSurfaceVariant) { viewModel.togglePriority(p) }
+            }
+        }
+        DropFilter(
+            "Schedule", when (f.scheduled) { true -> "Scheduled"; false -> "Unscheduled"; null -> null },
+            onClear = { viewModel.setScheduled(null) },
+        ) {
+            CheckRow("All", f.scheduled == null, state.scheduledCount + state.unscheduledCount, radio = true) { viewModel.setScheduled(null) }
+            CheckRow("Scheduled", f.scheduled == true, state.scheduledCount, radio = true) { viewModel.setScheduled(true) }
+            CheckRow("Unscheduled", f.scheduled == false, state.unscheduledCount, radio = true) { viewModel.setScheduled(false) }
+        }
+    }
+}
+
+@Composable
+private fun DropFilter(
+    label: String, value: String?, dot: Color? = null, onClear: () -> Unit,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val active = value != null
+    Box {
+        Row(
+            Modifier.height(36.dp).clip(RoundedCornerShape(18.dp))
+                .background(if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surface)
+                .clickable { open = true }.padding(start = 14.dp, end = 8.dp)
+                .semantics(mergeDescendants = true) { contentDescription = "$label filter" + (value?.let { ", $it" } ?: "") },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val fg = if (active) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
+            if (dot != null) { Box(Modifier.size(8.dp).clip(CircleShape).background(dot)); Spacer(Modifier.width(6.dp)) }
+            Text(value ?: label, style = MaterialTheme.typography.labelLarge, color = fg, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+            Icon(Icons.Rounded.ExpandMore, null, tint = fg.copy(alpha = 0.7f), modifier = Modifier.padding(start = 2.dp).size(18.dp))
+        }
+        DropdownMenu(open, { open = false }, shape = RoundedCornerShape(16.dp), modifier = Modifier.width(240.dp)) {
+            content()
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { onClear() }, enabled = active) { Text("Clear") }
+                TextButton(onClick = { open = false }) { Text("Done") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckRow(text: String, checked: Boolean, count: Int?, dot: Color? = null, flag: Color? = null, radio: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "Option $text" + if (checked) ", selected" else "" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val c = MaterialTheme.colorScheme.primary
+        Box(
+            Modifier.size(20.dp).clip(if (radio) CircleShape else RoundedCornerShape(6.dp))
+                .background(if (checked) c else Color.Transparent)
+                .then(if (checked) Modifier else Modifier.border(1.5.dp, MaterialTheme.colorScheme.outline, if (radio) CircleShape else RoundedCornerShape(6.dp))),
+            contentAlignment = Alignment.Center,
+        ) { if (checked) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp)) }
+        Spacer(Modifier.width(12.dp))
+        if (dot != null) { Box(Modifier.size(8.dp).clip(CircleShape).background(dot)); Spacer(Modifier.width(8.dp)) }
+        if (flag != null) { Icon(Icons.Rounded.Flag, null, tint = flag, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(8.dp)) }
+        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        if (count != null && count > 0) Text(count.toString(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

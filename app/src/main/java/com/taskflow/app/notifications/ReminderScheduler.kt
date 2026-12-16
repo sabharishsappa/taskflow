@@ -70,6 +70,37 @@ class ReminderScheduler(
 
     suspend fun rescheduleAll() {
         db.taskDao().getAll().forEach { rescheduleTask(it.id) }
+        db.habitDao().getAll().forEach { rescheduleHabit(it.id) }
+    }
+
+    // ---------------------------------------------------------------- habits
+
+    fun cancelHabit(habitId: Long) {
+        cancel(KIND_HABIT, habitId)
+        cancelHabitNotification(habitId)
+    }
+
+    fun cancelHabitNotification(habitId: Long) {
+        NotificationManagerCompat.from(context).cancel(NotificationHelper.habitNotificationId(habitId))
+    }
+
+    /** Sets the next daily reminder for a habit: the next day it is still open, at its reminder time. */
+    suspend fun rescheduleHabit(habitId: Long) {
+        cancel(KIND_HABIT, habitId)
+        val e = db.habitDao().get(habitId) ?: return
+        val minutes = e.reminderMinutes ?: return
+        if (e.archived) return
+        val today = com.taskflow.app.domain.DateUtils.today()
+        val log = db.habitDao().logsFor(habitId, today - 7).associate { it.date to it.count }
+        val h = with(com.taskflow.app.data.repo.HabitRepository) { e.toHabit(log) }
+        val now = System.currentTimeMillis()
+        for (d in today..today + 14) {
+            val at = com.taskflow.app.domain.DateUtils.dueInstant(d, minutes)
+            if (at <= now) continue
+            val open = if (d == today) com.taskflow.app.domain.HabitLogic.isOpenToday(h, d)
+            else com.taskflow.app.domain.HabitLogic.isDue(h, d)
+            if (open) { pending(KIND_HABIT, habitId, habitId)?.let { setAlarm(at, it) }; return }
+        }
     }
 
     fun scheduleSnooze(taskId: Long, at: Long) {
@@ -80,5 +111,6 @@ class ReminderScheduler(
         const val KIND_REMINDER = "reminder"
         const val KIND_DUE = "due"
         const val KIND_SNOOZE = "snooze"
+        const val KIND_HABIT = "habit"
     }
 }

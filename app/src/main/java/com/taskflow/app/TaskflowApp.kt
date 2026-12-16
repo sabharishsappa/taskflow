@@ -11,6 +11,7 @@ import com.taskflow.app.notifications.ReminderScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 
 /** Manual dependency container: no DI framework, nothing heavy at startup. */
@@ -19,11 +20,13 @@ class AppContainer(app: Application) {
     val settings = SettingsRepository(app)
     val scheduler = ReminderScheduler(app, database)
     val repository = TaskRepository(database, scheduler)
+    val habits = com.taskflow.app.data.repo.HabitRepository(database, scheduler)
     val backups = BackupManager(app, database, scheduler, settings)
     val excel = com.taskflow.app.excel.ExcelManager(app, database, repository)
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 }
 
+@OptIn(kotlinx.coroutines.FlowPreview::class)
 class TaskflowApp : Application() {
     lateinit var container: AppContainer
         private set
@@ -33,13 +36,26 @@ class TaskflowApp : Application() {
         container = AppContainer(this)
         NotificationHelper.createChannels(this)
         com.taskflow.app.voice.publishVoiceShortcut(this)
+        // Keep the agenda notification in step with tasks, habits and settings while the app process lives.
         container.appScope.launch {
-            if (!container.settings.current().seeded) {
+            kotlinx.coroutines.flow.combine(container.repository.tasks, container.habits.habits, container.settings.settings) { _, _, _ -> Unit }
+                .debounce(700)
+                .collect { runCatching { com.taskflow.app.notifications.AgendaNotifier.update(this@TaskflowApp) } }
+        }
+        container.appScope.launch {
+            val freshInstall = !container.settings.current().seeded
+            if (freshInstall) {
                 container.repository.seedIfEmpty()
                 container.settings.setSeeded()
             }
+            // Example habits only on a fresh install, so an upgrade never adds made-up history to real data.
+            if (!container.settings.current().habitsSeeded) {
+                if (freshInstall) container.habits.seedIfEmpty()
+                container.settings.setHabitsSeeded()
+            }
             container.scheduler.rescheduleAll()
             runCatching { AutoBackupWorker.schedule(this@TaskflowApp, container.settings.current().backupFrequency) }
+            runCatching { com.taskflow.app.notifications.AgendaNotifier.schedule(this@TaskflowApp) }
             runCatching { com.taskflow.app.backup.AutoExcelWorker.schedule(this@TaskflowApp, container.settings.current().excelFrequency) }
         }
     }

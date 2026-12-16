@@ -31,6 +31,8 @@ class MainActivity : ComponentActivity() {
 
     /** Task to open from a notification tap; consumed by the navigation host. */
     private val pendingTaskId = mutableStateOf<Long?>(null)
+    /** Tab to show when opened from the agenda or a habit notification. */
+    private val pendingTab = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
@@ -50,6 +52,8 @@ class MainActivity : ComponentActivity() {
                             viewModel = viewModel,
                             pendingTaskId = pendingTaskId.value,
                             onPendingTaskConsumed = { pendingTaskId.value = null },
+                            pendingTab = pendingTab.value,
+                            onPendingTabConsumed = { pendingTab.value = null },
                         )
                     }
                 }
@@ -65,9 +69,11 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         val id = intent?.getLongExtra(EXTRA_TASK_ID, -1L) ?: -1L
         if (id > 0) pendingTaskId.value = id
+        intent?.getStringExtra(EXTRA_TAB)?.let { pendingTab.value = it }
     }
 
     companion object {
         const val EXTRA_TASK_ID = "open_task_id"
+        const val EXTRA_TAB = "open_tab"
     }
 }

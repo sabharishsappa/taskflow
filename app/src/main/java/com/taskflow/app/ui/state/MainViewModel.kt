@@ -341,6 +341,27 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    // ---------------------------------------------------------------- habits & modules
+
+    val habits: StateFlow<List<com.taskflow.app.domain.Habit>> =
+        container.habits.habits.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun tapHabit(id: Long, day: Long = DateUtils.today()) = viewModelScope.launch { container.habits.tap(id, day) }
+    fun setHabitCount(id: Long, day: Long, count: Int) = viewModelScope.launch { container.habits.setCount(id, day, count) }
+    fun createHabit(d: com.taskflow.app.data.repo.HabitDraft) = viewModelScope.launch { container.habits.create(d); say("Habit added") }
+    fun updateHabit(id: Long, d: com.taskflow.app.data.repo.HabitDraft) = viewModelScope.launch { container.habits.update(id, d) }
+    fun archiveHabit(id: Long, archived: Boolean) = viewModelScope.launch {
+        container.habits.setArchived(id, archived)
+        say(if (archived) "Habit paused" else "Habit resumed", undo = { archiveHabit(id, !archived) })
+    }
+    fun deleteHabit(id: Long) = viewModelScope.launch { container.habits.delete(id); say("Habit deleted") }
+
+    fun setModules(tasks: Boolean, habits: Boolean) = viewModelScope.launch {
+        if (!tasks && !habits) { say("Keep at least one of Tasks or Habits on"); return@launch }
+        settingsRepo.setModules(tasks, habits)
+    }
+    fun setAgenda(on: Boolean) = viewModelScope.launch { settingsRepo.setAgenda(on) }
+
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = MainViewModel(container) as T

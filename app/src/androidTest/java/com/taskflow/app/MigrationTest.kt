@@ -59,7 +59,7 @@ class MigrationTest {
     }
 
     private fun open(): Pair<AppDatabase, TaskRepository> {
-        val db = Room.databaseBuilder(ctx, AppDatabase::class.java, name).addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3).build()
+        val db = Room.databaseBuilder(ctx, AppDatabase::class.java, name).addMigrations(*AppDatabase.ALL_MIGRATIONS).build()
         return db to TaskRepository(db, ReminderScheduler(ctx, db))
     }
 

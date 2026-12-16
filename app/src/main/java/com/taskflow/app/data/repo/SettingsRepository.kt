@@ -40,6 +40,10 @@ data class AppSettings(
     val backupFolder: String? = null,
     val lastBackupAt: Long? = null,
     val lastBackupMessage: String? = null,
+    val tasksEnabled: Boolean = true,
+    val habitsEnabled: Boolean = true,
+    val agendaEnabled: Boolean = true,
+    val habitsSeeded: Boolean = false,
     val excelFrequency: BackupFrequency = BackupFrequency.OFF,
     val excelFolder: String? = null,
     val lastExcelAt: Long? = null,
@@ -64,6 +68,10 @@ class SettingsRepository(private val context: Context) {
         val backupFolder = stringPreferencesKey("backup_folder")
         val lastBackupAt = longPreferencesKey("last_backup_at")
         val lastBackupMsg = stringPreferencesKey("last_backup_message")
+        val tasksOn = booleanPreferencesKey("module_tasks")
+        val habitsOn = booleanPreferencesKey("module_habits")
+        val agendaOn = booleanPreferencesKey("agenda_notification")
+        val habitsSeeded = booleanPreferencesKey("habits_seeded")
         val excelFreq = stringPreferencesKey("excel_frequency")
         val excelFolder = stringPreferencesKey("excel_folder")
         val lastExcelAt = longPreferencesKey("last_excel_at")
@@ -87,6 +95,10 @@ class SettingsRepository(private val context: Context) {
             backupFolder = p[K.backupFolder],
             lastBackupAt = p[K.lastBackupAt],
             lastBackupMessage = p[K.lastBackupMsg],
+            tasksEnabled = p[K.tasksOn] ?: true,
+            habitsEnabled = p[K.habitsOn] ?: true,
+            agendaEnabled = p[K.agendaOn] ?: true,
+            habitsSeeded = p[K.habitsSeeded] ?: false,
             excelFrequency = p.enum(K.excelFreq, BackupFrequency.OFF),
             excelFolder = p[K.excelFolder],
             lastExcelAt = p[K.lastExcelAt],
@@ -105,6 +117,12 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSavedViews(v: List<SavedView>) = context.dataStore.edit { it[K.views] = SavedViewsCodec.encode(v) }
     suspend fun setBackupFrequency(v: BackupFrequency) = context.dataStore.edit { it[K.backupFreq] = v.name }
     suspend fun setBackupFolder(v: String?) = context.dataStore.edit { if (v == null) it.remove(K.backupFolder) else it[K.backupFolder] = v }
+    /** Turns a module on or off. At least one of the two stays on. */
+    suspend fun setModules(tasks: Boolean, habits: Boolean) = context.dataStore.edit {
+        it[K.tasksOn] = tasks || !habits; it[K.habitsOn] = habits
+    }
+    suspend fun setAgenda(v: Boolean) = context.dataStore.edit { it[K.agendaOn] = v }
+    suspend fun setHabitsSeeded() = context.dataStore.edit { it[K.habitsSeeded] = true }
     suspend fun setExcelFrequency(v: BackupFrequency) = context.dataStore.edit { it[K.excelFreq] = v.name }
     suspend fun setExcelFolder(v: String?) = context.dataStore.edit { if (v == null) it.remove(K.excelFolder) else it[K.excelFolder] = v }
     suspend fun setLastExcel(at: Long, message: String) = context.dataStore.edit { it[K.lastExcelAt] = at; it[K.lastExcelMsg] = message }

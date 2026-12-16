@@ -145,12 +145,13 @@ tap(desc="Date,", contains=True); shot("03_ungrouped")
 tap(desc="Date,", contains=True); shot("03b_grouped_again")
 
 # Category row (multi-select), priority row, scheduled / unscheduled
-tap(desc="Filter category Work", contains=True); tap(desc="Filter category Finance", contains=True); shot("04_two_categories")
-tap(desc="Filter priority Urgent", contains=True); tap(desc="Filter priority High", contains=True); shot("04b_categories_and_priorities")
-tap(desc="All categories", contains=True); tap(desc="All priorities", contains=True)
-tap(desc="Unscheduled", contains=True); shot("04c_unscheduled")
-tap(desc="Scheduled", contains=True); shot("04d_scheduled")
-tap(desc="All, ", contains=True, required=False); tap(text="All", required=False)
+tap(desc="Category filter", contains=True); tap(desc="Option Work", contains=True); tap(desc="Option Finance", contains=True); shot("04_category_dropdown")
+tap(text="Done"); tap(desc="Priority filter", contains=True); tap(desc="Option Urgent", contains=True); tap(desc="Option High", contains=True); tap(text="Done")
+shot("04b_categories_and_priorities")
+tap(desc="Category filter", contains=True); tap(text="Clear"); tap(text="Done")
+tap(desc="Priority filter", contains=True); tap(text="Clear"); tap(text="Done")
+tap(desc="Schedule filter", contains=True); shot("04c_schedule_dropdown"); tap(desc="Option Unscheduled", contains=True); tap(text="Done"); shot("04d_unscheduled")
+tap(desc="Schedule filter", contains=True); tap(desc="Option All", contains=True); tap(text="Done")
 
 # Subtasks expand with +
 tap(desc="Show subtasks", contains=True); shot("04e_subtasks_open")
@@ -172,11 +173,13 @@ tap(desc="Close search")
 tap(desc="Filters", contains=True); shot("06_filter_sheet")
 tap(desc="Work"); tap(desc="High"); shot("07_filter_selected")
 tap(text="Show results"); shot("08_filtered_list")
+tap(desc="Category filter", contains=True); tap(text="Clear"); tap(text="Done")
+tap(desc="Priority filter", contains=True); tap(text="Clear"); tap(text="Done")
 tap(desc="Sort and views"); shot("08b_sort_menu"); tap(text="Save current view…"); time.sleep(0.5)
 tap(text="Name, e.g. Work this week", required=False)
 adb("shell", "input", "text", "Work%sand%smoney"); time.sleep(0.5)
 tap(text="Save"); shot("09_saved_view")
-tap(desc="All categories", contains=True); tap(desc="All priorities", contains=True); shot("10_filters_cleared")
+shot("10_filters_cleared")
 
 # Quick add
 tap(desc="Add task"); shot("11_quick_add")
@@ -216,9 +219,17 @@ swipe_left_on("Task Weekly grocery run"); shot("19_delete_repeating_dialog")
 tap(text="This occurrence", required=False); shot("19b_after_delete_occurrence")
 tap(text="Undo", required=False)
 
-# Calendar
+# Habits and insights
 ensure_app()
-tap(text="Calendar"); shot("20_calendar")
+tap(text="Habits"); shot("20a_habits")
+tap(desc="Check in", contains=True); shot("20b_habit_checked")
+tap(desc="Day ", contains=True, index=4); shot("20c_habits_past_day")
+tap(desc="Add habit"); shot("20d_habit_editor"); back(); back()
+tap(desc="Insights"); shot("20e_insights"); swipe_up(); shot("20f_insights_more"); back()
+
+# Calendar (from the menu)
+ensure_app()
+tap(text="Tasks"); tap(desc="Menu"); tap(desc="Menu Calendar"); shot("20_calendar")
 tap(desc="Next month"); shot("21_calendar_next_month"); tap(text="Today", required=False)
 
 # Categories through the menu
@@ -233,14 +244,25 @@ swipe_up(); shot("27_settings_excel")
 tap(text="Archived tasks", required=False); shot("28_archive"); back()
 
 # Dark theme
-swipe_up(); swipe_up()
-adb("shell", "input", "swipe", "540", "700", "540", "1900", "300"); adb("shell", "input", "swipe", "540", "700", "540", "1900", "300"); time.sleep(1)
-tap(desc="Dark", contains=True); shot("29_settings_dark")
+ensure_app()
+for _ in range(6):
+    adb("shell", "input", "swipe", "540", "700", "540", "1900", "200")
+time.sleep(1)
+found_dark = False
+for _ in range(4):
+    if tap(text="Dark", required=False): found_dark = True; break
+    adb("shell", "input", "swipe", "540", "1500", "540", "1000", "300"); time.sleep(1)
+shot("29_settings_dark")
 tap(text="Tasks"); shot("30_tasks_dark")
-tap(desc="By category"); shot("31_by_category_dark")
-tap(text="Calendar"); shot("32_calendar_dark")
+tap(desc="Show subtasks", contains=True, required=False); shot("31_subtasks_dark")
+tap(text="Habits"); shot("32_habits_dark")
+tap(desc="Insights"); shot("32b_insights_dark"); back()
 tap(text="Tasks"); tap(desc="Add task"); back(); shot("33_quick_add_dark"); back()
-tap(desc="Completed view", contains=True); shot("34_completed_dark")
+tap(desc="Menu"); tap(desc="Menu Completed"); shot("34_completed_dark")
+
+# Notification shade with today's agenda
+adb("shell", "cmd", "statusbar", "expand-notifications", check=False); time.sleep(2); shot("35_agenda_notification")
+adb("shell", "cmd", "statusbar", "collapse", check=False)
 
 if crashed():
     failures.append("app crashed")

@@ -28,6 +28,13 @@ import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material.icons.outlined.SelfImprovement
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import com.taskflow.app.domain.Habit
+import com.taskflow.app.ui.screens.habits.HabitEditorSheet
+import com.taskflow.app.ui.screens.habits.HabitsScreen
+import com.taskflow.app.ui.screens.insights.InsightsScreen
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -114,15 +121,22 @@ import java.time.DayOfWeek
 
 private enum class Tab(val label: String, val on: ImageVector, val off: ImageVector) {
     TASKS("Tasks", Icons.Rounded.TaskAlt, Icons.Outlined.TaskAlt),
+    HABITS("Habits", Icons.Rounded.SelfImprovement, Icons.Outlined.SelfImprovement),
     CALENDAR("Calendar", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth),
     SETTINGS("Settings", Icons.Rounded.Settings, Icons.Outlined.Settings),
 }
+
+/** Habit being edited; habit null means a new one. */
+private data class HabitEdit(val habit: Habit?)
 
 /** What the quick-add sheet should start with; null when closed. */
 private data class QuickAdd(val date: Long?, val category: Long?)
 
 @Composable
-fun AppNavigation(viewModel: MainViewModel, pendingTaskId: Long?, onPendingTaskConsumed: () -> Unit) {
+fun AppNavigation(
+    viewModel: MainViewModel, pendingTaskId: Long?, onPendingTaskConsumed: () -> Unit,
+    pendingTab: String? = null, onPendingTabConsumed: () -> Unit = {},
+) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     var quickAdd by remember { mutableStateOf<QuickAdd?>(null) }
@@ -133,6 +147,21 @@ fun AppNavigation(viewModel: MainViewModel, pendingTaskId: Long?, onPendingTaskC
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val prefs = viewModel.settings.collectAsStateWithLifecycle().value
     val busy by viewModel.busy.collectAsStateWithLifecycle()
+    var habitEditor by remember { mutableStateOf<HabitEdit?>(null) }
+    val tasksOn = prefs?.tasksEnabled ?: true
+    val habitsOn = prefs?.habitsEnabled ?: true
+    // Keep the shown tab valid when a module is switched off.
+    LaunchedEffect(tasksOn, habitsOn, tab) {
+        if ((tab == Tab.TASKS || tab == Tab.CALENDAR) && !tasksOn) tab = if (habitsOn) Tab.HABITS else Tab.SETTINGS
+        if (tab == Tab.HABITS && !habitsOn) tab = if (tasksOn) Tab.TASKS else Tab.SETTINGS
+    }
+    LaunchedEffect(pendingTab) {
+        if (pendingTab != null) {
+            if (pendingTab == "habits" && habitsOn) tab = Tab.HABITS
+            nav.popBackStack("home", inclusive = false)
+            onPendingTabConsumed()
+        }
+    }
 
     fun openTask(id: Long) = nav.navigate("task/$id") { launchSingleTop = true }
 
@@ -159,7 +188,11 @@ fun AppNavigation(viewModel: MainViewModel, pendingTaskId: Long?, onPendingTaskC
                 Home(
                     viewModel, tab, onTab = { tab = it }, calendarDay = calendarDay, onCalendarDay = { calendarDay = it },
                     onOpenTask = ::openTask,
+                    tasksOn = tasksOn, habitsOn = habitsOn,
+                    onOpenInsights = { nav.navigate("insights") { launchSingleTop = true } },
+                    onEditHabit = { habitEditor = HabitEdit(it) },
                     onAdd = {
+                        if (tab == Tab.HABITS) { habitEditor = HabitEdit(null); return@Home }
                         quickAdd = when (tab) {
                             Tab.CALENDAR -> QuickAdd(calendarDay, null)
                             else -> QuickAdd(if (viewModel.tasksState.value.query.view == TaskView.TODAY) DateUtils.today() else null, null)
@@ -193,6 +226,7 @@ fun AppNavigation(viewModel: MainViewModel, pendingTaskId: Long?, onPendingTaskC
             composable("categories") {
                 CategoriesScreen(viewModel, onOpenCategory = { nav.navigate("category/$it") }, bottomPadding = 0.dp, onBack = { nav.popBackStack() })
             }
+            composable("insights") { InsightsScreen(viewModel, onBack = { nav.popBackStack() }) }
             composable("archive") { ArchiveScreen(viewModel, onBack = { nav.popBackStack() }, onOpenTask = ::openTask) }
             composable("import") { ImportScreen(viewModel, onClose = { nav.popBackStack() }) }
         }
@@ -210,6 +244,12 @@ fun AppNavigation(viewModel: MainViewModel, pendingTaskId: Long?, onPendingTaskC
             onMoreDetails = { d -> viewModel.handoff = d; nav.navigate("task/0") },
             onDismiss = { quickAdd = null },
         )
+    }
+    habitEditor?.let { e ->
+        HabitEditorSheet(e.habit, onDismiss = { habitEditor = null }) { d ->
+            if (e.habit == null) viewModel.createHabit(d) else viewModel.updateHabit(e.habit.id, d)
+            habitEditor = null
+        }
     }
     busy?.let { label ->
         Dialog(onDismissRequest = {}) {
@@ -229,6 +269,7 @@ private fun Home(
     viewModel: MainViewModel, tab: Tab, onTab: (Tab) -> Unit, calendarDay: Long, onCalendarDay: (Long) -> Unit,
     onOpenTask: (Long) -> Unit, onAdd: () -> Unit, onOpenCategory: (Long) -> Unit, onOpenCategories: () -> Unit,
     onOpenArchive: () -> Unit, onOpenImport: () -> Unit,
+    tasksOn: Boolean, habitsOn: Boolean, onOpenInsights: () -> Unit, onEditHabit: (Habit?) -> Unit,
 ) {
     NotificationPermissionOnce()
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -239,7 +280,8 @@ private fun Home(
         drawerState = drawer, gesturesEnabled = drawer.isOpen,
         drawerContent = {
             AppDrawer(
-                viewModel,
+                viewModel, tasksOn, habitsOn,
+                onInsights = { closeThen(onOpenInsights) },
                 onView = { v -> closeThen { viewModel.setView(v); onTab(Tab.TASKS) } },
                 onSaved = { sv -> closeThen { viewModel.applySavedView(sv); onTab(Tab.TASKS) } },
                 onTab = { t -> closeThen { onTab(t) } },
@@ -259,14 +301,16 @@ private fun Home(
                     onClick = onAdd, shape = RoundedCornerShape(20.dp),
                     containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
                     elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp, pressedElevation = 1.dp),
-                ) { Icon(Icons.Rounded.Add, "Add task", Modifier.size(28.dp)) }
+                ) { Icon(Icons.Rounded.Add, if (tab == Tab.HABITS) "Add habit" else "Add task", Modifier.size(28.dp)) }
             }
         },
         bottomBar = {
             Column {
                 HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                    Tab.entries.forEach { t ->
+                    Tab.entries.filter { t ->
+                        when (t) { Tab.TASKS -> tasksOn; Tab.HABITS -> habitsOn; Tab.CALENDAR -> false; Tab.SETTINGS -> true }
+                    }.forEach { t ->
                         val on = t == tab
                         NavigationBarItem(
                             selected = on, onClick = { onTab(t) },
@@ -289,6 +333,10 @@ private fun Home(
             AnimatedContent(tab, transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(90)) }, label = "tab") { t ->
                 when (t) {
                     Tab.TASKS -> TasksScreen(viewModel, onOpenTask = onOpenTask, bottomPadding = 0.dp, onOpenMenu = { scope.launch { drawer.open() } })
+                    Tab.HABITS -> HabitsScreen(
+                        viewModel, onOpenMenu = { scope.launch { drawer.open() } }, onOpenInsights = onOpenInsights,
+                        onEdit = onEditHabit, bottomPadding = 0.dp,
+                    )
                     Tab.CALENDAR -> CalendarScreen(viewModel, calendarDay, onCalendarDay, onOpenTask, bottomPadding = 0.dp)
                     Tab.SETTINGS -> SettingsScreen(viewModel, onOpenArchive, onOpenImport, bottomPadding = 0.dp)
                 }
@@ -301,7 +349,7 @@ private fun Home(
 /** The menu behind the top-left button: lists, categories, saved views and settings. */
 @Composable
 private fun AppDrawer(
-    viewModel: MainViewModel, onView: (TaskView) -> Unit, onSaved: (SavedView) -> Unit, onTab: (Tab) -> Unit,
+    viewModel: MainViewModel, tasksOn: Boolean, habitsOn: Boolean, onInsights: () -> Unit, onView: (TaskView) -> Unit, onSaved: (SavedView) -> Unit, onTab: (Tab) -> Unit,
     onCategory: (Long) -> Unit, onCategories: () -> Unit, onArchive: () -> Unit, onImport: () -> Unit,
 ) {
     val state by viewModel.tasksState.collectAsStateWithLifecycle()
@@ -311,15 +359,21 @@ private fun AppDrawer(
                 "Taskflow", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 12.dp),
             )
+            if (tasksOn) {
             DrawerRow("All tasks", Icons.Rounded.TaskAlt, state.counts[TaskView.ALL]) { onView(TaskView.ALL) }
             DrawerRow("Important", Icons.Rounded.Star, state.counts[TaskView.IMPORTANT]) { onView(TaskView.IMPORTANT) }
             DrawerRow("Completed", Icons.Rounded.CheckCircle, null) { onView(TaskView.COMPLETED) }
             DrawerRow("Calendar", Icons.Rounded.CalendarMonth, null) { onTab(Tab.CALENDAR) }
+            }
+            if (habitsOn) DrawerRow("Habits", Icons.Rounded.SelfImprovement, null) { onTab(Tab.HABITS) }
+            DrawerRow("Insights", Icons.AutoMirrored.Rounded.ShowChart, null, onClick = onInsights)
+            if (tasksOn) {
             DrawerSection("Categories", action = "Manage", onAction = onCategories)
             state.categories.forEach { c ->
                 DrawerRow(c.name, null, state.categoryCounts[c.id], dot = c.color.asColor()) { onCategory(c.id) }
             }
-            if (state.savedViews.isNotEmpty()) {
+            }
+            if (tasksOn && state.savedViews.isNotEmpty()) {
                 DrawerSection("Saved views")
                 state.savedViews.forEach { sv ->
                     DrawerRow(sv.name, Icons.Rounded.Bookmark, null, trailing = {
@@ -330,8 +384,10 @@ private fun AppDrawer(
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 10.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-            DrawerRow("Archived tasks", Icons.Rounded.Archive, null, onClick = onArchive)
-            DrawerRow("Excel import", Icons.Rounded.UploadFile, null, onClick = onImport)
+            if (tasksOn) {
+                DrawerRow("Archived tasks", Icons.Rounded.Archive, null, onClick = onArchive)
+                DrawerRow("Excel import", Icons.Rounded.UploadFile, null, onClick = onImport)
+            }
             DrawerRow("Settings", Icons.Rounded.Settings, null) { onTab(Tab.SETTINGS) }
             Spacer(Modifier.height(24.dp))
         }

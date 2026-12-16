@@ -28,6 +28,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Widgets
@@ -153,6 +157,25 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             item {
+                Group("Features") {
+                    SwitchRow(Icons.Rounded.TaskAlt, "Task manager", "Tasks, calendar, categories and Excel", prefs.tasksEnabled) { viewModel.setModules(it, prefs.habitsEnabled) }
+                    Divider()
+                    SwitchRow(Icons.Rounded.SelfImprovement, "Habit tracker", "Daily routines, streaks and insights", prefs.habitsEnabled) { viewModel.setModules(prefs.tasksEnabled, it) }
+                    Divider()
+                    SwitchRow(
+                        Icons.Rounded.ViewAgenda, "Today's agenda in notifications",
+                        "A quiet notification with what's due today, 4 at a time", prefs.agendaEnabled,
+                    ) { viewModel.setAgenda(it) }
+                    Divider()
+                    NavRow(Icons.Rounded.VolumeUp, "Reminder sound", "Reminders play your notification sound. Tap to pick a different sound.") {
+                        val i = Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, com.taskflow.app.notifications.NotificationHelper.CHANNEL_REMINDERS)
+                        runCatching { context.startActivity(i) }
+                    }
+                }
+            }
+            item {
                 Group("Appearance") {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) { RowIcon(Icons.Rounded.DarkMode); Text("Theme", style = MaterialTheme.typography.bodyLarge) }
@@ -242,7 +265,7 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
                     }
                 }
             }
-            item {
+            if (prefs.tasksEnabled) item {
                 Group("Excel") {
                     NavRow(Icons.Rounded.FileUpload, "Export to Excel", "All tasks including completed, with IDs, repeats and subtasks") { exportFile.launch("taskflow-tasks-${stamp()}.xlsx") }
                     Divider()
@@ -279,7 +302,7 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
                     TextButton(onClick = viewModel::excelExportNow, modifier = Modifier.padding(start = 48.dp)) { Text("Run export now") }
                 }
             }
-            item {
+            if (prefs.tasksEnabled) item {
                 Group("Voice capture") {
                     NavRow(Icons.Rounded.Mic, "Add task by voice", "Says it, saves it under Unscheduled") {
                         context.startActivity(com.taskflow.app.voice.voiceIntent(context))
@@ -299,7 +322,7 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
                     )
                 }
             }
-            item {
+            if (prefs.tasksEnabled) item {
                 Group("Tasks") {
                     NavRow(Icons.Rounded.Archive, "Archived tasks", "Hidden from lists, kept for reference", onClick = onOpenArchive)
                 }

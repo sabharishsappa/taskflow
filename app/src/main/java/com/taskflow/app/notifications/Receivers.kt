@@ -23,6 +23,19 @@ class ReminderReceiver : BroadcastReceiver() {
         val kind = intent.getStringExtra(EXTRA_KIND) ?: ReminderScheduler.KIND_REMINDER
         if (taskId < 0) return
         val container = (context.applicationContext as TaskflowApp).container
+        if (kind == ReminderScheduler.KIND_HABIT) {
+            runAsync {
+                val h = container.habits.current().firstOrNull { it.id == taskId } ?: return@runAsync
+                val today = com.taskflow.app.domain.DateUtils.today()
+                if (container.settings.current().habitsEnabled && com.taskflow.app.domain.HabitLogic.isOpenToday(h, today)) {
+                    NotificationHelper.showHabit(context, h, today)
+                }
+                // Alarm fired: set tomorrow's (or the next open day's) reminder.
+                kotlinx.coroutines.delay(1500)
+                container.scheduler.rescheduleHabit(taskId)
+            }
+            return
+        }
         runAsync {
             val task = container.database.taskDao().get(taskId) ?: return@runAsync
             val prefs = container.settings.current()
@@ -48,9 +61,11 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val taskId = intent.getLongExtra(ReminderReceiver.EXTRA_TASK_ID, -1)
         if (taskId < 0) return
         val container = (context.applicationContext as TaskflowApp).container
-        container.scheduler.cancelNotification(taskId)
+        if (intent.action == ACTION_COMPLETE || intent.action == ACTION_SNOOZE) container.scheduler.cancelNotification(taskId)
         runAsync {
             when (intent.action) {
+                ACTION_HABIT_DONE -> { container.scheduler.cancelHabitNotification(taskId); container.habits.complete(taskId) }
+                ACTION_AGENDA_NEXT -> AgendaNotifier.nextPage(context)
                 ACTION_COMPLETE -> container.repository.complete(taskId)
                 ACTION_SNOOZE -> {
                     val minutes = container.settings.current().snoozeMinutes
@@ -63,12 +78,14 @@ class NotificationActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_COMPLETE = "com.taskflow.app.action.COMPLETE"
         const val ACTION_SNOOZE = "com.taskflow.app.action.SNOOZE"
+        const val ACTION_HABIT_DONE = "com.taskflow.app.action.HABIT_DONE"
+        const val ACTION_AGENDA_NEXT = "com.taskflow.app.action.AGENDA_NEXT"
     }
 }
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val container = (context.applicationContext as TaskflowApp).container
-        runAsync { container.scheduler.rescheduleAll() }
+        runAsync { container.scheduler.rescheduleAll(); AgendaNotifier.update(context) }
     }
 }
