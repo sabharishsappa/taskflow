@@ -30,7 +30,6 @@ class StreamingEngine(
     private val onLevel: (Float) -> Unit,
 ) {
     private val recognizer: OnlineRecognizer
-    private val audio = LinkedBlockingQueue<FloatArray>()
     @Volatile private var running = false
     @Volatile private var generation = 0
     private var mic: Thread? = null
@@ -64,7 +63,10 @@ class StreamingEngine(
         val my = ++generation
         val previousMic = mic
         val previousDecoder = decoder
-        audio.clear()
+        // Each start gets its own audio queue. (One shared queue let the previous session's "end"
+        // marker reach the new decoder, which then stopped at once while the mic kept recording, and
+        // clearing it threw away the last words of the previous session.)
+        val audio = LinkedBlockingQueue<FloatArray>()
         mic = thread(name = "plume-mic") {
             previousMic?.join(); previousDecoder?.join()
             val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -79,7 +81,7 @@ class StreamingEngine(
                 onMicError()
                 return@thread
             }
-            val dec = thread(name = "plume-stream-decode") { decodeLoop(my) }
+            val dec = thread(name = "plume-stream-decode") { decodeLoop(my, audio) }
             decoder = dec
             record.startRecording()
             Log.i(TAG, "Listening (live)")
@@ -99,7 +101,7 @@ class StreamingEngine(
         }
     }
 
-    private fun decodeLoop(my: Int) {
+    private fun decodeLoop(my: Int, audio: LinkedBlockingQueue<FloatArray>) {
         val stream: OnlineStream = recognizer.createStream()
         var last = ""
         val utterance = ArrayList<FloatArray>()

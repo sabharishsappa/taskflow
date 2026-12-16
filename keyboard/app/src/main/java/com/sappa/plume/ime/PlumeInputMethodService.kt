@@ -1011,7 +1011,14 @@ class PlumeInputMethodService : InputMethodService(),
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         selStart = newSelStart; selEnd = newSelEnd
         if (swipeAnchor >= 0) return
-        if (voiceLive.isNotEmpty() && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) fixVoiceLive()
+        if (voiceLive.isNotEmpty() && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd) &&
+            SystemClock.uptimeMillis() - voiceEditAt > 400) {
+            // Reports that come right after the keyboard's own voice edits are about an older state of
+            // the text, not a cursor move by you; acting on them split phrases and repeated words.
+            // A later report without live words means this app drops them: show them above the keys.
+            if (candidatesEnd < 0) noLiveField = voiceField
+            fixVoiceLive()
+        }
         if (composing.isNotEmpty() && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) {
             // The cursor moved away from the word being typed.
             composing.setLength(0); prevWordKnown = false
@@ -1222,7 +1229,9 @@ class PlumeInputMethodService : InputMethodService(),
         strip.listening = true
         main.removeCallbacks(voiceIdleRelease)
         listenStartedAt = android.os.SystemClock.uptimeMillis()
-        voiceSkipWords = 0
+        // Right after a stop the last phrase of that session may still arrive; it needs the words
+        // already in the text skipped, or they are typed twice.
+        if (listenStartedAt - stoppedAt > 2000) voiceSkipWords = 0
         voiceField = fieldKey()
         if (prefs.voiceHaptics) feedback(null)
         if (usingOffline) startOffline(model) else voice.start(voiceLang)
@@ -1230,9 +1239,15 @@ class PlumeInputMethodService : InputMethodService(),
 
     /** The text box voice typing started in; late results for another box are dropped. */
     private var voiceField = ""
+    /** When the keyboard last changed the text for voice (to tell its own edits from cursor moves). */
+    private var voiceEditAt = 0L
+    /** A text box that drops live (underlined) words; live words are shown above the keys there. */
+    private var noLiveField = ""
     private fun fieldKey(): String {
         val i = currentInputEditorInfo ?: return "none"
-        return "${i.packageName}|${i.fieldId}|${i.inputType}"
+        // Not the input type: apps change it while you write (multi-line, send button), which made the
+        // keyboard drop everything still being heard.
+        return "${i.packageName}|${i.fieldId}"
     }
     private fun voiceFieldOk() = voiceField.isNotEmpty() && voiceField == fieldKey()
 
@@ -1367,7 +1382,7 @@ class PlumeInputMethodService : InputMethodService(),
     private fun showVoicePartial(text: String) {
         if (!listening || !prefs.voiceLivePreview || !voiceFieldOk()) return
         val ic = currentInputConnection ?: return
-        if (composing.isNotEmpty() || swipeAnchor >= 0) {
+        if (composing.isNotEmpty() || swipeAnchor >= 0 || noLiveField == voiceField) {
             // The user is in the middle of typing a word; show the words above the keys for now.
             if (panel == Panel.KEYS) strip.showVoice(unfixedWords(text).first)
             return
@@ -1376,6 +1391,7 @@ class PlumeInputMethodService : InputMethodService(),
         if (rest.isEmpty()) return
         val out = VoiceText.process(rest, textBeforeVoice(ic), prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat, prefs.voiceAutoPunctuation)
         if (out.isBlank()) return
+        voiceEditAt = SystemClock.uptimeMillis()
         ic.setComposingText(out, 1)
         voiceLive = out
         voiceLiveWords = total
@@ -1392,6 +1408,7 @@ class PlumeInputMethodService : InputMethodService(),
         if (voiceLive.isNotEmpty() && ic != null) {
             val out = if (rest.isEmpty()) "" else
                 VoiceText.process(rest, textBeforeVoice(ic), prefs.voiceSpokenPunctuation, prefs.voiceAutoFormat, prefs.voiceAutoPunctuation)
+            voiceEditAt = SystemClock.uptimeMillis()
             ic.setComposingText(out, 1)
             ic.finishComposingText()
             voiceLive = ""; voiceLiveWords = 0
