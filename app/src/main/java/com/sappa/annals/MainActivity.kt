@@ -27,13 +27,13 @@ class MainActivity : FragmentActivity() {
         val container = (application as AnnalsApp).container
         // Apply "hide content in recents" before the first frame.
         val secure = runBlocking { container.settings.current().secureScreen }
-        if (secure) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        if (secure && !BuildConfig.DEBUG) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleIntent(intent)
         lifecycleScope.launch {
             container.settings.settings.collect { s ->
-                if (s.secureScreen) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                if (s.secureScreen && !BuildConfig.DEBUG) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
         }

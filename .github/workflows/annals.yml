@@ -22,7 +22,7 @@ jobs:
         with:
           gradle-version: "9.3.1"
       - name: Build release APK
-        run: gradle --no-daemon assembleRelease --stacktrace 2>&1 | tee build-log.txt; exit ${PIPESTATUS[0]}
+        run: gradle --no-daemon assembleRelease assembleDebug assembleDebugAndroidTest --stacktrace 2>&1 | tee build-log.txt; exit ${PIPESTATUS[0]}
       - name: Unit tests
         continue-on-error: true
         run: gradle --no-daemon testDebugUnitTest 2>&1 | tail -60 | tee test-log.txt
@@ -30,6 +30,12 @@ jobs:
         with:
           name: apk
           path: app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-debug
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -46,7 +52,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: apk
+          name: apk-debug
           path: apk
       - name: Enable KVM
         run: |
@@ -62,7 +68,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash scripts/emulator_test.sh out $(find apk -name '*.apk' | head -1)
+          script: bash scripts/emulator_test.sh out $(find apk -name 'app-debug.apk' | head -1) $(find apk -name 'app-debug-androidTest.apk' | head -1)
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -2,8 +2,10 @@
 # Installs the APK, loads the sample journal, visits every screen and saves screenshots.
 set -u
 OUT="${1:-out}"
-APK="${2:-app/build/outputs/apk/release/app-release.apk}"
-PKG=com.sappa.annals
+APK="${2:-app/build/outputs/apk/debug/app-debug.apk}"
+TEST_APK="${3:-}"
+# Debug build: same code as release, but screenshots are allowed (release sets FLAG_SECURE).
+PKG=com.sappa.annals.debug
 ACT=com.sappa.annals.MainActivity
 mkdir -p "$OUT"
 shot() { sleep "${2:-4}"; adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
@@ -11,6 +13,11 @@ go() { adb shell am start -n $PKG/$ACT --es route "$1" >/dev/null; }
 up() { adb shell input swipe 540 1800 540 700 500; }
 
 adb install -r "$APK" | tee "$OUT/install.txt"
+if [ -n "$TEST_APK" ]; then
+  adb install -r "$TEST_APK" | tee -a "$OUT/install.txt"
+  adb shell am instrument -w $PKG.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$OUT/device-tests.txt"
+  adb shell pm clear $PKG
+fi
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb logcat -c
 adb shell am start -n $PKG/$ACT
