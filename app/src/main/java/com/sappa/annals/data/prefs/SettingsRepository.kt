@@ -40,6 +40,10 @@ data class AppSettings(
     val snoozeMinutes: Int = 60,
     val trashDays: Int = 30,
     val onboarded: Boolean = false,
+    // "On this day" memories
+    val memoriesEnabled: Boolean = true,
+    /** Minutes after midnight for the daily memories notification. */
+    val memoriesTime: Int = 9 * 60,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -62,6 +66,8 @@ class SettingsRepository(private val context: Context) {
         val snooze = intPreferencesKey("snooze_minutes")
         val trashDays = intPreferencesKey("trash_days")
         val onboarded = booleanPreferencesKey("onboarded")
+        val memories = booleanPreferencesKey("memories_enabled")
+        val memoriesTime = intPreferencesKey("memories_time")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p -> p.toSettings() }
@@ -87,6 +93,8 @@ class SettingsRepository(private val context: Context) {
         snoozeMinutes = this[K.snooze] ?: 60,
         trashDays = this[K.trashDays] ?: 30,
         onboarded = this[K.onboarded] ?: false,
+        memoriesEnabled = this[K.memories] ?: true,
+        memoriesTime = this[K.memoriesTime] ?: (9 * 60),
     )
 
     suspend fun setTheme(v: ThemeMode) = context.dataStore.edit { it[K.theme] = v.name }
@@ -104,6 +112,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setBackupKeep(v: Int) = context.dataStore.edit { it[K.backupKeep] = v }
     suspend fun setSnooze(v: Int) = context.dataStore.edit { it[K.snooze] = v }
     suspend fun setTrashDays(v: Int) = context.dataStore.edit { it[K.trashDays] = v }
+    suspend fun setMemories(v: Boolean) = context.dataStore.edit { it[K.memories] = v }
+    suspend fun setMemoriesTime(v: Int) = context.dataStore.edit { it[K.memoriesTime] = v }
     suspend fun setOnboarded() = context.dataStore.edit { it[K.onboarded] = true }
     suspend fun recordBackup(at: Long, status: String) = context.dataStore.edit { it[K.lastBackupAt] = at; it[K.lastBackupStatus] = status }
     suspend fun recordBackupFailure(status: String) = context.dataStore.edit { it[K.lastBackupStatus] = status }
@@ -116,7 +126,8 @@ class SettingsRepository(private val context: Context) {
             "use_24h" to s.use24h.toString(), "timeline_newest_first" to s.timelineNewestFirst.toString(),
             "timeline_compact" to s.timelineCompact.toString(), "snooze_minutes" to s.snoozeMinutes.toString(),
             "trash_days" to s.trashDays.toString(), "backup_frequency" to s.backupFrequency.name,
-            "backup_keep" to s.backupKeepCount.toString(),
+            "backup_keep" to s.backupKeepCount.toString(), "memories_enabled" to s.memoriesEnabled.toString(),
+            "memories_time" to s.memoriesTime.toString(),
         )
     }
 
@@ -130,6 +141,8 @@ class SettingsRepository(private val context: Context) {
             m["timeline_compact"]?.toBooleanStrictOrNull()?.let { p[K.compact] = it }
             m["snooze_minutes"]?.toIntOrNull()?.let { p[K.snooze] = it }
             m["trash_days"]?.toIntOrNull()?.let { p[K.trashDays] = it }
+            m["memories_enabled"]?.toBooleanStrictOrNull()?.let { p[K.memories] = it }
+            m["memories_time"]?.toIntOrNull()?.let { p[K.memoriesTime] = it }
             m["backup_keep"]?.toIntOrNull()?.let { p[K.backupKeep] = it }
             p[K.onboarded] = true
         }

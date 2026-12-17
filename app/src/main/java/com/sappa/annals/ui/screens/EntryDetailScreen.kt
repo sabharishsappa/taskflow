@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AddAlert
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Edit
@@ -138,6 +139,13 @@ fun EntryDetailScreen(vm: MainViewModel, id: String) {
                             DropdownMenu(menu, { menu = false }) {
                                 DropdownMenuItem(text = { Text(if (e.isPinned) "Unpin" else "Pin to top") }, leadingIcon = { Icon(Icons.Outlined.PushPin, null) }, onClick = {
                                     menu = false; vm.launch { c.repo.update(id) { it.copy(isPinned = !it.isPinned) } }
+                                })
+                                DropdownMenuItem(text = { Text("Remind me every year") }, leadingIcon = { Icon(Icons.Outlined.Cake, null) }, onClick = {
+                                    menu = false
+                                    scope.launch {
+                                        val r = com.sappa.annals.reminders.Anniversary.create(c, e)
+                                        snackbar.showSnackbar("Yearly reminder set for " + java.text.SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(r.triggerAt)))
+                                    }
                                 })
                                 DropdownMenuItem(text = { Text("Add reminder") }, leadingIcon = { Icon(Icons.Outlined.AddAlert, null) }, onClick = { menu = false; nav.go("reminders?entry=$id") })
                                 DropdownMenuItem(text = { Text("Copy entry") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = {

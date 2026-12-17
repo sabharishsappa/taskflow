@@ -53,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -94,6 +95,10 @@ fun TimelineScreen(vm: MainViewModel, fullscreen: Boolean, onFullscreen: (Boolea
     val scroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     val list = all
+    val memApp = com.sappa.annals.ui.LocalActivity.current.application as com.sappa.annals.AnnalsApp
+    val memories by produceState(emptyList<EntrySummary>(), list?.size, list?.firstOrNull()?.modifiedAt) {
+        value = runCatching { com.sappa.annals.reminders.Memories.forDay(memApp) }.getOrDefault(emptyList())
+    }
     val rows = remember(list, newestFirst, collapsed) {
         val src = if (newestFirst) list.orEmpty() else list.orEmpty().reversed()
         val out = ArrayList<TRow>()
@@ -159,7 +164,10 @@ fun TimelineScreen(vm: MainViewModel, fullscreen: Boolean, onFullscreen: (Boolea
                     OutlinedButton(onClick = { scope.launch { com.sappa.annals.data.repo.SampleData.insert(c.repo); com.sappa.annals.reminders.ReminderActions.rescheduleAll(app) } }) { Text("Explore with sample entries") }
                 }
             }
-            else -> LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
+            else -> LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
+                if (memories.isNotEmpty() && !fullscreen) item(key = "memories") {
+                    com.sappa.annals.ui.screens.OnThisDayStrip(memories, catMap, onOpen = { nav.entry(it) }, onAll = { nav.go("memories") })
+                }
                 items(rows, key = { r ->
                     when (r) {
                         is TRow.Year -> "y${r.year}"

@@ -228,6 +228,7 @@ fun AnnalsRoot(activity: MainActivity, container: AppContainer) {
                         composable("categories") { CategoriesScreen(vm) }
                         composable("datatools") { DataToolsScreen(vm) }
                         composable("about") { AboutScreen() }
+                        composable("memories") { com.sappa.annals.ui.screens.MemoriesScreen(vm) }
                         composable("webaccess") { com.sappa.annals.ui.screens.WebAccessScreen() }
                         composable("list/{kind}", arguments = listOf(navArgument("kind") { type = NavType.StringType })) {
                             EntryListScreen(vm, it.arguments?.getString("kind") ?: "favorites")

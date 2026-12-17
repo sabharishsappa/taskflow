@@ -19,6 +19,7 @@ if [ -n "$TEST_APK" ]; then
   adb shell pm clear $PKG
 fi
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
+adb shell settings put global hide_error_dialogs 1 || true
 adb logcat -c
 adb shell am start -n $PKG/$ACT
 shot 00-first-run 12
@@ -51,6 +52,7 @@ go datatools; shot 20-datatools 4
 adb shell input tap 300 600; shot 21-datatools-run 10
 go categories; shot 22-categories 4
 go about; shot 23-about 4
+go memories; shot 23a-memories 5
 go webaccess; shot 23b-webaccess-off 4
 adb shell input tap 540 600; shot 23c-webaccess-on 6
 adb shell cmd uimode night yes; sleep 4

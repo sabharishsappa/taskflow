@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.HealthAndSafety
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Palette
@@ -176,6 +177,7 @@ fun SettingsScreen(vm: MainViewModel) {
             SettingRow(Icons.Outlined.IosShare, "Export", "PDF, Excel, CSV, attachments (not encrypted)") { nav.go("export") }
             Group("Organise")
             SettingRow(Icons.Outlined.Category, "Categories", "Rename, recolour, add your own") { nav.go("categories") }
+            SettingRow(Icons.Outlined.AutoAwesome, "On this day", if (settings.memoriesEnabled) "Memories from earlier years, daily notification on" else "Memories from earlier years") { nav.go("memories") }
             SettingRow(Icons.Outlined.AlarmOn, "Reminders", "Renewals, servicing, follow-ups") { nav.go("reminders") }
             SettingRow(Icons.Outlined.Star, "Favourites") { nav.go("list/favorites") }
             SettingRow(Icons.Outlined.Archive, "Archive", "Old entries kept out of the timeline") { nav.go("list/archived") }

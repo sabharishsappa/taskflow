@@ -35,6 +35,7 @@ class AnnalsApp : Application() {
             if (!c.repo.searchIndexHealthy()) c.repo.reindexAll()
             ReminderActions.rescheduleAll(this@AnnalsApp)
             c.backupScheduler.apply()
+            com.sappa.annals.reminders.Memories.apply(this@AnnalsApp)
         }
     }
 }

@@ -46,9 +46,9 @@ class AnnalsWebServer(private val app: AnnalsApp, port: Int) : NanoHTTPD(port) {
     private fun route(s: IHTTPSession, uri: String, ip: String): Response {
         // Static single-page app.
         if (s.method == Method.GET && !uri.startsWith("/api/")) {
-            val name = when (uri) { "/", "/index.html" -> "index.html"; "/app.js" -> "app.js"; "/app.css" -> "app.css"; "/icon.svg" -> "icon.svg"; else -> null }
+            val name = when (uri) { "/", "/index.html" -> "index.html"; "/app.js" -> "app.js"; "/app.css" -> "app.css"; "/icon.svg" -> "icon.svg"; "/fonts/lora.ttf" -> "lora.ttf"; "/fonts/inter.ttf" -> "inter.ttf"; else -> null }
                 ?: return text(Response.Status.NOT_FOUND, "Not found")
-            val mime = when { name.endsWith(".js") -> "text/javascript"; name.endsWith(".css") -> "text/css"; name.endsWith(".svg") -> "image/svg+xml"; else -> "text/html" }
+            val mime = when { name.endsWith(".ttf") -> "font/ttf"; name.endsWith(".js") -> "text/javascript"; name.endsWith(".css") -> "text/css"; name.endsWith(".svg") -> "image/svg+xml"; else -> "text/html" }
             val bytes = app.assets.open("web/$name").use { it.readBytes() }
             return newFixedLengthResponse(Response.Status.OK, "$mime; charset=utf-8", bytes.inputStream(), bytes.size.toLong())
         }
@@ -78,6 +78,15 @@ class AnnalsWebServer(private val app: AnnalsApp, port: Int) : NanoHTTPD(port) {
                     json(Response.Status.OK, JSONObject().put("ok", true)).also { it.addHeader("Set-Cookie", "$COOKIE=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict") }
                 }
                 uri == "/api/meta" -> json(Response.Status.OK, meta())
+                uri == "/api/memories" -> {
+                    val day = s.parameters["date"]?.firstOrNull()?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
+                    val arr = JSONArray()
+                    com.sappa.annals.reminders.Memories.forDay(app, day).forEach { e ->
+                        arr.put(JSONObject().put("id", e.id).put("title", if (e.isSensitive) "Private entry" else e.title).put("date", LocalDate.ofEpochDay(e.eventDate).toString())
+                            .put("years", day.year - LocalDate.ofEpochDay(e.eventDate).year).put("category", e.categoryId ?: JSONObject.NULL))
+                    }
+                    json(Response.Status.OK, JSONObject().put("date", day.toString()).put("items", arr))
+                }
                 parts[0] == "entries" && parts.size == 1 && s.method == Method.GET -> json(Response.Status.OK, list(s))
                 parts[0] == "entries" && parts.size == 1 && s.method == Method.POST -> {
                     val id = repo.newDraft()
@@ -92,6 +101,11 @@ class AnnalsWebServer(private val app: AnnalsApp, port: Int) : NanoHTTPD(port) {
                 parts[0] == "entries" && parts.size == 3 && parts[2] == "delete" && s.method == Method.POST -> {
                     repo.moveToTrash(listOf(parts[1]))
                     json(Response.Status.OK, JSONObject().put("ok", true))
+                }
+                parts[0] == "entries" && parts.size == 3 && parts[2] == "anniversary" && s.method == Method.POST -> {
+                    val e = repo.entries.get(parts[1]) ?: throw HttpError(Response.Status.NOT_FOUND, "Entry not found")
+                    val r = com.sappa.annals.reminders.Anniversary.create(c, e)
+                    json(Response.Status.OK, JSONObject().put("at", r.triggerAt))
                 }
                 parts[0] == "entries" && parts.size == 3 && parts[2] == "copy" && s.method == Method.POST -> {
                     val copy = repo.duplicate(parts[1]) ?: throw HttpError(Response.Status.NOT_FOUND, "Entry not found")
@@ -112,12 +126,20 @@ class AnnalsWebServer(private val app: AnnalsApp, port: Int) : NanoHTTPD(port) {
     // ------------------------------------------------------------------ handlers
 
     private suspend fun meta(): JSONObject {
-        val cats = JSONArray().apply { repo.categories.all().forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("color", color(it.color))) } }
+        val cats = JSONArray().apply { repo.categories.all().forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("icon", it.icon).put("color", color(it.color))) } }
         val counts = repo.tags.withCounts().first().associate { it.id to it.entryCount }
         val tags = JSONArray().apply {
             repo.tags.all().sortedBy { it.name.lowercase() }.forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("color", color(it.color)).put("count", counts[it.id] ?: 0)) }
         }
+        val years = JSONArray().apply { repo.entries.countsByYear().first().forEach { put(JSONObject().put("year", it.year).put("count", it.count)) } }
+        val now = System.currentTimeMillis()
+        val upcoming = JSONArray().apply {
+            repo.reminders.active().filter { (it.snoozedUntil ?: it.triggerAt) >= now - 86_400_000L }.sortedBy { it.snoozedUntil ?: it.triggerAt }.take(6).forEach {
+                put(JSONObject().put("id", it.id).put("title", it.title).put("at", it.snoozedUntil ?: it.triggerAt).put("recurrence", it.recurrence).put("entry", it.entryId ?: JSONObject.NULL))
+            }
+        }
         return JSONObject().put("categories", cats).put("tags", tags).put("entries", repo.entries.allIds().size)
+            .put("years", years).put("reminders", upcoming).put("today", LocalDate.now().toString())
     }
 
     private suspend fun list(s: IHTTPSession): JSONObject {

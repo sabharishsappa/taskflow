@@ -83,4 +83,17 @@ class JournalFlowsTest {
         assertTrue("restored file passes its checksum", c.repo.store.verify(att.first().blobHash))
         assertEquals(listOf(id), search(EntryFilter(text = "osprey passport")))
     }
+
+    @Test fun onThisDayFindsEarlierYearsOnly() = runBlocking {
+        val today = LocalDate.now()
+        val old = c.repo.quickAdd("Memory heron", today.minusYears(2), null, null, emptyList(), "")
+        val thisYear = c.repo.quickAdd("Today heron", today, null, null, emptyList(), "")
+        val other = c.repo.quickAdd("Other day heron", today.minusYears(2).minusDays(3), null, null, emptyList(), "")
+        val ids = com.sappa.annals.reminders.Memories.forDay(app, today).map { it.id }
+        assertTrue(old in ids)
+        assertTrue(thisYear !in ids && other !in ids)
+        val r = com.sappa.annals.reminders.Anniversary.create(c, c.repo.entries.get(old)!!)
+        assertEquals("YEARLY", r.recurrence)
+        assertTrue(r.triggerAt > System.currentTimeMillis())
+    }
 }

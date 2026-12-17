@@ -81,6 +81,8 @@ class WebAccessTest {
         val attId = JSONObject(up.body).getString("id")
         assertEquals("hello from the web", call("/api/attachments/$attId").body)
 
+        assertEquals(200, call("/api/memories").code)
+        assertEquals(200, call("/api/entries/$id/anniversary", "POST").code)
         val copy = JSONObject(call("/api/entries/$id/copy", "POST").body).getString("id")
         assertTrue(copy != id)
 

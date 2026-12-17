@@ -1,6 +1,6 @@
 # Annals: architecture
 
-Annals is a private, offline journal and life-events manager for Android. Everything lives on the phone. The app has no INTERNET permission, no accounts, no analytics and no ads. Android cloud backup is switched off (`allowBackup=false`, data-extraction rules exclude everything), so the only way data leaves the device is an encrypted `.annals` backup or an export the user starts.
+Annals is a private, offline journal and life-events manager for Android. Everything lives on the phone. There are no accounts, no cloud, no analytics and no ads. The only network code is the opt-in local Wi-Fi web access described below. Android cloud backup is switched off (`allowBackup=false`, data-extraction rules exclude everything), so the only way data leaves the device is an encrypted `.annals` backup or an export the user starts.
 
 ## Stack
 
@@ -95,6 +95,21 @@ Bottom navigation: **Home, Timeline, Tags, Calendar, Settings**.
 * Calendar: month grid with entry dots, day list.
 * Entry detail, editor (autosave, drafts, formatting bar, checklists, attachments from files or camera, replace/rename/remove, custom fields, duplicate warning), attachment viewer (images with zoom, PDF pages, text), search with filters, reminders, backup and restore, security, appearance, export, statistics and storage, categories, data integrity and duplicates, recently deleted, archive, favourites, about.
 * App shortcuts: Quick entry and Search from the launcher icon. Reminder notifications offer Done, Snooze and open, and can create an entry from the reminder.
+
+## Web access (local Wi-Fi)
+
+`web/` holds a NanoHTTPD server started by a foreground service only when the user turns it on (Settings → Web access).
+
+* HTTPS only, with a per-device self-signed ECDSA P-256 certificate (BouncyCastle), stored in a PKCS#12 file whose password is derived from the Keystore-wrapped file key. The app shows the SHA-256 fingerprint.
+* Clients must be on a private network range (Wi-Fi or hotspot). Others get 403.
+* Pairing: a 6-digit code shown only in the app. It rotates after each successful pairing and after 5 wrong attempts (with a 60 s lockout per IP). A session token goes in an `HttpOnly; Secure; SameSite=Strict` cookie.
+* Every API call must send `X-Annals: 1`, which a cross-site page cannot do without a CORS preflight the server never grants. Strict CSP, no inline script, `no-store` caching.
+* Auto-stop after 5 to 60 idle minutes, from the notification, or from the app.
+* The browser UI (`assets/web`) mirrors the app: timeline grouped by year and month with a day rail and category icons, On this day, upcoming reminders, year jump, filters, tag history, full editor with formatting bar, attachments upload/download, copy entry, yearly reminders, dark mode and keyboard shortcuts (/ search, N new, Esc close).
+
+## On this day
+
+`EntryQuery.onThisDay` finds finished entries with the same month and day in earlier years (29 Feb shows on 28 Feb in other years). The timeline shows them as a strip, a dedicated screen lets you step through days, and `MemoriesWorker` posts one private-by-default notification per day at a chosen time. "Remind me every year" on any entry creates a yearly reminder on its anniversary.
 
 ## Testing
 

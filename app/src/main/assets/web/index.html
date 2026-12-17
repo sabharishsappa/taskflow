@@ -13,64 +13,94 @@
   <form id="pairForm" class="card pair">
     <img src="/icon.svg" alt="" class="logo">
     <h1>Annals</h1>
-    <p class="muted">Open <b>Settings → Web access</b> in the app on your phone and enter the 6-digit code shown there.</p>
+    <p class="muted">On your phone, open <b>Settings → Web access</b> and type the 6-digit code shown there.</p>
     <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required>
     <button class="primary" type="submit">Connect</button>
     <p id="pairErr" class="error"></p>
-    <p class="muted small">The connection stays on your Wi-Fi and is encrypted. Nothing goes through the internet.</p>
+    <p class="muted small">Stays on your Wi-Fi, encrypted end to end between this browser and your phone.</p>
   </form>
 </div>
 
 <div id="app" class="hidden">
   <header class="top">
     <div class="brand"><img src="/icon.svg" alt=""><span>Annals</span></div>
-    <input id="q" type="search" placeholder="Search titles, descriptions, tags, documents, dates…" autocomplete="off">
-    <button id="newBtn" class="primary">+ New entry</button>
+    <div class="searchbox"><svg viewBox="0 0 24 24" class="ico"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+      <input id="q" type="search" placeholder="Search entries, tags, documents, dates…  ( / )" autocomplete="off"></div>
+    <button id="newBtn" class="primary" title="New entry (N)">＋ New entry</button>
+    <button id="themeBtn" class="iconbtn" title="Light / dark"><svg viewBox="0 0 24 24" class="ico"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
     <button id="logoutBtn" class="ghost" title="Disconnect this browser">Disconnect</button>
   </header>
-  <div class="layout">
+  <div class="layout nodetail">
     <aside class="side">
-      <section>
-        <h3>Filters</h3>
-        <label>Year <select id="fYear"><option value="">Any year</option></select></label>
-        <label>Category <select id="fCat"><option value="">Any category</option></select></label>
-        <label>Order <select id="fOrder"><option value="desc">Newest first</option><option value="asc">Oldest first</option></select></label>
-        <label class="check"><input type="checkbox" id="fAtt"> Has attachments</label>
-        <label class="check"><input type="checkbox" id="fFav"> Favourites</label>
+      <section id="memBox" class="card memories hidden">
+        <h3 class="gold"><span>✦ On this day</span><span id="memDate" class="muted"></span></h3>
+        <div id="memList"></div>
+      </section>
+      <section id="remBox" class="hidden">
+        <h3>Upcoming reminders</h3>
+        <div id="remList"></div>
       </section>
       <section>
-        <h3>Tags <button id="clearTags" class="link hidden">clear</button></h3>
+        <h3>Years</h3>
+        <div id="yearList" class="years"></div>
+      </section>
+      <section>
+        <h3>Filters</h3>
+        <label>Category <select id="fCat"><option value="">Any category</option></select></label>
+        <div class="row tight">
+          <label>Order <select id="fOrder"><option value="desc">Newest first</option><option value="asc">Oldest first</option></select></label>
+          <label>View <select id="fDensity"><option value="cards">Cards</option><option value="compact">Compact</option></select></label>
+        </div>
+        <label class="check"><input type="checkbox" id="fAtt"> Has attachments</label>
+        <label class="check"><input type="checkbox" id="fFav"> Favourites only</label>
+      </section>
+      <section>
+        <h3><span>Tags</span><button id="clearTags" class="link hidden">clear</button></h3>
         <div id="tagList" class="taglist"></div>
       </section>
     </aside>
     <main>
-      <div id="summary" class="muted"></div>
-      <div id="list" class="list"></div>
+      <div class="mainhead">
+        <h1 id="mainTitle">Timeline</h1>
+        <div class="muted" id="summary"></div>
+        <div class="spacer"></div>
+        <button id="collapseAll" class="ghost small">Collapse all</button>
+      </div>
+      <div id="chips" class="chips"></div>
+      <div id="list" class="timeline"></div>
       <button id="more" class="ghost hidden">Load more</button>
     </main>
-    <section id="detail" class="detail hidden"></section>
+    <section id="detail" class="detail card hidden"></section>
   </div>
 </div>
 
 <dialog id="editor">
   <form id="editForm" method="dialog">
-    <h2 id="edTitle">New entry</h2>
-    <input id="eTitle" placeholder="Event title" required maxlength="500">
+    <div class="edhead"><h2 id="edTitle">New entry</h2><span class="muted small">Ctrl + Enter to save</span></div>
+    <input id="eTitle" class="titleinput" placeholder="Event title" required maxlength="500">
     <div class="row">
       <label>Date <input id="eDate" type="date" required></label>
       <label>Time <input id="eTime" type="time"></label>
-      <label>Category <select id="eCat"></select></label>
+      <label class="grow">Category <select id="eCat"></select></label>
     </div>
-    <label>Tags <input id="eTags" placeholder="Doctor, Blood Test" list="tagOptions"></label>
+    <label>Tags</label>
+    <div class="tagedit" id="tagEdit"><input id="eTagInput" placeholder="Type a tag and press Enter" list="tagOptions"></div>
     <datalist id="tagOptions"></datalist>
-    <label>Description <textarea id="eBody" rows="9" placeholder="Supports **bold**, _italic_, ## headings, - lists and - [ ] checklists"></textarea></label>
+    <label>Description</label>
+    <div class="fmtbar" id="fmtbar">
+      <button type="button" data-p="## " title="Heading">H</button><button type="button" data-w="**" title="Bold"><b>B</b></button>
+      <button type="button" data-w="_" title="Italic"><i>I</i></button><button type="button" data-w="~~" title="Strikethrough"><s>S</s></button>
+      <button type="button" data-p="- " title="Bullet list">•</button><button type="button" data-p="1. " title="Numbered list">1.</button>
+      <button type="button" data-p="- [ ] " title="Checklist">☐</button><button type="button" data-p="> " title="Quote">❝</button>
+    </div>
+    <textarea id="eBody" rows="9" placeholder="What happened, who was involved, what was decided…"></textarea>
     <label>Notes <textarea id="eNotes" rows="2"></textarea></label>
     <div class="row">
       <label class="grow">Place <input id="eLoc" placeholder="Place name"></label>
       <label class="grow">Map pin <input id="eCoords" placeholder="12.97160, 77.59460 or a maps link"></label>
     </div>
     <div id="eFields"></div>
-    <button type="button" id="addField" class="ghost small">+ Add detail</button>
+    <div class="row tight"><select id="addField" class="auto"><option value="">＋ Add detail…</option><option value="__custom">Custom field</option></select></div>
     <p id="edErr" class="error"></p>
     <div class="actions">
       <button type="button" id="edCancel" class="ghost">Cancel</button>

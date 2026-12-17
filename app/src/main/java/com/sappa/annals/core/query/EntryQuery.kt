@@ -100,4 +100,16 @@ object EntryQuery {
         val sql = "SELECT $SUMMARY_COLUMNS FROM entries e WHERE ${where.joinToString(" AND ")} ORDER BY $order LIMIT $limit"
         return SqlQuery(sql, args)
     }
+
+    /**
+     * "On this day": finished entries whose month and day match [today] in earlier years.
+     * Feb 29 memories also show on Feb 28 in non-leap years.
+     */
+    fun onThisDay(today: java.time.LocalDate): SqlQuery {
+        val md = "%02d-%02d".format(today.monthValue, today.dayOfMonth)
+        val extra = if (today.monthValue == 2 && today.dayOfMonth == 28 && !today.isLeapYear) " OR strftime('%m-%d', e.eventDate * 86400, 'unixepoch') = '02-29'" else ""
+        val sql = "SELECT $SUMMARY_COLUMNS FROM entries e WHERE e.deletedAt IS NULL AND e.isArchived = 0 AND e.isDraft = 0 " +
+            "AND (strftime('%m-%d', e.eventDate * 86400, 'unixepoch') = ?$extra) AND e.eventDate < ? ORDER BY e.eventDate DESC LIMIT 50"
+        return SqlQuery(sql, listOf(md, java.time.LocalDate.of(today.year, 1, 1).toEpochDay()))
+    }
 }
