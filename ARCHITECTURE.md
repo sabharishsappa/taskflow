@@ -1,0 +1,102 @@
+# Annals: architecture
+
+Annals is a private, offline journal and life-events manager for Android. Everything lives on the phone. The app has no INTERNET permission, no accounts, no analytics and no ads. Android cloud backup is switched off (`allowBackup=false`, data-extraction rules exclude everything), so the only way data leaves the device is an encrypted `.annals` backup or an export the user starts.
+
+## Stack
+
+| Layer | Choice |
+|---|---|
+| Language / UI | Kotlin, Jetpack Compose, Material 3 (dynamic-free custom palette, 7 accents, light/dark/system) |
+| Navigation | navigation-compose, single activity (`MainActivity`, a `FragmentActivity` for BiometricPrompt) |
+| Database | Room 2.7 on SQLCipher 4 (AES-256 page encryption), WAL, FTS4 search index |
+| Files | Content-addressed encrypted blob store in app-private storage |
+| Crypto | AES-256-GCM (JCA), Android Keystore for key wrapping, Argon2id (BouncyCastle) and PBKDF2-SHA256 |
+| Background | AlarmManager exact alarms for reminders, WorkManager for scheduled backups |
+| Settings | DataStore Preferences |
+| Min / target SDK | 26 / 36 |
+
+## Module layout (`app/src/main/java/com/sappa/annals`)
+
+```
+core/crypto     StreamCipher (chunked AES-GCM), PasswordKdf, BackupHeader
+core/security   DeviceKeys (Keystore-wrapped DB and file keys), AppLock (PIN/password, biometrics, lockout)
+core/text       RichText: Markdown-subset parser, inline styles, checklists, snippets, highlight ranges
+core/query      EntryFilter -> SQL builder (FTS MATCH + filters), used by search, tag history and exports
+core/time       Recurrence rules, date styles, searchable date strings
+data/db         Entities, DAOs, AnnalsDatabase
+data/files      AttachmentStore: import, dedup, encrypt, thumbnails, PDF renderer, temp decrypted copies
+data/prefs      SettingsRepository (DataStore)
+data/repo       JournalRepository: the single write path (keeps FTS, tags and blobs consistent), SampleData
+reminders       ReminderScheduler, ReminderActions, ReminderReceiver, BootReceiver
+backup          BackupManager (write / verify / restore), BackupWorker + BackupScheduler
+export          Exporter: PDF, XLSX, CSV, ZIP with attachments, all-attachments ZIP
+ui              AnnalsRoot (nav graph, lock overlay), MainViewModel, theme, components, screens
+```
+
+All dependencies are created once in `AppContainer` (`AnnalsApp.kt`); screens reach it through `LocalContainer`.
+
+## Data model
+
+| Table | Key columns |
+|---|---|
+| `entries` | id (UUID), title, body (Markdown), eventDate (epoch day), eventMinute (nullable), categoryId, location, customFields (JSON), isDraft, isFavorite, isPinned, isArchived, deletedAt (recycle bin), createdAt, updatedAt, lastOpenedAt |
+| `categories` | id, name (unique), icon, color, sortOrder |
+| `tags` | id, name, normName (unique, case/space-folded), color, createdAt |
+| `entry_tags` | (entryId, tagId) many-to-many, cascades |
+| `blobs` | hash (SHA-256 of plaintext), size, mime, refCount-free (garbage collected by reference scan) |
+| `attachments` | id, entryId, blobHash, name, mime, size, isSensitive, sortOrder, addedAt |
+| `reminders` | id, title, note, entryId (nullable), triggerAt, recurrence, snoozedUntil, isDone, isActive |
+| `entry_fts` | FTS4: title, body, tags, category, attachment names, searchable date text |
+
+Indices on eventDate, updatedAt, categoryId and the flags keep lists fast at 10,000+ entries. Lists load `EntrySummary` projections (no full body) and the timeline pages by month groups.
+
+## Encryption at rest
+
+1. On first launch the app creates two random 32-byte keys: the database key and the file key.
+2. Both are wrapped with a non-exportable AES-GCM key in the Android Keystore and stored only in wrapped form.
+3. SQLCipher opens the database with the database key. Attachments and thumbnails are written as `StreamCipher` files under the file key, so a copied phone backup or a rooted file dump shows only ciphertext.
+4. Viewing a file in another app writes a temporary decrypted copy to the cache, shared through FileProvider with a read grant; temp files are wiped on launch and after an hour.
+5. "Sensitive" attachments are blurred in lists and need an app-lock unlock to open.
+
+## App lock vs backup password
+
+These are two separate secrets, and the UI says so on both screens.
+
+* **App lock** (PIN or password, optional biometrics) only gates the UI on this phone. It is stored as PBKDF2-SHA256 (150k iterations, random salt), with escalating lockout after failed attempts. Auto-lock after a chosen timeout, `FLAG_SECURE` hides content in recents and screenshots.
+* **Backup password** protects `.annals` files. It is never stored in plain text: when scheduled backups need it, it is kept wrapped by the Keystore. Changing it re-encrypts future backups; old files keep their old password.
+
+## Backup file format (`.annals`)
+
+```
+BackupHeader  magic "ANNALSBK", format version, KDF id, Argon2id params (64 MiB, t=3, p=1),
+              16-byte random salt, createdAt, 32-byte HMAC key check
+Body          StreamCipher: AES-256-GCM in 64 KiB segments. Nonce = 7 random bytes + 4-byte
+              segment counter + last-segment flag. The header is AAD for every segment, so
+              changing, truncating, reordering or appending anything fails authentication.
+Plaintext     ZIP: manifest.json (counts, app version, checksums), data.ndjson (entries, tags,
+              categories, links, attachments, reminders, portable settings), blobs/<sha256>
+```
+
+A wrong password is detected by the key check before any data is read. Restore first verifies the whole file (every segment and every blob hash), then shows what it contains, and only then offers **Merge** (keeps newer of each item) or **Replace** (asks for typed confirmation). Restoring on a new phone works because the backup carries everything and new device keys are generated locally.
+
+Scheduled backups (daily, weekly, monthly) run in WorkManager, write to a user-picked folder (SAF tree, which covers SD cards and USB drives), use a `.part` file plus rename, and keep the last N files.
+
+## Search
+
+Every write goes through `JournalRepository`, which refreshes the entry's FTS row: title, body as plain text, tag names, category, attachment names and the date written several ways (`2024-03-15`, `15 March 2024`, `March 2024`). Queries are prefix-matched per term and combined with filters (date range, year/month, categories, tags with match-all or match-any, has attachments, recently modified, favourites, archived). Matches are highlighted in titles and snippets.
+
+## Screens and journeys
+
+Bottom navigation: **Home, Timeline, Tags, Calendar, Settings**.
+
+* Home: today, quick add, pinned, recent, recently opened, upcoming reminders, frequent tags, search bar.
+* Timeline: grouped by day, month or year, newest or oldest first, collapsible groups, full-screen mode.
+* Tags: counts, colours, rename (merges on clash), delete; a tag opens its full consolidated history with descriptions and attachments in date order.
+* Calendar: month grid with entry dots, day list.
+* Entry detail, editor (autosave, drafts, formatting bar, checklists, attachments from files or camera, replace/rename/remove, custom fields, duplicate warning), attachment viewer (images with zoom, PDF pages, text), search with filters, reminders, backup and restore, security, appearance, export, statistics and storage, categories, data integrity and duplicates, recently deleted, archive, favourites, about.
+* App shortcuts: Quick entry and Search from the launcher icon. Reminder notifications offer Done, Snooze and open, and can create an entry from the reminder.
+
+## Testing
+
+* JVM unit tests (`app/src/test`): stream cipher round trip, tamper/truncation/wrong-password detection, KDF determinism, backup header parsing, rich-text parsing, query building, recurrence maths.
+* CI (`.github/workflows/annals.yml`): builds the signed release APK, runs unit tests, installs on an API 34 emulator, loads sample data, walks every screen in light and dark mode and saves screenshots plus crash logs.

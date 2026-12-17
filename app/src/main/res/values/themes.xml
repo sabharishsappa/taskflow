@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="annals_window">#FFF7F5F0</color>
+    <color name="annals_icon_bg">#FF1E2433</color>
+    <style name="Theme.Annals" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/annals_window</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
