@@ -321,7 +321,7 @@ object Codec {
 
     fun entry(e: EntryEntity) = JSONObject().put("t", "entry").put("id", e.id).put("title", e.title).put("date", e.eventDate)
         .put("time", e.eventTime ?: JSONObject.NULL).put("cat", e.categoryId ?: JSONObject.NULL).put("body", e.body).put("plain", e.bodyPlain)
-        .put("notes", e.notes).put("fields", e.fieldsJson).put("loc", e.location).put("created", e.createdAt).put("modified", e.modifiedAt)
+        .put("notes", e.notes).put("fields", e.fieldsJson).put("loc", e.location).put("lat", e.latitude ?: JSONObject.NULL).put("lng", e.longitude ?: JSONObject.NULL).put("created", e.createdAt).put("modified", e.modifiedAt)
         .put("accessed", e.accessedAt ?: JSONObject.NULL).put("draft", e.isDraft).put("fav", e.isFavorite).put("pin", e.isPinned)
         .put("arch", e.isArchived).put("sens", e.isSensitive).put("deleted", e.deletedAt ?: JSONObject.NULL)
 
@@ -329,7 +329,8 @@ object Codec {
         id = o.getString("id"), title = o.optString("title"), eventDate = o.getLong("date"),
         eventTime = if (o.isNull("time")) null else o.getInt("time"), categoryId = if (o.isNull("cat")) null else o.getString("cat"),
         body = o.optString("body"), bodyPlain = o.optString("plain"), notes = o.optString("notes"), fieldsJson = o.optString("fields", "[]"),
-        location = o.optString("loc"), createdAt = o.getLong("created"), modifiedAt = o.getLong("modified"),
+        location = o.optString("loc"), latitude = if (o.isNull("lat")) null else o.getDouble("lat"),
+        longitude = if (o.isNull("lng")) null else o.getDouble("lng"), createdAt = o.getLong("created"), modifiedAt = o.getLong("modified"),
         accessedAt = if (o.isNull("accessed")) null else o.getLong("accessed"), isDraft = o.optBoolean("draft"),
         isFavorite = o.optBoolean("fav"), isPinned = o.optBoolean("pin"), isArchived = o.optBoolean("arch"),
         isSensitive = o.optBoolean("sens"), deletedAt = if (o.isNull("deleted")) null else o.getLong("deleted"),

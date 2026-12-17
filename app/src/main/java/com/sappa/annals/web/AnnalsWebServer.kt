@@ -1,0 +1,269 @@
+package com.sappa.annals.web
+
+import androidx.sqlite.db.SimpleSQLiteQuery
+import com.sappa.annals.AnnalsApp
+import com.sappa.annals.core.query.EntryFilter
+import com.sappa.annals.core.query.EntryQuery
+import com.sappa.annals.data.db.EntryEntity
+import com.sappa.annals.data.files.AttachmentStore
+import com.sappa.annals.data.repo.JournalRepository
+import fi.iki.elonen.NanoHTTPD
+import fi.iki.elonen.NanoHTTPD.IHTTPSession
+import fi.iki.elonen.NanoHTTPD.Method
+import fi.iki.elonen.NanoHTTPD.Response
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.LocalDate
+import java.util.UUID
+
+/** HTTPS server for local Wi-Fi web access. All routes except the login page need a paired session. */
+class AnnalsWebServer(private val app: AnnalsApp, port: Int) : NanoHTTPD(port) {
+    private val c get() = app.container
+    private val repo: JournalRepository get() = c.repo
+
+    override fun serve(session: IHTTPSession): Response {
+        val ip = session.remoteIpAddress ?: ""
+        if (!WebAccess.isAllowedClient(ip)) return secure(text(Response.Status.FORBIDDEN, "Only devices on the same Wi-Fi can connect."))
+        WebAccess.touch()
+        val uri = session.uri.trimEnd('/').ifEmpty { "/" }
+        return secure(
+            try {
+                route(session, uri, ip)
+            } catch (e: HttpError) {
+                json(e.status, JSONObject().put("error", e.message))
+            } catch (t: Throwable) {
+                json(Response.Status.INTERNAL_ERROR, JSONObject().put("error", t.message ?: "Server error"))
+            },
+        )
+    }
+
+    private class HttpError(val status: Response.Status, message: String) : Exception(message)
+
+    private fun route(s: IHTTPSession, uri: String, ip: String): Response {
+        // Static single-page app.
+        if (s.method == Method.GET && !uri.startsWith("/api/")) {
+            val name = when (uri) { "/", "/index.html" -> "index.html"; "/app.js" -> "app.js"; "/app.css" -> "app.css"; "/icon.svg" -> "icon.svg"; else -> null }
+                ?: return text(Response.Status.NOT_FOUND, "Not found")
+            val mime = when { name.endsWith(".js") -> "text/javascript"; name.endsWith(".css") -> "text/css"; name.endsWith(".svg") -> "image/svg+xml"; else -> "text/html" }
+            val bytes = app.assets.open("web/$name").use { it.readBytes() }
+            return newFixedLengthResponse(Response.Status.OK, "$mime; charset=utf-8", bytes.inputStream(), bytes.size.toLong())
+        }
+
+        // Every API call must carry this header. Browsers cannot add it cross-site without a CORS
+        // preflight, which this server never approves, so other websites can't drive the API.
+        if (s.headers["x-annals"] != "1") throw HttpError(Response.Status.FORBIDDEN, "Missing request header")
+
+        if (uri == "/api/pair" && s.method == Method.POST) {
+            val body = jsonBody(s)
+            return when (val r = WebAccess.pair(ip, body.optString("code"))) {
+                is WebAccess.PairResult.Ok -> json(Response.Status.OK, JSONObject().put("ok", true)).also {
+                    it.addHeader("Set-Cookie", "$COOKIE=${r.token}; Path=/; HttpOnly; Secure; SameSite=Strict")
+                }
+                WebAccess.PairResult.Wrong -> throw HttpError(Response.Status.UNAUTHORIZED, "That code is not right. Check the code shown in the app.")
+                is WebAccess.PairResult.LockedOut -> throw HttpError(Response.Status.TOO_MANY_REQUESTS, "Too many tries. A new code is shown in the app; try again in ${r.seconds} s.")
+            }
+        }
+        val token = s.cookies.read(COOKIE)
+        if (!WebAccess.validSession(token)) throw HttpError(Response.Status.UNAUTHORIZED, "Not paired")
+
+        val parts = uri.removePrefix("/api/").split('/')
+        return runBlocking {
+            when {
+                uri == "/api/logout" && s.method == Method.POST -> {
+                    WebAccess.endSession(token)
+                    json(Response.Status.OK, JSONObject().put("ok", true)).also { it.addHeader("Set-Cookie", "$COOKIE=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict") }
+                }
+                uri == "/api/meta" -> json(Response.Status.OK, meta())
+                parts[0] == "entries" && parts.size == 1 && s.method == Method.GET -> json(Response.Status.OK, list(s))
+                parts[0] == "entries" && parts.size == 1 && s.method == Method.POST -> {
+                    val id = repo.newDraft()
+                    applyEntry(id, jsonBody(s), finish = true)
+                    json(Response.Status.OK, JSONObject().put("id", id))
+                }
+                parts[0] == "entries" && parts.size == 2 && s.method == Method.GET -> json(Response.Status.OK, entry(parts[1]))
+                parts[0] == "entries" && parts.size == 2 && s.method == Method.POST -> {
+                    applyEntry(parts[1], jsonBody(s), finish = true)
+                    json(Response.Status.OK, JSONObject().put("id", parts[1]))
+                }
+                parts[0] == "entries" && parts.size == 3 && parts[2] == "delete" && s.method == Method.POST -> {
+                    repo.moveToTrash(listOf(parts[1]))
+                    json(Response.Status.OK, JSONObject().put("ok", true))
+                }
+                parts[0] == "entries" && parts.size == 3 && parts[2] == "copy" && s.method == Method.POST -> {
+                    val copy = repo.duplicate(parts[1]) ?: throw HttpError(Response.Status.NOT_FOUND, "Entry not found")
+                    json(Response.Status.OK, JSONObject().put("id", copy))
+                }
+                parts[0] == "entries" && parts.size == 3 && parts[2] == "attachments" && s.method == Method.POST -> upload(s, parts[1])
+                parts[0] == "attachments" && parts.size == 2 && s.method == Method.GET -> download(parts[1], s.parameters["inline"]?.firstOrNull() == "1")
+                parts[0] == "attachments" && parts.size == 3 && parts[2] == "thumb" -> thumb(parts[1])
+                parts[0] == "attachments" && parts.size == 3 && parts[2] == "delete" && s.method == Method.POST -> {
+                    repo.removeAttachment(parts[1])
+                    json(Response.Status.OK, JSONObject().put("ok", true))
+                }
+                else -> throw HttpError(Response.Status.NOT_FOUND, "Unknown request")
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ handlers
+
+    private suspend fun meta(): JSONObject {
+        val cats = JSONArray().apply { repo.categories.all().forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("color", color(it.color))) } }
+        val counts = repo.tags.withCounts().first().associate { it.id to it.entryCount }
+        val tags = JSONArray().apply {
+            repo.tags.all().sortedBy { it.name.lowercase() }.forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("color", color(it.color)).put("count", counts[it.id] ?: 0)) }
+        }
+        return JSONObject().put("categories", cats).put("tags", tags).put("entries", repo.entries.allIds().size)
+    }
+
+    private suspend fun list(s: IHTTPSession): JSONObject {
+        val p = s.parameters
+        fun one(k: String) = p[k]?.firstOrNull()?.takeIf { it.isNotBlank() }
+        val f = EntryFilter(
+            text = one("q") ?: "",
+            year = one("year")?.toIntOrNull(),
+            month = one("month")?.toIntOrNull(),
+            fromEpochDay = one("from")?.let { runCatching { LocalDate.parse(it).toEpochDay() }.getOrNull() },
+            toEpochDay = one("to")?.let { runCatching { LocalDate.parse(it).toEpochDay() }.getOrNull() },
+            categoryIds = p["cat"].orEmpty().filter { it.isNotBlank() }.toSet(),
+            tagIds = p["tag"].orEmpty().filter { it.isNotBlank() }.toSet(),
+            withAttachments = one("att") == "1",
+            favoritesOnly = one("fav") == "1",
+            newestFirst = one("order") != "asc",
+        )
+        val limit = one("limit")?.toIntOrNull()?.coerceIn(1, 500) ?: 100
+        val offset = one("offset")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val q = EntryQuery.build(f, limit = offset + limit + 1)
+        val rows = repo.entries.summaries(SimpleSQLiteQuery(q.sql, q.args.toTypedArray()))
+        val page = rows.drop(offset).take(limit)
+        val arr = JSONArray()
+        page.forEach { e ->
+            arr.put(
+                JSONObject().put("id", e.id).put("title", e.title).put("date", LocalDate.ofEpochDay(e.eventDate).toString())
+                    .put("time", e.eventTime?.let { hhmm(it) } ?: JSONObject.NULL).put("category", e.categoryId ?: JSONObject.NULL)
+                    .put("snippet", if (e.isSensitive) "" else (e.snippet ?: "")).put("sensitive", e.isSensitive)
+                    .put("location", e.location).put("attachments", e.attachmentCount).put("favorite", e.isFavorite).put("draft", e.isDraft)
+                    .put("tags", JSONArray(e.tagIds?.split(',')?.filter { it.isNotBlank() } ?: emptyList<String>())),
+            )
+        }
+        return JSONObject().put("items", arr).put("more", rows.size > offset + limit).put("terms", JSONArray(EntryQuery.terms(f.text)))
+    }
+
+    private suspend fun entry(id: String): JSONObject {
+        val e = repo.entries.get(id)?.takeIf { it.deletedAt == null } ?: throw HttpError(Response.Status.NOT_FOUND, "Entry not found")
+        val tags = repo.tags.forEntry(id).map { it.name }
+        val atts = JSONArray().apply {
+            repo.attachments.forEntry(id).forEach { a ->
+                put(JSONObject().put("id", a.id).put("name", a.name).put("mime", a.mime).put("size", a.size).put("thumb", c.store.hasThumb(a.blobHash)))
+            }
+        }
+        val fields = JSONArray().apply { JournalRepository.parseFields(e.fieldsJson).forEach { put(JSONObject().put("label", it.label).put("value", it.value)) } }
+        return JSONObject().put("id", e.id).put("title", e.title).put("date", LocalDate.ofEpochDay(e.eventDate).toString())
+            .put("time", e.eventTime?.let { hhmm(it) } ?: JSONObject.NULL).put("category", e.categoryId ?: JSONObject.NULL)
+            .put("body", e.body).put("notes", e.notes).put("location", e.location)
+            .put("lat", e.latitude ?: JSONObject.NULL).put("lng", e.longitude ?: JSONObject.NULL)
+            .put("tags", JSONArray(tags)).put("fields", fields).put("attachments", atts)
+            .put("favorite", e.isFavorite).put("draft", e.isDraft).put("created", e.createdAt).put("modified", e.modifiedAt)
+    }
+
+    private suspend fun applyEntry(id: String, o: JSONObject, finish: Boolean) {
+        val base = repo.entries.get(id) ?: throw HttpError(Response.Status.NOT_FOUND, "Entry not found")
+        val date = o.optString("date").takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: LocalDate.ofEpochDay(base.eventDate)
+        val time = if (o.has("time")) o.optString("time").takeIf { it.isNotBlank() && it != "null" }?.let(::parseTime) else base.eventTime
+        val cat = if (o.has("category")) o.optString("category").takeIf { it.isNotBlank() && it != "null" } else base.categoryId
+        val lat = if (o.has("lat")) o.optDouble("lat").takeIf { !it.isNaN() && it in -90.0..90.0 } else base.latitude
+        val lng = if (o.has("lng")) o.optDouble("lng").takeIf { !it.isNaN() && it in -180.0..180.0 } else base.longitude
+        val fields = o.optJSONArray("fields")?.let { a ->
+            (0 until a.length()).map { a.getJSONObject(it) }.map { com.sappa.annals.data.repo.CustomField(it.optString("label"), it.optString("value")) }
+                .filter { it.label.isNotBlank() || it.value.isNotBlank() }
+        }
+        val tagIds = o.optJSONArray("tags")?.let { a -> (0 until a.length()).mapNotNull { repo.getOrCreateTag(a.getString(it))?.id } }
+            ?: repo.tags.forEntry(id).map { it.id }
+        val updated: EntryEntity = base.copy(
+            title = o.optString("title", base.title).trim().take(500),
+            body = o.optString("body", base.body),
+            notes = o.optString("notes", base.notes),
+            location = o.optString("location", base.location).trim(),
+            eventDate = date.toEpochDay(), eventTime = time, categoryId = cat,
+            latitude = if (lat != null && lng != null) lat else null,
+            longitude = if (lat != null && lng != null) lng else null,
+            fieldsJson = fields?.let { JournalRepository.fieldsToJson(it) } ?: base.fieldsJson,
+            isDraft = if (finish) false else base.isDraft,
+        )
+        repo.save(updated, tagIds)
+    }
+
+    private suspend fun upload(s: IHTTPSession, entryId: String): Response {
+        repo.entries.get(entryId) ?: throw HttpError(Response.Status.NOT_FOUND, "Entry not found")
+        val files = HashMap<String, String>()
+        s.parseBody(files)
+        val tmpPath = files["file"] ?: throw HttpError(Response.Status.BAD_REQUEST, "No file")
+        val original = s.parameters["file"]?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "upload"
+        val dir = File(app.cacheDir, "web-up/" + UUID.randomUUID()).apply { mkdirs() }
+        val named = File(dir, AttachmentStore.safeFileName(original))
+        try {
+            File(tmpPath).inputStream().use { input -> named.outputStream().use { input.copyTo(it) } }
+            File(tmpPath).delete()
+            val a = repo.addAttachmentFromFile(entryId, named, AttachmentStore.mimeFromName(original))
+            return json(Response.Status.OK, JSONObject().put("id", a.id).put("name", a.name))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    private suspend fun download(id: String, inline: Boolean): Response {
+        val a = repo.attachments.get(id) ?: throw HttpError(Response.Status.NOT_FOUND, "File not found")
+        val r = newFixedLengthResponse(Response.Status.OK, a.mime.ifBlank { "application/octet-stream" }, c.store.open(a.blobHash), a.size)
+        val safe = a.name.replace(Regex("[\\r\\n\"]"), "_")
+        r.addHeader("Content-Disposition", (if (inline) "inline" else "attachment") + "; filename=\"" + safe + "\"; filename*=UTF-8''" + java.net.URLEncoder.encode(a.name, "UTF-8").replace("+", "%20"))
+        return r
+    }
+
+    private suspend fun thumb(id: String): Response {
+        val a = repo.attachments.get(id) ?: throw HttpError(Response.Status.NOT_FOUND, "File not found")
+        val bmp = c.store.thumbnail(a.blobHash) ?: throw HttpError(Response.Status.NOT_FOUND, "No preview")
+        val out = ByteArrayOutputStream()
+        bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out)
+        val bytes = out.toByteArray()
+        return newFixedLengthResponse(Response.Status.OK, "image/jpeg", bytes.inputStream(), bytes.size.toLong())
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private fun jsonBody(s: IHTTPSession): JSONObject {
+        val files = HashMap<String, String>()
+        s.parseBody(files)
+        val raw = files["postData"] ?: return JSONObject()
+        return runCatching { JSONObject(raw) }.getOrElse { throw HttpError(Response.Status.BAD_REQUEST, "Invalid JSON") }
+    }
+
+    private fun parseTime(t: String): Int? {
+        val m = Regex("""^(\d{1,2}):(\d{2})""").find(t) ?: return null
+        val h = m.groupValues[1].toInt(); val mi = m.groupValues[2].toInt()
+        return if (h in 0..23 && mi in 0..59) h * 60 + mi else null
+    }
+
+    private fun hhmm(m: Int) = String.format("%02d:%02d", m / 60, m % 60)
+    private fun color(c: Long) = String.format("#%06X", c and 0xFFFFFF)
+
+    private fun json(status: Response.Status, o: JSONObject) = newFixedLengthResponse(status, "application/json; charset=utf-8", o.toString())
+    private fun text(status: Response.Status, t: String) = newFixedLengthResponse(status, "text/plain; charset=utf-8", t)
+
+    private fun secure(r: Response): Response = r.apply {
+        addHeader("Cache-Control", "no-store")
+        addHeader("X-Content-Type-Options", "nosniff")
+        addHeader("X-Frame-Options", "DENY")
+        addHeader("Referrer-Policy", "no-referrer")
+        addHeader("Strict-Transport-Security", "max-age=600")
+        addHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; frame-src 'self' blob:; object-src 'self' blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+    }
+
+    companion object {
+        const val COOKIE = "annals_s"
+    }
+}

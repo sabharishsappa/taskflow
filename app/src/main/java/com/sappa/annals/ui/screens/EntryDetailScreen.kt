@@ -111,6 +111,7 @@ fun EntryDetailScreen(vm: MainViewModel, id: String) {
     var confirmPurge by remember { mutableStateOf(false) }
     var revealed by rememberSaveable(id) { mutableStateOf(false) }
     var pinPrompt by remember { mutableStateOf(false) }
+    var showStamps by remember { mutableStateOf(false) }
 
     LaunchedEffect(id) { c.repo.touch(id) }
 
@@ -125,18 +126,25 @@ fun EntryDetailScreen(vm: MainViewModel, id: String) {
                         IconButton(onClick = { vm.launch { c.repo.update(id) { it.copy(isFavorite = !it.isFavorite) } } }) {
                             Icon(if (e.isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder, "Favourite", tint = if (e.isFavorite) LocalAnnalsColors.current.gold else MaterialTheme.colorScheme.onSurface)
                         }
+                        IconButton(onClick = {
+                            scope.launch {
+                                c.repo.duplicate(id)?.let { nav.editor(it) }
+                                snackbar.showSnackbar("Copy created. Edit it and it saves automatically.")
+                            }
+                        }) { Icon(Icons.Outlined.ContentCopy, "Copy entry") }
                         IconButton(onClick = { nav.editor(id) }) { Icon(Icons.Outlined.Edit, "Edit") }
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
                             DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem(text = { Text(if (e.isPinned) "Unpin" else "Pin to home") }, leadingIcon = { Icon(Icons.Outlined.PushPin, null) }, onClick = {
+                                DropdownMenuItem(text = { Text(if (e.isPinned) "Unpin" else "Pin to top") }, leadingIcon = { Icon(Icons.Outlined.PushPin, null) }, onClick = {
                                     menu = false; vm.launch { c.repo.update(id) { it.copy(isPinned = !it.isPinned) } }
                                 })
                                 DropdownMenuItem(text = { Text("Add reminder") }, leadingIcon = { Icon(Icons.Outlined.AddAlert, null) }, onClick = { menu = false; nav.go("reminders?entry=$id") })
-                                DropdownMenuItem(text = { Text("Duplicate") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = {
+                                DropdownMenuItem(text = { Text("Copy entry") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = {
                                     menu = false
                                     scope.launch { c.repo.duplicate(id)?.let { nav.editor(it) } }
                                 })
+                                DropdownMenuItem(text = { Text("Timestamps") }, leadingIcon = { Icon(Icons.Outlined.Schedule, null) }, onClick = { menu = false; showStamps = true })
                                 DropdownMenuItem(text = { Text("Export…") }, leadingIcon = { Icon(Icons.Outlined.IosShare, null) }, onClick = { menu = false; nav.go("export?entry=$id") })
                                 DropdownMenuItem(text = { Text(if (e.isSensitive) "Unmark sensitive" else "Mark as sensitive") }, leadingIcon = { Icon(if (e.isSensitive) Icons.Outlined.LockOpen else Icons.Outlined.Lock, null) }, onClick = {
                                     menu = false; vm.launch { c.repo.update(id) { it.copy(isSensitive = !it.isSensitive) } }
@@ -188,10 +196,9 @@ fun EntryDetailScreen(vm: MainViewModel, id: String) {
                     Text(Dates.formatTime(it, settings.use24h), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (e.location.isNotBlank()) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Place, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(4.dp))
-                Text(e.location, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (e.location.isNotBlank() || e.latitude != null) {
+                Spacer(Modifier.height(10.dp))
+                com.sappa.annals.ui.components.LocationCard(e.location, e.latitude, e.longitude)
             }
             if (tags.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
@@ -268,16 +275,25 @@ fun EntryDetailScreen(vm: MainViewModel, id: String) {
                 }
             }
             Spacer(Modifier.height(28.dp))
-            val fmt = SimpleDateFormat("d MMM yyyy, HH:mm", Locale.getDefault())
-            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Meta("Entry ID", e.id.take(8).uppercase() + "…" + e.id.takeLast(4).uppercase())
+        }
+    }
+
+    if (showStamps && e != null) {
+        val fmt = SimpleDateFormat("d MMM yyyy, HH:mm", Locale.getDefault())
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showStamps = false },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { showStamps = false }) { Text("Close") } },
+            icon = { Icon(Icons.Outlined.Schedule, null) },
+            title = { Text("Timestamps") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Meta("Created", fmt.format(Date(e.createdAt)))
                     Meta("Last modified", fmt.format(Date(e.modifiedAt)))
                     e.accessedAt?.let { Meta("Last opened", fmt.format(Date(it))) }
+                    Meta("Entry ID", e.id.take(8).uppercase() + "…" + e.id.takeLast(4).uppercase())
                 }
-            }
-        }
+            },
+        )
     }
 
     if (confirmDelete) ConfirmDialog(

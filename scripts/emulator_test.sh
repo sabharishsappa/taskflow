@@ -25,6 +25,9 @@ shot 00-first-run 12
 go sample; shot 01-home 8
 up; shot 02-home-scrolled 3
 go timeline; shot 03-timeline 5
+adb shell input tap 540 640; shot 03b-entry-detail 5
+adb shell input swipe 540 1800 540 700 500; shot 03c-entry-detail-2 3
+adb shell input keyevent KEYCODE_BACK; sleep 2
 up; shot 04-timeline-2 3
 go tags; shot 05-tags 5
 go calendar; shot 06-calendar 5
@@ -48,8 +51,10 @@ go datatools; shot 20-datatools 4
 adb shell input tap 300 600; shot 21-datatools-run 10
 go categories; shot 22-categories 4
 go about; shot 23-about 4
+go webaccess; shot 23b-webaccess-off 4
+adb shell input tap 540 600; shot 23c-webaccess-on 6
 adb shell cmd uimode night yes; sleep 4
-go home; shot 24-home-dark 6
+go calendar; shot 24-calendar-dark 6
 go timeline; shot 25-timeline-dark 5
 adb shell cmd uimode night no
 adb shell cmd statusbar expand-notifications; shot 26-notifications 5

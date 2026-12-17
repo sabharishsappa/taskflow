@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Annals</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="login" class="login hidden">
+  <form id="pairForm" class="card pair">
+    <img src="/icon.svg" alt="" class="logo">
+    <h1>Annals</h1>
+    <p class="muted">Open <b>Settings → Web access</b> in the app on your phone and enter the 6-digit code shown there.</p>
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required>
+    <button class="primary" type="submit">Connect</button>
+    <p id="pairErr" class="error"></p>
+    <p class="muted small">The connection stays on your Wi-Fi and is encrypted. Nothing goes through the internet.</p>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <header class="top">
+    <div class="brand"><img src="/icon.svg" alt=""><span>Annals</span></div>
+    <input id="q" type="search" placeholder="Search titles, descriptions, tags, documents, dates…" autocomplete="off">
+    <button id="newBtn" class="primary">+ New entry</button>
+    <button id="logoutBtn" class="ghost" title="Disconnect this browser">Disconnect</button>
+  </header>
+  <div class="layout">
+    <aside class="side">
+      <section>
+        <h3>Filters</h3>
+        <label>Year <select id="fYear"><option value="">Any year</option></select></label>
+        <label>Category <select id="fCat"><option value="">Any category</option></select></label>
+        <label>Order <select id="fOrder"><option value="desc">Newest first</option><option value="asc">Oldest first</option></select></label>
+        <label class="check"><input type="checkbox" id="fAtt"> Has attachments</label>
+        <label class="check"><input type="checkbox" id="fFav"> Favourites</label>
+      </section>
+      <section>
+        <h3>Tags <button id="clearTags" class="link hidden">clear</button></h3>
+        <div id="tagList" class="taglist"></div>
+      </section>
+    </aside>
+    <main>
+      <div id="summary" class="muted"></div>
+      <div id="list" class="list"></div>
+      <button id="more" class="ghost hidden">Load more</button>
+    </main>
+    <section id="detail" class="detail hidden"></section>
+  </div>
+</div>
+
+<dialog id="editor">
+  <form id="editForm" method="dialog">
+    <h2 id="edTitle">New entry</h2>
+    <input id="eTitle" placeholder="Event title" required maxlength="500">
+    <div class="row">
+      <label>Date <input id="eDate" type="date" required></label>
+      <label>Time <input id="eTime" type="time"></label>
+      <label>Category <select id="eCat"></select></label>
+    </div>
+    <label>Tags <input id="eTags" placeholder="Doctor, Blood Test" list="tagOptions"></label>
+    <datalist id="tagOptions"></datalist>
+    <label>Description <textarea id="eBody" rows="9" placeholder="Supports **bold**, _italic_, ## headings, - lists and - [ ] checklists"></textarea></label>
+    <label>Notes <textarea id="eNotes" rows="2"></textarea></label>
+    <div class="row">
+      <label class="grow">Place <input id="eLoc" placeholder="Place name"></label>
+      <label class="grow">Map pin <input id="eCoords" placeholder="12.97160, 77.59460 or a maps link"></label>
+    </div>
+    <div id="eFields"></div>
+    <button type="button" id="addField" class="ghost small">+ Add detail</button>
+    <p id="edErr" class="error"></p>
+    <div class="actions">
+      <button type="button" id="edCancel" class="ghost">Cancel</button>
+      <button type="submit" class="primary" id="edSave">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/app.js"></script>
+</body>
+</html>

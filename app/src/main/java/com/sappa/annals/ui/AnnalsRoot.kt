@@ -86,10 +86,9 @@ val LocalSnackbar = staticCompositionLocalOf<SnackbarHostState> { error("no snac
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
 private val tabs = listOf(
-    Tab("home", "Home", Icons.Outlined.Home, Icons.Filled.Home),
     Tab("timeline", "Timeline", Icons.Outlined.Timeline, Icons.Filled.Timeline),
-    Tab("tags", "Tags", Icons.Outlined.Sell, Icons.Filled.Sell),
     Tab("calendar", "Calendar", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
+    Tab("tags", "Tags", Icons.Outlined.Sell, Icons.Filled.Sell),
     Tab("settings", "Settings", Icons.Outlined.Settings, Icons.Filled.Settings),
 )
 
@@ -150,6 +149,7 @@ fun AnnalsRoot(activity: MainActivity, container: AppContainer) {
                         }
                     }
                 }
+                route == "home" -> nav.tab("timeline")
                 route in tabs.map { it.route } -> nav.tab(route)
                 route == "editor" -> vm.newDraft { nav.editor(it) }
                 else -> runCatching { nav.go(route) }
@@ -181,14 +181,13 @@ fun AnnalsRoot(activity: MainActivity, container: AppContainer) {
                     },
                 ) { inner ->
                     NavHost(
-                        controller, startDestination = "home",
+                        controller, startDestination = "timeline",
                         modifier = Modifier.padding(bottom = if (showBar) inner.calculateBottomPadding() else androidx.compose.ui.unit.Dp(0f)),
                         enterTransition = { fadeIn(androidx.compose.animation.core.tween(220)) + slideInHorizontally(androidx.compose.animation.core.tween(260)) { it / 12 } },
                         exitTransition = { fadeOut(androidx.compose.animation.core.tween(180)) },
                         popEnterTransition = { fadeIn(androidx.compose.animation.core.tween(220)) },
                         popExitTransition = { fadeOut(androidx.compose.animation.core.tween(180)) + slideOutHorizontally(androidx.compose.animation.core.tween(260)) { it / 12 } },
                     ) {
-                        composable("home") { HomeScreen(vm) }
                         composable("timeline") { TimelineScreen(vm, fullscreen) { fullscreen = it } }
                         composable("tags") { TagsScreen(vm) }
                         composable("calendar") { CalendarScreen(vm) }
@@ -229,6 +228,7 @@ fun AnnalsRoot(activity: MainActivity, container: AppContainer) {
                         composable("categories") { CategoriesScreen(vm) }
                         composable("datatools") { DataToolsScreen(vm) }
                         composable("about") { AboutScreen() }
+                        composable("webaccess") { com.sappa.annals.ui.screens.WebAccessScreen() }
                         composable("list/{kind}", arguments = listOf(navArgument("kind") { type = NavType.StringType })) {
                             EntryListScreen(vm, it.arguments?.getString("kind") ?: "favorites")
                         }

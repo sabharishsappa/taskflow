@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.HealthAndSafety
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.RestoreFromTrash
@@ -163,13 +164,15 @@ fun SettingsScreen(vm: MainViewModel) {
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Private by design", style = MaterialTheme.typography.titleSmall)
-                        Text("$count entries, stored and encrypted only on this phone. Annals has no internet access, account or tracking.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("$count entries, stored and encrypted only on this phone. No cloud, account or tracking. Web access works only on your Wi-Fi, and only when you turn it on.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
             Group("Data security")
             SettingRow(Icons.Outlined.Backup, "Backup & restore", lastBackup?.let { "Last backup $it" } ?: "Encrypted backups, automatic schedule, restore") { nav.go("backup") }
             SettingRow(Icons.Outlined.Lock, "App lock & privacy", if (settings.lockEnabled) "Locked with PIN" + (if (settings.biometricEnabled) " and biometrics" else "") else "PIN, biometrics, auto-lock, hide in recents") { nav.go("security") }
+            val web by com.sappa.annals.web.WebAccess.state.collectAsState()
+            SettingRow(Icons.Outlined.Computer, "Web access", if (web is com.sappa.annals.web.WebAccess.State.On) "On: open it from a computer on this Wi-Fi" else "Use Annals from a computer on the same Wi-Fi") { nav.go("webaccess") }
             SettingRow(Icons.Outlined.IosShare, "Export", "PDF, Excel, CSV, attachments (not encrypted)") { nav.go("export") }
             Group("Organise")
             SettingRow(Icons.Outlined.Category, "Categories", "Rename, recolour, add your own") { nav.go("categories") }
@@ -261,7 +264,7 @@ fun SecurityScreen(vm: MainViewModel) {
             SecurityPoint(Icons.Outlined.Shield, "Encrypted at rest", "The database (SQLCipher, AES-256) and every attachment (AES-256-GCM) are encrypted with keys protected by this phone's hardware keystore. Copying the app's files off the phone reveals nothing.")
             SecurityPoint(Icons.Outlined.Lock, "App lock", "Your PIN or password controls who can open the app on this phone. It is stored only as a salted PBKDF2 hash and is never in backups. Repeated wrong attempts are slowed down.")
             SecurityPoint(Icons.Outlined.Backup, "Backup encryption", "Backups use a separate backup password (Argon2id + AES-256-GCM). They can be restored on any phone with that password, and only with it.")
-            SecurityPoint(Icons.Outlined.WifiOff, "No network", "Annals does not request internet access, so it cannot transmit your data, keys or backups anywhere.")
+            SecurityPoint(Icons.Outlined.WifiOff, "No cloud", "Annals never contacts the internet. The only network feature is optional web access on your own Wi-Fi, which is off until you turn it on.")
             SecurityPoint(Icons.Outlined.Fingerprint, "Sensitive entries", "Mark an entry as sensitive to hide its contents in lists and require authentication to view it.")
         }
     }

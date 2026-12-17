@@ -11,7 +11,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         EntryEntity::class, CategoryEntity::class, TagEntity::class, EntryTagRef::class,
         BlobEntity::class, AttachmentEntity::class, ReminderEntity::class, EntryFts::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class AnnalsDatabase : RoomDatabase() {
@@ -25,6 +25,14 @@ abstract class AnnalsDatabase : RoomDatabase() {
     companion object {
         const val NAME = "annals.db"
 
+        /** v2 adds an optional map pin to entries. */
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE entries ADD COLUMN latitude REAL")
+                db.execSQL("ALTER TABLE entries ADD COLUMN longitude REAL")
+            }
+        }
+
         /**
          * Opens the SQLCipher-encrypted database. [passphrase] is a random 256-bit key that is itself
          * encrypted by a hardware-backed Android Keystore key (see core.security.DeviceKeys), so the
@@ -35,7 +43,8 @@ abstract class AnnalsDatabase : RoomDatabase() {
             return Room.databaseBuilder(context, AnnalsDatabase::class.java, NAME)
                 .openHelperFactory(SupportOpenHelperFactory(passphrase))
                 .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-                // Future schema versions add explicit Migration objects here; never destructive.
+                // Explicit, non-destructive migrations only.
+                .addMigrations(MIGRATION_1_2)
                 .build()
         }
     }

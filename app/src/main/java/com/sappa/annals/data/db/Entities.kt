@@ -30,6 +30,9 @@ data class EntryEntity(
     /** JSON array of {"k": label, "v": value} custom fields. */
     val fieldsJson: String = "[]",
     val location: String = "",
+    /** Optional map pin (WGS84). Captured offline from GPS or typed/pasted coordinates. */
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     val createdAt: Long,
     val modifiedAt: Long,
     val accessedAt: Long? = null,

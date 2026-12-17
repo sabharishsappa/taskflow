@@ -58,7 +58,7 @@ class Exporter(private val context: Context, private val repo: JournalRepository
         return listOf(
             e.id, style.format(LocalDate.ofEpochDay(e.eventDate)), e.eventTime?.let { Dates.formatTime(it, true) } ?: "",
             e.title, r.category?.name ?: "", r.tags.joinToString("; ") { it.name }, e.bodyPlain, e.notes,
-            JournalRepository.parseFields(e.fieldsJson).joinToString("; ") { "${it.label}: ${it.value}" }, e.location,
+            JournalRepository.parseFields(e.fieldsJson).joinToString("; ") { "${it.label}: ${it.value}" }, listOfNotNull(e.location.ifBlank { null }, e.latitude?.let { la -> e.longitude?.let { lo -> String.format(java.util.Locale.US, "%.5f, %.5f", la, lo) } }).joinToString(" · "),
             r.attachments.joinToString("; ") { it.name }, if (e.isFavorite) "Yes" else "", ts(e.createdAt), ts(e.modifiedAt),
         )
     }
@@ -161,6 +161,7 @@ class Exporter(private val context: Context, private val repo: JournalRepository
                 r.category?.let { add(it.name) }
                 if (r.tags.isNotEmpty()) add(r.tags.joinToString(", ") { "#" + it.name })
                 if (e.location.isNotBlank()) add(e.location)
+                if (e.latitude != null && e.longitude != null) add(String.format(java.util.Locale.US, "%.5f, %.5f", e.latitude, e.longitude))
             }.joinToString("   ")
             text(metaLine, meta, 10f)
             text(e.bodyPlain, body, 8f)

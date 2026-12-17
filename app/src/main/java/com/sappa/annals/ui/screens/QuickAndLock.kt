@@ -113,7 +113,7 @@ fun QuickEntrySheet(vm: MainViewModel, onDismiss: () -> Unit, onSaved: (String) 
                 )
             }
             Spacer(Modifier.height(8.dp))
-            CategoryChips(categories, cat, { cat = it })
+            com.sappa.annals.ui.components.CategoryDropdown(categories, cat, { cat = it }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
             TagInput(tags, tagNames, { tagNames = it })
             Spacer(Modifier.height(10.dp))

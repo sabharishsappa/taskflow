@@ -132,6 +132,8 @@ fun EditorScreen(vm: MainViewModel, id: String) {
     var tagNames by remember { mutableStateOf(listOf<String>()) }
     var notes by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
+    var lat by remember { mutableStateOf<Double?>(null) }
+    var lng by remember { mutableStateOf<Double?>(null) }
     val fields = remember { mutableStateListOf<CustomField>() }
     var sensitive by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf(false) }
@@ -148,7 +150,7 @@ fun EditorScreen(vm: MainViewModel, id: String) {
     LaunchedEffect(id) {
         val e = c.repo.entries.get(id) ?: return@LaunchedEffect
         title = e.title; body = TextFieldValue(e.body); date = LocalDate.ofEpochDay(e.eventDate); time = e.eventTime
-        cat = e.categoryId; notes = e.notes; location = e.location; sensitive = e.isSensitive
+        cat = e.categoryId; notes = e.notes; location = e.location; lat = e.latitude; lng = e.longitude; sensitive = e.isSensitive
         fields.clear(); fields.addAll(JournalRepository.parseFields(e.fieldsJson))
         tagNames = c.repo.tags.forEntry(id).map { it.name }
         loaded = e
@@ -160,7 +162,7 @@ fun EditorScreen(vm: MainViewModel, id: String) {
         c.repo.save(
             base.copy(
                 title = title.trim(), body = body.text, eventDate = date.toEpochDay(), eventTime = time, categoryId = cat,
-                notes = notes, location = location.trim(), fieldsJson = JournalRepository.fieldsToJson(fields.toList()),
+                notes = notes, location = location.trim(), latitude = lat, longitude = lng, fieldsJson = JournalRepository.fieldsToJson(fields.toList()),
                 isSensitive = sensitive, isDraft = if (finish) false else base.isDraft,
             ),
             tagIds,
@@ -171,7 +173,7 @@ fun EditorScreen(vm: MainViewModel, id: String) {
     // Auto-save every change (debounced) so nothing is lost if the app is closed or crashes.
     LaunchedEffect(loaded) {
         if (loaded == null) return@LaunchedEffect
-        snapshotFlow { listOf(title, body.text, date, time, cat, tagNames, notes, location, fields.toList(), sensitive) }
+        snapshotFlow { listOf(title, body.text, date, time, cat, tagNames, notes, location, lat, lng, fields.toList(), sensitive) }
             .drop(1).debounce(700).collect { persist(false) }
     }
     LaunchedEffect(title, date) {
@@ -282,9 +284,7 @@ fun EditorScreen(vm: MainViewModel, id: String) {
                 if (time != null) TextButton(onClick = { time = null }) { Text("No time") }
             }
             Spacer(Modifier.height(8.dp))
-            Text("CATEGORY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(6.dp))
-            CategoryChips(categories, cat, { cat = it })
+            com.sappa.annals.ui.components.CategoryDropdown(categories, cat, { cat = it }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(14.dp))
             Text("TAGS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
@@ -351,12 +351,11 @@ fun EditorScreen(vm: MainViewModel, id: String) {
                     IconButton(onClick = { fields.removeAt(i) }) { Icon(Icons.Outlined.Close, "Remove field") }
                 }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(onClick = { fields.add(CustomField("", "")) }, label = { Text("Custom field") }, leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(16.dp)) })
-                fieldSuggestions.filter { s -> fields.none { it.label == s } }.forEach { s -> AssistChip(onClick = { fields.add(CustomField(s, "")) }, label = { Text(s) }) }
-            }
-            Spacer(Modifier.height(14.dp))
-            OutlinedTextField(location, { location = it }, Modifier.fillMaxWidth(), label = { Text("Location (optional)") }, leadingIcon = { Icon(Icons.Outlined.Place, null) }, singleLine = true, shape = MaterialTheme.shapes.medium)
+            com.sappa.annals.ui.components.AddFieldDropdown(fieldSuggestions.filter { s -> fields.none { it.label == s } }) { fields.add(CustomField(it, "")) }
+            Spacer(Modifier.height(22.dp))
+            Text("LOCATION", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            com.sappa.annals.ui.components.LocationEditor(location, { location = it }, lat, lng, { a, b -> lat = a; lng = b }) { msg -> scope.launch { snackbar.showSnackbar(msg) } }
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("Additional notes") }, minLines = 2, shape = MaterialTheme.shapes.medium)
             Spacer(Modifier.height(10.dp))

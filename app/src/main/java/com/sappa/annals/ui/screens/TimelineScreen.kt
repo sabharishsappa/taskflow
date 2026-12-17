@@ -1,5 +1,15 @@
 package com.sappa.annals.ui.screens
 
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -107,6 +117,7 @@ fun TimelineScreen(vm: MainViewModel, fullscreen: Boolean, onFullscreen: (Boolea
                 title = { Text("Timeline", style = MaterialTheme.typography.headlineSmall) },
                 actions = {
                     IconButton(onClick = { nav.search() }) { Icon(Icons.Outlined.Search, "Search and filter") }
+                    IconButton(onClick = { nav.go("reminders") }) { Icon(Icons.Outlined.NotificationsNone, "Reminders") }
                     IconButton(onClick = { vm.launch { vm.c.settings.setNewestFirst(!newestFirst) } }) { Icon(Icons.Outlined.SwapVert, if (newestFirst) "Oldest first" else "Newest first") }
                     IconButton(onClick = { vm.launch { vm.c.settings.setCompact(!compact) } }) { Icon(if (compact) Icons.Outlined.ViewAgenda else Icons.Outlined.ViewStream, "Toggle list density") }
                     IconButton(onClick = {
@@ -119,10 +130,35 @@ fun TimelineScreen(vm: MainViewModel, fullscreen: Boolean, onFullscreen: (Boolea
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer),
             )
         },
+        floatingActionButton = {
+            if (!fullscreen) Box {
+                var menu by remember { mutableStateOf(false) }
+                ExtendedFloatingActionButton(
+                    onClick = { menu = true },
+                    icon = { Icon(Icons.Outlined.Add, null) },
+                    text = { Text("New entry") },
+                )
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(text = { Text("Quick entry") }, leadingIcon = { Icon(Icons.Outlined.Bolt, null) }, onClick = { menu = false; nav.openQuick() })
+                    DropdownMenuItem(text = { Text("Full entry") }, leadingIcon = { Icon(Icons.Outlined.EditNote, null) }, onClick = { menu = false; vm.newDraft { nav.editor(it) } })
+                }
+            }
+        },
     ) { pad ->
         when {
             list == null -> Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            list.isEmpty() -> EmptyState(Icons.Outlined.Timeline, "No entries yet", "Your events will appear here in chronological order, grouped by year and month.", Modifier.padding(pad))
+            list.isEmpty() -> {
+                val c = com.sappa.annals.ui.LocalContainer.current
+                val app = com.sappa.annals.ui.LocalActivity.current.application as com.sappa.annals.AnnalsApp
+                val scope = rememberCoroutineScope()
+                EmptyState(
+                    Icons.Outlined.Timeline, "Your archive starts here",
+                    "Record a doctor visit, a car service or an important decision. Attach the documents and tag it, so you can find the whole history years from now.",
+                    Modifier.padding(pad),
+                ) {
+                    OutlinedButton(onClick = { scope.launch { com.sappa.annals.data.repo.SampleData.insert(c.repo); com.sappa.annals.reminders.ReminderActions.rescheduleAll(app) } }) { Text("Explore with sample entries") }
+                }
+            }
             else -> LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
                 items(rows, key = { r ->
                     when (r) {

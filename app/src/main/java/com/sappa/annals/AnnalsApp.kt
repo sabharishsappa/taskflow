@@ -39,7 +39,7 @@ class AnnalsApp : Application() {
     }
 }
 
-/** Manual dependency container. Everything is local; there is no network code in the app. */
+/** Manual dependency container. Everything is local; the only network code is the opt-in local Wi-Fi web access (web/). */
 class AppContainer(app: AnnalsApp) {
     val keys = DeviceKeys(app)
     val settings = SettingsRepository(app)
