@@ -98,3 +98,13 @@ jobs:
           git add -A
           git commit -qm "Annals build outputs for ${GITHUB_SHA}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" annals-output
+      - name: Publish download link (annals-latest release)
+        if: needs.build.result == 'success' && needs.emulator.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp out/Annals.apk Annals-1.0.0.apk
+          gh release delete annals-latest --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create annals-latest Annals-1.0.0.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Annals 1.0.0" \
+            --notes "Annals: private offline journal and life events manager for Android 8.0 and newer. Open this page on your phone, download Annals-1.0.0.apk and open it. Allow installs from your browser or Files app if Android asks."
