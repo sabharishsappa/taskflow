@@ -131,7 +131,8 @@ fun AnnalsRoot(activity: MainActivity, container: AppContainer) {
             val route = pending ?: return@LaunchedEffect
             if (locked) return@LaunchedEffect
             activity.pendingRoute.value = null
-            when {
+            // Clearing pendingRoute restarts this effect, so the work runs in a scope that survives it.
+            scope.launch { when {
                 route == "quick" -> showQuick = true
                 route == "sample" -> {
                     com.sappa.annals.data.repo.SampleData.insert(container.repo)
@@ -152,7 +153,7 @@ fun AnnalsRoot(activity: MainActivity, container: AppContainer) {
                 route in tabs.map { it.route } -> nav.tab(route)
                 route == "editor" -> vm.newDraft { nav.editor(it) }
                 else -> runCatching { nav.go(route) }
-            }
+            } }
         }
 
         CompositionLocalProvider(LocalContainer provides container, LocalActivity provides activity, LocalNav provides nav, LocalSnackbar provides snackbar) {
