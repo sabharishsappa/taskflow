@@ -1,5 +1,7 @@
 package com.sappa.annals.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,7 +98,7 @@ fun QuickEntrySheet(vm: MainViewModel, onDismiss: () -> Unit, onSaved: (String) 
                 textStyle = MaterialTheme.typography.titleMedium, shape = MaterialTheme.shapes.medium,
             )
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip(onClick = { date = LocalDate.now() }, label = { Text("Today") })
                 AssistChip(onClick = { date = LocalDate.now().minusDays(1) }, label = { Text("Yesterday") })
                 AssistChip(

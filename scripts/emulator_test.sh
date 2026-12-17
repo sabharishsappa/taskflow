@@ -37,7 +37,7 @@ go editor; shot 11-editor 6
 adb shell input text "Emulator%stest%sentry"; shot 12-editor-typed 4
 adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK; sleep 2
 go quick; shot 13-quick-entry 5
-adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
 go reminders; shot 14-reminders 5
 go backup; shot 15-backup 5
 go security; shot 16-security 5
