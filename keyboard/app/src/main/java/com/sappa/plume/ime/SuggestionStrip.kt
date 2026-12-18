@@ -53,6 +53,8 @@ class SuggestionStrip(context: Context) : View(context) {
             invalidate()
         }
     private var level = 0f
+    private var chipRight = 0f
+    private var toolsLeft = 0f
     fun setLevel(v: Float) { level = v.coerceIn(0f, 1f) }
     // The pulse is timed from the clock, not a ValueAnimator: animators freeze when the phone's
     // animations are off (battery saver, "Remove animations"), which left the mic recording but still.
@@ -187,10 +189,12 @@ class SuggestionStrip(context: Context) : View(context) {
             }
             Mode.TOOLBAR -> {
                 val chip = actionLabel ?: pasteChip
+                toolsLeft = dp(6f)
                 if (chip != null) {
                     // Recently copied text: one tap pastes it.
                     paint.typeface = normal; paint.textSize = sp(14f)
-                    val maxW = width - micW - dp(24f)
+                    // Small chip (at most 40% of the row); the other buttons stay next to it.
+                    val maxW = (width - micW) * 0.4f
                     val label = TextUtils.ellipsize(chip.replace('\n', ' '), paint, maxW - dp(56f), TextUtils.TruncateAt.END).toString()
                     val tw = paint.measureText(label) + dp(56f)
                     val r = RectF(dp(10f), dp(7f), dp(10f) + tw, h - dp(7f))
@@ -201,11 +205,14 @@ class SuggestionStrip(context: Context) : View(context) {
                     canvas.drawText(label, r.left + dp(36f), cy - (paint.ascent() + paint.descent()) / 2, paint)
                     paint.textAlign = Paint.Align.CENTER
                     paint.textSize = sp(16.5f)
-                } else {
-                    val area = width - micW
-                    val slot = minOf(dp(56f), area / tools.size)
+                    chipRight = r.right
+                    toolsLeft = r.right + dp(4f)
+                }
+                run {
+                    val left = toolsLeft
+                    val slot = minOf(dp(56f), (width - micW - left) / tools.size)
                     tools.forEachIndexed { i, (tool, res) ->
-                        val cx = dp(6f) + slot * i + slot / 2
+                        val cx = left + slot * i + slot / 2
                         when (tool) {
                             Tool.LANG -> {
                                 // Language chip: EN / हि / తె
@@ -293,9 +300,9 @@ class SuggestionStrip(context: Context) : View(context) {
         if (micW > 0f && x > width - micW) return 200
         return when (mode) {
             Mode.SUGGESTIONS -> if (x < leftW) 300 else { val n = maxOf(3, words.size); ((x - leftW) / ((width - leftW - micW) / n)).toInt().coerceIn(0, n - 1) }
-            Mode.TOOLBAR -> if (pasteChip != null || actionLabel != null) (if (x < width - micW - dp(4f)) 400 else -1) else {
-                val slot = minOf(dp(56f), (width - micW) / tools.size)
-                val i = ((x - dp(6f)) / slot).toInt()
+            Mode.TOOLBAR -> if ((pasteChip != null || actionLabel != null) && x < chipRight) 400 else {
+                val slot = minOf(dp(56f), (width - micW - toolsLeft) / tools.size)
+                val i = ((x - toolsLeft) / slot).toInt()
                 if (i in tools.indices) 100 + i else -1
             }
             Mode.PANEL -> if (x < leftW + dp(80f)) 300 else -1
