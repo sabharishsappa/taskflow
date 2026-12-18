@@ -373,6 +373,7 @@ class PlumeInputMethodService : InputMethodService(),
         if (prefs.voiceEnabled && prefs.voiceAutoStart && textFieldForVoice && !listening && voice.hasPermission()) {
             main.postDelayed({ if (!listening && isInputViewShown && prefs.voiceAutoStart) onMic() }, 350)
         }
+        ensureFixerModel()
         // Get the offline voice model ready in the background, so the first mic tap starts at once.
         main.removeCallbacks(voicePreload); main.postDelayed(voicePreload, 600)
     }
@@ -1320,6 +1321,19 @@ class PlumeInputMethodService : InputMethodService(),
         }
     }
 
+    /** The on-phone fixing model downloads by itself (once, on Wi-Fi) when it is the chosen fixer. */
+    private var fixerChecked = false
+    private fun ensureFixerModel() {
+        if (fixerChecked || !prefs.voiceEnabled) return
+        fixerChecked = true
+        if (prefs.voiceFixer == "cloud" && prefs.aiCloudKey.isNotBlank()) return
+        if (AiModels.isInstalled(this, AiModels.byId(prefs.aiModel))) return
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        if (cm.activeNetwork == null || cm.isActiveNetworkMetered) { fixerChecked = false; return }
+        AiModels.downloadAsync(this, AiModels.byId(prefs.aiModel))
+        toast("Downloading the sentence-fixing model in the background")
+    }
+
     // --- Voice model preload and release --------------------------------------------------------
     // The same model, settings and engine as a mic tap; only loaded a little earlier. It is let go
     // after 10 minutes without the mic, or at once when Android is short of memory.
@@ -1526,7 +1540,7 @@ class PlumeInputMethodService : InputMethodService(),
      * background and swaps the better version in place. Speaking and typing carry on meanwhile;
      * if the phrase was edited in the meantime it is left alone.
      */
-    private val cloudReady get() = prefs.aiCloud && prefs.aiCloudKey.isNotBlank()
+    private val cloudReady get() = prefs.voiceFixer == "cloud" && prefs.aiCloudKey.isNotBlank()
 
     /** Rewrites [text] with cloud AI when it is set up, otherwise the on-phone model. Worker thread only. */
     private fun aiRewrite(text: String, mode: AiMode): String? {
@@ -1571,7 +1585,8 @@ class PlumeInputMethodService : InputMethodService(),
     }
 
     private fun polishLater(inserted: String, pcm: FloatArray? = null) {
-        val aiOn = prefs.aiVoiceTidy && (cloudReady || AiModels.isInstalled(this, AiModels.byId(prefs.aiModel)))
+        // Fixing every spoken sentence is always on; the only choice is phone model or cloud API.
+        val aiOn = cloudReady || AiModels.isInstalled(this, AiModels.byId(prefs.aiModel))
         val recheckOn = pcm != null && (cloudVoiceReady || (prefs.voiceRecheck && Rechecker.pick(this) != null))
         if (!aiOn && !recheckOn) return
         val ic = currentInputConnection ?: return

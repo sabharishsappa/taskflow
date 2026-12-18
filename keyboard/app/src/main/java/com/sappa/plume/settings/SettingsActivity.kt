@@ -606,7 +606,8 @@ private fun VoicePage(prefs: Prefs, tick: Int) {
 
     Section("Text formatting") {
         SwitchRow("Auto punctuation", "The speech model adds full stops, commas and question marks", boolPref(prefs, Prefs.VOICE_AUTO_PUNCT, true), enabled.value)
-        SwitchRow("AI polishes what you say", "With an AI correction model downloaded, each finished sentence is rewritten in place when a better version is found", boolPref(prefs, Prefs.AI_VOICE_TIDY, true), enabled.value)
+        ChoiceRow("Fix sentences with", strPref(prefs, Prefs.VOICE_FIXER, prefs.voiceFixer),
+            listOf("phone" to "On-phone model", "cloud" to "Cloud API (your key)"))
         SwitchRow("Re-check each sentence", "When you pause, a stronger model (Parakeet, Whisper small or Moonshine base, whichever you've downloaded) listens again and swaps in better words. Download Parakeet below for the best results", boolPref(prefs, Prefs.VOICE_RECHECK, true), enabled.value)
         VoiceCorrectionStatus(prefs)
         SwitchRow("Show words while speaking", "Words appear underlined in the text box as you speak and settle when you pause. You can keep typing at the same time", boolPref(prefs, Prefs.VOICE_LIVE, true), enabled.value)
@@ -1183,7 +1184,6 @@ private fun AiPage(prefs: Prefs) {
 
     Section("Options") {
         SwitchRow("Show the fix button", "Magic-wand icon in the row above the keys", boolPref(prefs, Prefs.AI_FIX_BUTTON, true))
-        SwitchRow("Polish voice typing", "After each spoken sentence, the model fixes grammar and fillers and swaps the better version in place. You can keep speaking and typing", boolPref(prefs, Prefs.AI_VOICE_TIDY, true))
     }
     ModelStorageSection()
     Text("Corrections as you type (autocorrect and suggestions) still use the fast built-in dictionary, because an AI model is too slow to run on every key press. The AI fix button and voice tidy-up use the model. English only for now.",
@@ -1295,13 +1295,14 @@ private fun VoiceCorrectionStatus(prefs: Prefs) {
         recheckModel != null -> "Re-check: on, using ${recheckModel.name}"
         else -> "Re-check: not working. Download Parakeet 0.6B, Whisper small or Moonshine base below"
     }
-    val aiCloud = prefs.aiCloud && prefs.aiCloudKey.isNotBlank()
+    val aiCloud = prefs.voiceFixer == "cloud" && prefs.aiCloudKey.isNotBlank()
     val aiLocal = AiModels.isInstalled(ctx, AiModels.byId(prefs.aiModel))
     val polish = when {
-        !prefs.aiVoiceTidy -> "AI polish: switched off"
-        aiCloud -> "AI polish: on, using cloud AI"
-        aiLocal -> "AI polish: on, using ${AiModels.byId(prefs.aiModel).name}"
-        else -> "AI polish: not working. Download an AI correction model or add a cloud AI key on the AI page"
+        prefs.voiceFixer == "cloud" && !aiCloud && aiLocal -> "Fixing: no cloud key yet, using ${AiModels.byId(prefs.aiModel).name} on the phone"
+        prefs.voiceFixer == "cloud" && !aiCloud -> "Fixing: add your cloud AI key on the AI page"
+        aiCloud -> "Fixing: on, using cloud AI"
+        aiLocal -> "Fixing: on, using ${AiModels.byId(prefs.aiModel).name}"
+        else -> "Fixing: the on-phone model downloads by itself on Wi-Fi (or download it on the AI page)"
     }
     Text("$recheck\n$polish\nWhen a sentence is improved, \"Improved by re-check\" or \"Polished by AI\" shows above the keys for 5 seconds (tap to undo).",
         fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))

@@ -62,6 +62,8 @@ class Prefs(context: Context) {
     val aiModel get() = s(AI_MODEL, "qwen2.5-1.5b")
     val aiVoiceTidy get() = b(AI_VOICE_TIDY, true)
     val aiCloud get() = b(AI_CLOUD, false)
+    /** Which model fixes spoken sentences (and the wand): "phone" or "cloud". */
+    val voiceFixer get() = s(VOICE_FIXER, if (aiCloud) "cloud" else "phone")
     val aiProvider get() = com.sappa.plume.ai.CloudProvider.of(s(AI_PROVIDER, "CLAUDE"))
     /** API key for a cloud provider (stored only on this phone). */
     fun cloudKey(p: com.sappa.plume.ai.CloudProvider) = s(if (p == com.sappa.plume.ai.CloudProvider.CLAUDE) AI_CLOUD_KEY else "key_${p.name.lowercase()}", "")
@@ -146,6 +148,7 @@ class Prefs(context: Context) {
         const val CLIPBOARD = "clipboard_history"
         const val AI_MODEL = "ai_model"
         const val AI_CLOUD = "ai_cloud"
+        const val VOICE_FIXER = "voice_fixer"
         const val AI_CLOUD_KEY = "ai_cloud_key"
         const val AI_CLOUD_MODEL = "ai_cloud_model"
         const val AI_PROVIDER = "ai_provider"
