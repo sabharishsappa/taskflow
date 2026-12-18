@@ -1328,6 +1328,9 @@ class PlumeInputMethodService : InputMethodService(),
         fixerChecked = true
         if (prefs.voiceFixer == "cloud" && prefs.aiCloudKey.isNotBlank()) return
         if (AiModels.isInstalled(this, AiModels.byId(prefs.aiModel))) return
+        // Nothing chosen and nothing downloaded yet: start with the recommended fixer.
+        if (!prefs.sp.contains(Prefs.AI_MODEL) && AiModels.all.none { AiModels.isInstalled(this, it) })
+            prefs.put(Prefs.AI_MODEL, AiModels.DEFAULT_ID)
         val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
         if (cm.activeNetwork == null || cm.isActiveNetworkMetered) { fixerChecked = false; return }
         AiModels.downloadAsync(this, AiModels.byId(prefs.aiModel))

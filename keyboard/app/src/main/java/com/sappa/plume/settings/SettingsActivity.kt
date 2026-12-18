@@ -606,8 +606,7 @@ private fun VoicePage(prefs: Prefs, tick: Int) {
 
     Section("Text formatting") {
         SwitchRow("Auto punctuation", "The speech model adds full stops, commas and question marks", boolPref(prefs, Prefs.VOICE_AUTO_PUNCT, true), enabled.value)
-        ChoiceRow("Fix sentences with", strPref(prefs, Prefs.VOICE_FIXER, prefs.voiceFixer),
-            listOf("phone" to "On-phone model", "cloud" to "Cloud API (your key)"))
+        FixerChoice(prefs)
         SwitchRow("Re-check each sentence", "When you pause, a stronger model (Parakeet, Whisper small or Moonshine base, whichever you've downloaded) listens again and swaps in better words. Download Parakeet below for the best results", boolPref(prefs, Prefs.VOICE_RECHECK, true), enabled.value)
         VoiceCorrectionStatus(prefs)
         SwitchRow("Show words while speaking", "Words appear underlined in the text box as you speak and settle when you pause. You can keep typing at the same time", boolPref(prefs, Prefs.VOICE_LIVE, true), enabled.value)
@@ -693,6 +692,20 @@ private fun CloudKeyRows(prefs: Prefs, provider: com.sappa.plume.ai.CloudProvide
     ActionRow("${provider.label} API key", if (key.value.isBlank()) "Not set. Tap to paste your key" else "Set (ends in …${key.value.takeLast(4)}). Tap to change") { edit = true }
     ActionRow("Get a ${provider.label} key", provider.keyUrl.removePrefix("https://")) {
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(provider.keyUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+    // Real call to the provider with the saved key: shows its answer or its exact error.
+    var testResult by remember(provider) { mutableStateOf<String?>(null) }
+    ActionRow("Test key", testResult ?: "Sends one short sentence to ${provider.label} and shows the reply") {
+        if (key.value.isBlank()) { testResult = "No key saved yet"; return@ActionRow }
+        testResult = "Testing…"
+        val k = key.value; val m = model.value.ifBlank { provider.textModel }
+        Thread {
+            val r = try {
+                val out = com.sappa.plume.ai.CloudAi.rewrite(provider, k, m, "i has went to the market yesterday and buyed apples", com.sappa.plume.ai.AiMode.FIX)
+                "Works ✓ ${provider.label} replied: \"$out\""
+            } catch (e: Exception) { "Failed ✗ ${e.message ?: e.javaClass.simpleName}" }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { testResult = r }
+        }.start()
     }
     if (edit) {
         var k by remember { mutableStateOf(key.value) }
@@ -1306,4 +1319,14 @@ private fun VoiceCorrectionStatus(prefs: Prefs) {
     }
     Text("$recheck\n$polish\nWhen a sentence is improved, \"Improved by re-check\" or \"Polished by AI\" shows above the keys for 5 seconds (tap to undo).",
         fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+}
+
+
+/** One choice for who fixes spoken sentences; the same setting as "Use cloud AI" on the AI page. */
+@Composable
+private fun FixerChoice(prefs: Prefs) {
+    val cloud = boolPref(prefs, Prefs.AI_CLOUD, false)
+    val bridge = remember { mutableStateOf(if (cloud.value) "cloud" else "phone") }
+    LaunchedEffect(bridge.value) { cloud.value = bridge.value == "cloud" }
+    ChoiceRow("Fix sentences with", bridge, listOf("phone" to "On-phone model", "cloud" to "Cloud API (your key)"))
 }

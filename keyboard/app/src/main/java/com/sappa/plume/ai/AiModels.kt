@@ -16,11 +16,21 @@ data class AiModel(val id: String, val name: String, val description: String, va
 
 object AiModels {
     private const val TAG = "AiModels"
-    const val DEFAULT_ID = "qwen2.5-1.5b"
+    const val DEFAULT_ID = "qwen3-1.7b"
 
     private val builtIn = listOf(
         AiModel(
-            "qwen2.5-1.5b", "Qwen 2.5 1.5B (recommended)",
+            "qwen3-1.7b", "Qwen3 1.7B (recommended)",
+            "Newer and better at fixing and rephrasing than Qwen 2.5 1.5B, same size. About 1 to 2 seconds per sentence on a recent phone", "1.1 GB",
+            "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
+        ),
+        AiModel(
+            "qwen3-0.6b", "Qwen3 0.6B (fastest)",
+            "Fixes punctuation and small mistakes in well under a second; rephrases less well", "400 MB",
+            "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf",
+        ),
+        AiModel(
+            "qwen2.5-1.5b", "Qwen 2.5 1.5B",
             "Best corrections. The same model VoxType uses. Needs a phone with 6 GB RAM or more", "1.1 GB",
             "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
         ),

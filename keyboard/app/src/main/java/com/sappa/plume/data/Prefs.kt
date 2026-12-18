@@ -63,7 +63,7 @@ class Prefs(context: Context) {
     val aiVoiceTidy get() = b(AI_VOICE_TIDY, true)
     val aiCloud get() = b(AI_CLOUD, false)
     /** Which model fixes spoken sentences (and the wand): "phone" or "cloud". */
-    val voiceFixer get() = s(VOICE_FIXER, if (aiCloud) "cloud" else "phone")
+    val voiceFixer get() = if (aiCloud) "cloud" else "phone"
     val aiProvider get() = com.sappa.plume.ai.CloudProvider.of(s(AI_PROVIDER, "CLAUDE"))
     /** API key for a cloud provider (stored only on this phone). */
     fun cloudKey(p: com.sappa.plume.ai.CloudProvider) = s(if (p == com.sappa.plume.ai.CloudProvider.CLAUDE) AI_CLOUD_KEY else "key_${p.name.lowercase()}", "")
