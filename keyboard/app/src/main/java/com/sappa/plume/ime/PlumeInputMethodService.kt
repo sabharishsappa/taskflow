@@ -1588,7 +1588,8 @@ class PlumeInputMethodService : InputMethodService(),
         // Fixing every spoken sentence is always on; the only choice is phone model or cloud API.
         val aiOn = cloudReady || AiModels.isInstalled(this, AiModels.byId(prefs.aiModel))
         val recheckOn = pcm != null && (cloudVoiceReady || (prefs.voiceRecheck && Rechecker.pick(this) != null))
-        if (!aiOn && !recheckOn) return
+        if (aiOn) scheduleLineFix()
+        if (!recheckOn) return
         val ic = currentInputConnection ?: return
         val body = inserted.trim()
         if (!body.any { it.isLetter() }) return
@@ -1605,12 +1606,40 @@ class PlumeInputMethodService : InputMethodService(),
                     if (p.isNotEmpty() && p != body) { better = p; label = if (cloudVoiceReady) "Improved by cloud voice" else "Improved by re-check" }
                 }
             }
-            if (aiOn && better.split(' ').size >= 2) {
-                aiRewrite(better, AiMode.FIX)?.trim()?.let { fixed ->
-                    if (fixed.isNotEmpty() && fixed != better) { better = fixed; label = "Polished by AI" }
-                }
+            if (better != body) main.post { swapPolished(start, body, better, 0, label); scheduleLineFix() }
+        }
+    }
+
+    // --- Automatic fix of the whole message after each pause ---------------------------------------
+    // The speech service hands over short pieces at every pause ("hi how are", "you doing today"); a
+    // piece on its own can't be punctuated or rephrased properly, so the model saw nothing to fix.
+    // Like the Fix button (which worked), the whole message before the cursor is fixed, half a second
+    // after the latest piece, and swapped in the next moment no live words are showing.
+    private var lastLineFixed = ""
+    private val lineFix = Runnable { runLineFix() }
+    private fun scheduleLineFix() {
+        main.removeCallbacks(lineFix)
+        main.postDelayed(lineFix, 500)
+    }
+
+    private fun runLineFix() {
+        val ic = currentInputConnection ?: return
+        if (composing.isNotEmpty() || voiceLive.isNotEmpty()) { main.postDelayed(lineFix, 300); return }
+        val before = ic.getTextBeforeCursor(500, 0)?.toString() ?: return
+        var line = before.substring(before.lastIndexOf('\n') + 1)
+        if (line.length >= 500) line = line.substring(line.indexOf(' ').coerceAtLeast(0))
+        val original = line.trim()
+        if (original.split(' ').size < 2 || !original.any { it.isLetter() } || original == lastLineFixed) return
+        aiWorker.execute {
+            val t = SystemClock.uptimeMillis()
+            val fixed = aiRewrite(original, AiMode.FIX)?.trim()
+            Log.i("PlumeAI", "auto fix ${SystemClock.uptimeMillis() - t} ms: \"$original\" -> \"$fixed\"")
+            main.post {
+                if (fixed.isNullOrEmpty() || fixed == original) { lastLineFixed = original; return@post }
+                lastLineFixed = fixed
+                pendingSwaps += PendingSwap(original, fixed, "Fixed by AI", SystemClock.uptimeMillis())
+                flushSwaps()
             }
-            if (better != body) main.post { swapPolished(start, body, better, 0, label) }
         }
     }
 
