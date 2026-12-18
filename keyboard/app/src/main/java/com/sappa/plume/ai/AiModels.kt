@@ -16,16 +16,16 @@ data class AiModel(val id: String, val name: String, val description: String, va
 
 object AiModels {
     private const val TAG = "AiModels"
-    const val DEFAULT_ID = "qwen3-1.7b"
+    const val DEFAULT_ID = "qwen3-0.6b"
 
     private val builtIn = listOf(
         AiModel(
-            "qwen3-1.7b", "Qwen3 1.7B (recommended)",
+            "qwen3-1.7b", "Qwen3 1.7B (better rephrasing)",
             "Newer and better at fixing and rephrasing than Qwen 2.5 1.5B, same size. About 1 to 2 seconds per sentence on a recent phone", "1.1 GB",
             "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
         ),
         AiModel(
-            "qwen3-0.6b", "Qwen3 0.6B (fastest)",
+            "qwen3-0.6b", "Qwen3 0.6B (recommended, fastest)",
             "Fixes punctuation and small mistakes in well under a second; rephrases less well", "400 MB",
             "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf",
         ),
