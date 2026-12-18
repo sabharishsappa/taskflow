@@ -1419,6 +1419,7 @@ class PlumeInputMethodService : InputMethodService(),
         } else if (rest.isNotEmpty()) {
             insertVoice(rest)?.let { polishLater(it, if (wholePhrase) pcm else null) }
         }
+        flushSwaps() // a gap between phrases: put in corrections that are ready
     }
 
     /** The user typed or moved the cursor while speaking: keep the live words as they are. */
@@ -1598,31 +1599,60 @@ class PlumeInputMethodService : InputMethodService(),
         }
     }
 
+    /** Corrected phrases waiting for a moment with no live words, to be swapped in. */
+    private class PendingSwap(val body: String, val fixed: String, val label: String, val at: Long)
+    private val pendingSwaps = ArrayList<PendingSwap>()
+
     private fun swapPolished(start: Int, body: String, fixed: String, attempt: Int, label: String = "Polished by AI") {
-        val ic = currentInputConnection ?: return
-        // Wait while a word is being typed or live words are still forming.
-        if (composing.isNotEmpty() || voiceLive.isNotEmpty() || swipeAnchor >= 0) {
-            if (attempt < 20) main.postDelayed({ swapPolished(start, body, fixed, attempt + 1, label) }, 300)
+        pendingSwaps += PendingSwap(body, fixed, label, SystemClock.uptimeMillis())
+        flushSwaps()
+    }
+
+    /**
+     * Swaps corrected phrases in. Only text before the cursor is touched, and the cursor is never moved
+     * (some apps ignore cursor moves, which used to leave a second copy): the phrase and anything said
+     * after it are deleted back from the cursor and typed again with the correction. Runs in the gaps
+     * between live phrases, so corrections also land while you keep talking.
+     */
+    private fun flushSwaps() {
+        main.removeCallbacks(flushSwapsLater)
+        if (pendingSwaps.isEmpty()) return
+        val ic = currentInputConnection ?: run { pendingSwaps.clear(); return }
+        if (composing.isNotEmpty() || voiceLive.isNotEmpty() || swipeAnchor >= 0 ||
+            ic.getSelectedText(0)?.isNotEmpty() == true) {
+            pendingSwaps.removeAll { SystemClock.uptimeMillis() - it.at > 30_000 }
+            if (pendingSwaps.isNotEmpty()) main.postDelayed(flushSwapsLater, 250)
             return
         }
-        // Only swap while the phrase is the last thing before the cursor, and never move the cursor:
-        // some apps ignore cursor moves and "replace this range", which put a second copy of the
-        // phrase in the text. If more was said or typed after it, the phrase is simply kept as heard.
-        if (ic.getSelectedText(0)?.isNotEmpty() == true) return
-        val tail = ic.getTextBeforeCursor(body.length + start + 1, 0)?.toString() ?: return
-        val ws = tail.takeLast(start)
-        if (ws.isNotBlank() || !tail.dropLast(start).endsWith(body)) return
+        val tail = ic.getTextBeforeCursor(600, 0)?.toString() ?: run { pendingSwaps.clear(); return }
+        var text = tail
+        var cut = tail.length // from here to the end is re-typed
+        var applied: PendingSwap? = null
+        for (sw in pendingSwaps) {
+            val i = text.lastIndexOf(sw.body)
+            if (i < 0) continue // edited or gone: leave it as it is
+            text = text.substring(0, i) + sw.fixed + text.substring(i + sw.body.length)
+            cut = minOf(cut, i)
+            applied = sw
+        }
+        pendingSwaps.clear()
+        if (applied == null) return
+        val oldTail = tail.substring(cut)
+        val newTail = text.substring(cut)
+        if (oldTail == newTail) return
         ic.beginBatchEdit()
-        ic.deleteSurroundingText(body.length + start, 0)
-        ic.commitText(fixed + ws, 1)
+        ic.deleteSurroundingText(oldTail.length, 0)
+        ic.commitText(newTail, 1)
         ic.endBatchEdit()
-        Log.i("PlumeAI", "polished in place")
+        Log.i("PlumeAI", "corrected in place (${applied.label})")
         if (panel == Panel.KEYS && composing.isEmpty()) {
-            lastPolish = Triple(start, fixed, body)
-            strip.showAction("$label · tap to undo")
-            main.postDelayed({ if (lastPolish?.second == fixed && composing.isEmpty()) { lastPolish = null; if (strip.isAction) showToolbar() } }, 5000)
+            lastPolish = Triple(0, applied.fixed, applied.body)
+            strip.showAction("${applied.label} · tap to undo")
+            val f = applied.fixed
+            main.postDelayed({ if (lastPolish?.second == f && composing.isEmpty()) { lastPolish = null; if (strip.isAction) showToolbar() } }, 5000)
         }
     }
+    private val flushSwapsLater = Runnable { flushSwaps() }
 
     private var lastPolish: Triple<Int, String, String>? = null
 
@@ -1741,11 +1771,12 @@ class PlumeInputMethodService : InputMethodService(),
         lastPolish?.let { (_, fixed, body) ->
             feedback(null)
             lastPolish = null
-            val tail = ic.getTextBeforeCursor(fixed.length + 1, 0)?.toString()
-            if (tail != null && tail.endsWith(fixed)) {
+            val tail = ic.getTextBeforeCursor(600, 0)?.toString()
+            val i = tail?.lastIndexOf(fixed) ?: -1
+            if (tail != null && i >= 0) {
                 ic.beginBatchEdit()
-                ic.deleteSurroundingText(fixed.length, 0)
-                ic.commitText(body, 1)
+                ic.deleteSurroundingText(tail.length - i, 0)
+                ic.commitText(body + tail.substring(i + fixed.length), 1)
                 ic.endBatchEdit()
             }
             showToolbar()

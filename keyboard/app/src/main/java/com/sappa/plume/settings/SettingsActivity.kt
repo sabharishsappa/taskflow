@@ -608,6 +608,7 @@ private fun VoicePage(prefs: Prefs, tick: Int) {
         SwitchRow("Auto punctuation", "The speech model adds full stops, commas and question marks", boolPref(prefs, Prefs.VOICE_AUTO_PUNCT, true), enabled.value)
         SwitchRow("AI polishes what you say", "With an AI correction model downloaded, each finished sentence is rewritten in place when a better version is found", boolPref(prefs, Prefs.AI_VOICE_TIDY, true), enabled.value)
         SwitchRow("Re-check each sentence", "When you pause, a stronger model (Parakeet, Whisper small or Moonshine base, whichever you've downloaded) listens again and swaps in better words. Download Parakeet below for the best results", boolPref(prefs, Prefs.VOICE_RECHECK, true), enabled.value)
+        VoiceCorrectionStatus(prefs)
         SwitchRow("Show words while speaking", "Words appear underlined in the text box as you speak and settle when you pause. You can keep typing at the same time", boolPref(prefs, Prefs.VOICE_LIVE, true), enabled.value)
         SwitchRow("Spoken punctuation", "Say \"comma\", \"period\", \"question mark\", \"new line\"", boolPref(prefs, Prefs.VOICE_PUNCT, true), enabled.value)
         SwitchRow("Auto capitals & spacing", "Capitalise sentences and add spaces between phrases", boolPref(prefs, Prefs.VOICE_FORMAT, true), enabled.value)
@@ -1277,3 +1278,31 @@ private fun AboutPage() {
         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+
+
+/** Says plainly whether re-check and AI polish can run, and what they use, so it's never a guess. */
+@Composable
+private fun VoiceCorrectionStatus(prefs: Prefs) {
+    val ctx = LocalContext.current
+    val cloudVoice = prefs.voiceCloud && prefs.voiceProvider.voiceModel != null && prefs.cloudKey(prefs.voiceProvider).isNotBlank()
+    val recheckModel = com.sappa.plume.voice.Rechecker.pick(ctx)
+    val main = SpeechModels.byId(prefs.voiceModel)
+    val livePcm = prefs.voiceEngine == "offline" && main.isStreaming
+    val recheck = when {
+        !livePcm -> "Re-check: off. It works with a live model (Kroko or Nemotron); your current voice setup has no audio to re-check"
+        !prefs.voiceRecheck && !cloudVoice -> "Re-check: switched off"
+        cloudVoice -> "Re-check: on, using your cloud voice"
+        recheckModel != null -> "Re-check: on, using ${recheckModel.name}"
+        else -> "Re-check: not working. Download Parakeet 0.6B, Whisper small or Moonshine base below"
+    }
+    val aiCloud = prefs.aiCloud && prefs.aiCloudKey.isNotBlank()
+    val aiLocal = AiModels.isInstalled(ctx, AiModels.byId(prefs.aiModel))
+    val polish = when {
+        !prefs.aiVoiceTidy -> "AI polish: switched off"
+        aiCloud -> "AI polish: on, using cloud AI"
+        aiLocal -> "AI polish: on, using ${AiModels.byId(prefs.aiModel).name}"
+        else -> "AI polish: not working. Download an AI correction model or add a cloud AI key on the AI page"
+    }
+    Text("$recheck\n$polish\nWhen a sentence is improved, \"Improved by re-check\" or \"Polished by AI\" shows above the keys for 5 seconds (tap to undo).",
+        fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+}
