@@ -59,7 +59,7 @@ class Prefs(context: Context) {
     val currentLanguage get() = s(CURRENT_LANG, "en").takeIf { it in languages } ?: languages.first()
 
     // AI correction
-    val aiModel get() = s(AI_MODEL, "qwen2.5-1.5b")
+    val aiModel get() = s(AI_MODEL, com.sappa.plume.ai.AiModels.DEFAULT_ID)
     val aiVoiceTidy get() = b(AI_VOICE_TIDY, true)
     val aiCloud get() = b(AI_CLOUD, false)
     /** Which model fixes spoken sentences (and the wand): "phone" or "cloud". */

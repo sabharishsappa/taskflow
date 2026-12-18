@@ -607,6 +607,7 @@ private fun VoicePage(prefs: Prefs, tick: Int) {
     Section("Text formatting") {
         SwitchRow("Auto punctuation", "The speech model adds full stops, commas and question marks", boolPref(prefs, Prefs.VOICE_AUTO_PUNCT, true), enabled.value)
         FixerChoice(prefs)
+        FixerModels(prefs)
         SwitchRow("Re-check each sentence", "When you pause, a stronger model (Parakeet, Whisper small or Moonshine base, whichever you've downloaded) listens again and swaps in better words. Download Parakeet below for the best results", boolPref(prefs, Prefs.VOICE_RECHECK, true), enabled.value)
         VoiceCorrectionStatus(prefs)
         SwitchRow("Show words while speaking", "Words appear underlined in the text box as you speak and settle when you pause. You can keep typing at the same time", boolPref(prefs, Prefs.VOICE_LIVE, true), enabled.value)
@@ -1321,6 +1322,22 @@ private fun VoiceCorrectionStatus(prefs: Prefs) {
         fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 }
 
+
+/** The two Qwen3 fixing models right on the Voice page, with download state. */
+@Composable
+private fun FixerModels(prefs: Prefs) {
+    val ctx = LocalContext.current
+    val modelId = strPref(prefs, Prefs.AI_MODEL, AiModels.DEFAULT_ID)
+    val progress by AiModels.progress.collectAsState()
+    val changes by AiModels.changes.collectAsState()
+    AiModels.all.filter { it.id == "qwen3-0.6b" || it.id == "qwen3-1.7b" }.forEach { m ->
+        val installed = remember(changes) { AiModels.isInstalled(ctx, m) }
+        AiModelRow(m, installed, progress[m.id], m.id == modelId.value,
+            onUse = { modelId.value = m.id },
+            onDownload = { modelId.value = m.id; AiModels.downloadAsync(ctx, m) },
+            onDelete = { AiModels.delete(ctx, m) })
+    }
+}
 
 /** One choice for who fixes spoken sentences; the same setting as "Use cloud AI" on the AI page. */
 @Composable
