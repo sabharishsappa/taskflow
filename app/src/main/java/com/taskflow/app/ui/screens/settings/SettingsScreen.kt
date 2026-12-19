@@ -28,6 +28,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.TaskAlt
@@ -208,6 +210,32 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
                     NavRow(Icons.Rounded.NotificationsActive, "Test reminder", "Play the sound and vibration now") {
                         com.taskflow.app.notifications.NotificationHelper.showTest(context)
                     }
+                }
+            }
+            item {
+                val webOn by com.taskflow.app.web.WebAccessService.running.collectAsStateWithLifecycle()
+                val webError by com.taskflow.app.web.WebAccessService.error.collectAsStateWithLifecycle()
+                var pin by remember { mutableStateOf(com.taskflow.app.web.WebAccessService.pin(context)) }
+                Group("Web access") {
+                    SwitchRow(
+                        Icons.Rounded.Language, "Use Taskflow in a browser",
+                        "Manage tasks and habits from a computer on the same Wi-Fi. Data stays on this phone.", webOn,
+                    ) { on -> if (on) com.taskflow.app.web.WebAccessService.start(context) else com.taskflow.app.web.WebAccessService.stop(context) }
+                    if (webOn) {
+                        Divider()
+                        InfoRow(
+                            Icons.Rounded.Link, com.taskflow.app.web.WebAccessService.address() ?: "Connect this phone to Wi-Fi",
+                            "Open this address in a browser and enter PIN $pin. Turn web access off when you're done.",
+                        )
+                        TextButton(
+                            onClick = {
+                                pin = com.taskflow.app.web.WebAccessService.newPin(context)
+                                com.taskflow.app.web.WebAccessService.stop(context); com.taskflow.app.web.WebAccessService.start(context)
+                            },
+                            modifier = Modifier.padding(start = 48.dp),
+                        ) { Text("Make a new PIN") }
+                    }
+                    webError?.let { Divider(); InfoRow(Icons.Rounded.Link, "Couldn't start web access", it) }
                 }
             }
             item {
