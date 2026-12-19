@@ -90,11 +90,11 @@ fun TimelineScreen(
 
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding(),
         contentPadding = PaddingValues(bottom = bottomPadding + 104.dp),
     ) {
         item(key = "header") {
-            Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onOpenMenu) { Icon(Icons.Rounded.Menu, "Menu") }
                 Column(Modifier.weight(1f).padding(start = 2.dp)) {
                     Text("Timeline", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 28.sp, lineHeight = 34.sp))
