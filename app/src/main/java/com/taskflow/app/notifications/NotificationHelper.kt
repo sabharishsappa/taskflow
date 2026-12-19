@@ -31,21 +31,7 @@ object NotificationHelper {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.deleteNotificationChannel("digest")
         nm.deleteNotificationChannel("reminders")
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_REMINDERS, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Task and habit reminders, with sound"
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 250, 150, 250)
-                enableLights(true)
-                setSound(
-                    android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),
-                    android.media.AudioAttributes.Builder()
-                        .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_EVENT)
-                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build(),
-                )
-            }
-        )
+        if (nm.getNotificationChannel(reminderChannelId(context)) == null) createReminderChannel(context)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_AGENDA, "Today's agenda", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "A quiet notification listing what's due today"
@@ -53,6 +39,70 @@ object NotificationHelper {
                 setSound(null, null)
             }
         )
+    }
+
+    // ---------------------------------------------------------------- reminder sound & vibration
+
+    private fun soundPrefs(context: Context) = context.getSharedPreferences("reminder_sound", Context.MODE_PRIVATE)
+
+    /** Android fixes a channel's sound once created, so each change of sound or vibration makes a new channel. */
+    fun reminderChannelId(context: Context): String = soundPrefs(context).getString("channel", CHANNEL_REMINDERS) ?: CHANNEL_REMINDERS
+
+    /** null = the phone's default notification sound; "" = silent. */
+    fun reminderSound(context: Context): String? = soundPrefs(context).getString("sound", null)
+    fun reminderVibrate(context: Context): Boolean = soundPrefs(context).getBoolean("vibrate", true)
+
+    fun setReminderSound(context: Context, sound: String?, vibrate: Boolean) {
+        val sp = soundPrefs(context)
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.deleteNotificationChannel(reminderChannelId(context))
+        val version = sp.getInt("version", 0) + 1
+        sp.edit().putInt("version", version).putString("channel", "reminders_v$version").putBoolean("vibrate", vibrate)
+            .apply { if (sound == null) remove("sound") else putString("sound", sound) }.commit()
+        createReminderChannel(context)
+    }
+
+    private fun createReminderChannel(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val sound = reminderSound(context)
+        val vibrate = reminderVibrate(context)
+        nm.createNotificationChannel(
+            NotificationChannel(reminderChannelId(context), "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Task and habit reminders"
+                enableVibration(vibrate)
+                if (vibrate) vibrationPattern = longArrayOf(0, 250, 150, 250) else vibrationPattern = longArrayOf(0)
+                enableLights(true)
+                val attrs = android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                when {
+                    sound == "" -> setSound(null, null)
+                    sound != null -> setSound(Uri.parse(sound), attrs)
+                    else -> setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION), attrs)
+                }
+            }
+        )
+    }
+
+    fun soundName(context: Context): String {
+        val s = reminderSound(context) ?: return "Default notification sound"
+        if (s.isEmpty()) return "Silent"
+        return runCatching { android.media.RingtoneManager.getRingtone(context, Uri.parse(s))?.getTitle(context) }.getOrNull() ?: "Custom sound"
+    }
+
+    /** A sample reminder so the user can hear the sound and feel the vibration. */
+    fun showTest(context: Context) {
+        if (!canNotify(context)) return
+        val n = NotificationCompat.Builder(context, reminderChannelId(context))
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFF4F5BD5.toInt())
+            .setContentTitle("Test reminder")
+            .setContentText("This is how your reminders will sound.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        try { NotificationManagerCompat.from(context).notify(1_999_999, n) } catch (_: SecurityException) { }
     }
 
     fun openAppIntent(context: Context, tab: String?): PendingIntent {
@@ -73,7 +123,7 @@ object NotificationHelper {
     fun showHabit(context: Context, h: com.taskflow.app.domain.Habit, today: Long) {
         if (!canNotify(context)) return
         val progress = if (h.target > 1) "${h.countOn(today)} of ${h.target} today" else h.schedule.label()
-        val n = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+        val n = NotificationCompat.Builder(context, reminderChannelId(context))
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(h.color.toInt())
             .setContentTitle("${h.icon}  ${h.name}")
@@ -141,7 +191,7 @@ object NotificationHelper {
         }
         val heading = if (kind == ReminderScheduler.KIND_SNOOZE) "Snoozed reminder" else "Reminder"
         val body = listOfNotNull(dueText, task.description.takeIf { it.isNotBlank() }).joinToString(" · ")
-        val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+        val notification = NotificationCompat.Builder(context, reminderChannelId(context))
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(0xFF4F5BD5.toInt())
             .setContentTitle(task.title)

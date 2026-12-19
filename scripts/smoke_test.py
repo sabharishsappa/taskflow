@@ -74,6 +74,7 @@ def ensure_app():
     if not in_app():
         print("app left foreground; relaunching")
         launch(PKG); time.sleep(3)
+        tap(text="Tasks", required=False)
 
 def back():
     adb("shell", "input", "keyevent", "4"); time.sleep(1)
@@ -137,6 +138,10 @@ adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS", check=
 adb("shell", "appops", "set", PKG, "SCHEDULE_EXACT_ALARM", "allow", check=False)
 launch(PKG)
 time.sleep(8)  # first launch seeds sample data
+shot("00_timeline"); swipe_up(); shot("00b_timeline_scrolled")
+adb("shell", "input", "swipe", "540", "700", "540", "1900", "200"); time.sleep(1)
+tap(desc="Mark done", index=1, required=False); shot("00c_timeline_checked")
+tap(text="Tasks")
 shot("01_tasks_by_date")
 swipe_up(); shot("02_tasks_scrolled")
 adb("shell", "input", "swipe", "540", "900", "540", "1900", "300"); time.sleep(1)
@@ -223,7 +228,7 @@ tap(text="Undo", required=False)
 ensure_app()
 tap(text="Habits"); shot("20a_habits")
 tap(desc="Check in", contains=True); shot("20b_habit_checked")
-tap(desc="Day ", contains=True, index=4); shot("20c_habits_past_day")
+tap(desc=" on ", contains=True, index=3, required=False); shot("20c_habit_history_tap")
 tap(desc="Add habit"); shot("20d_habit_editor"); back(); back()
 tap(desc="Insights"); shot("20e_insights"); swipe_up(); shot("20f_insights_more"); back()
 
@@ -253,6 +258,7 @@ for _ in range(4):
     if tap(text="Dark", required=False): found_dark = True; break
     adb("shell", "input", "swipe", "540", "1500", "540", "1000", "300"); time.sleep(1)
 shot("29_settings_dark")
+tap(text="Timeline"); shot("30a_timeline_dark")
 tap(text="Tasks"); shot("30_tasks_dark")
 tap(desc="Show subtasks", contains=True, required=False); shot("31_subtasks_dark")
 tap(text="Habits"); shot("32_habits_dark")
@@ -262,6 +268,11 @@ tap(desc="Menu"); tap(desc="Menu Completed"); shot("34_completed_dark")
 
 # Notification shade with today's agenda
 adb("shell", "cmd", "statusbar", "expand-notifications", check=False); time.sleep(2); shot("35_agenda_notification")
+tap(text="Today's agenda", contains=True, required=False)
+for n in nodes():
+    if "due today" in n.get("text", ""):
+        x, y = center(n); adb("shell", "input", "swipe", str(x), str(y), str(x), str(y + 500), "300"); time.sleep(1.5); break
+shot("36_agenda_expanded")
 adb("shell", "cmd", "statusbar", "collapse", check=False)
 
 if crashed():

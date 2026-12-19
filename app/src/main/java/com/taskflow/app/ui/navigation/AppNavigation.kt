@@ -28,6 +28,9 @@ import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ViewTimeline
+import androidx.compose.material.icons.outlined.ViewTimeline
+import com.taskflow.app.ui.screens.timeline.TimelineScreen
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
@@ -120,6 +123,7 @@ import com.taskflow.app.ui.state.MainViewModel
 import java.time.DayOfWeek
 
 private enum class Tab(val label: String, val on: ImageVector, val off: ImageVector) {
+    TIMELINE("Timeline", Icons.Rounded.ViewTimeline, Icons.Outlined.ViewTimeline),
     TASKS("Tasks", Icons.Rounded.TaskAlt, Icons.Outlined.TaskAlt),
     HABITS("Habits", Icons.Rounded.SelfImprovement, Icons.Outlined.SelfImprovement),
     CALENDAR("Calendar", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth),
@@ -140,7 +144,7 @@ fun AppNavigation(
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     var quickAdd by remember { mutableStateOf<QuickAdd?>(null) }
-    var tab by rememberSaveable { mutableStateOf(Tab.TASKS) }
+    var tab by rememberSaveable { mutableStateOf(Tab.TIMELINE) }
     var calendarDay by rememberSaveable { mutableStateOf(DateUtils.today()) }
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val onHome = route == null || route == "home"
@@ -152,8 +156,8 @@ fun AppNavigation(
     val habitsOn = prefs?.habitsEnabled ?: true
     // Keep the shown tab valid when a module is switched off.
     LaunchedEffect(tasksOn, habitsOn, tab) {
-        if ((tab == Tab.TASKS || tab == Tab.CALENDAR) && !tasksOn) tab = if (habitsOn) Tab.HABITS else Tab.SETTINGS
-        if (tab == Tab.HABITS && !habitsOn) tab = if (tasksOn) Tab.TASKS else Tab.SETTINGS
+        if ((tab == Tab.TASKS || tab == Tab.CALENDAR) && !tasksOn) tab = Tab.TIMELINE
+        if (tab == Tab.HABITS && !habitsOn) tab = Tab.TIMELINE
     }
     LaunchedEffect(pendingTab) {
         if (pendingTab != null) {
@@ -192,9 +196,10 @@ fun AppNavigation(
                     onOpenInsights = { nav.navigate("insights") { launchSingleTop = true } },
                     onEditHabit = { habitEditor = HabitEdit(it) },
                     onAdd = {
-                        if (tab == Tab.HABITS) { habitEditor = HabitEdit(null); return@Home }
+                        if (tab == Tab.HABITS || (tab == Tab.TIMELINE && !tasksOn)) { habitEditor = HabitEdit(null); return@Home }
                         quickAdd = when (tab) {
                             Tab.CALENDAR -> QuickAdd(calendarDay, null)
+                            Tab.TIMELINE -> QuickAdd(DateUtils.today(), null)
                             else -> QuickAdd(if (viewModel.tasksState.value.query.view == TaskView.TODAY) DateUtils.today() else null, null)
                         }
                     },
@@ -301,7 +306,7 @@ private fun Home(
                     onClick = onAdd, shape = RoundedCornerShape(20.dp),
                     containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
                     elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp, pressedElevation = 1.dp),
-                ) { Icon(Icons.Rounded.Add, if (tab == Tab.HABITS) "Add habit" else "Add task", Modifier.size(28.dp)) }
+                ) { Icon(Icons.Rounded.Add, if (tab == Tab.HABITS || (tab == Tab.TIMELINE && !tasksOn)) "Add habit" else "Add task", Modifier.size(28.dp)) }
             }
         },
         bottomBar = {
@@ -309,7 +314,7 @@ private fun Home(
                 HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                     Tab.entries.filter { t ->
-                        when (t) { Tab.TASKS -> tasksOn; Tab.HABITS -> habitsOn; Tab.CALENDAR -> false; Tab.SETTINGS -> true }
+                        when (t) { Tab.TIMELINE -> true; Tab.TASKS -> tasksOn; Tab.HABITS -> habitsOn; Tab.CALENDAR -> false; Tab.SETTINGS -> true }
                     }.forEach { t ->
                         val on = t == tab
                         NavigationBarItem(
@@ -332,6 +337,10 @@ private fun Home(
         Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
             AnimatedContent(tab, transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(90)) }, label = "tab") { t ->
                 when (t) {
+                    Tab.TIMELINE -> TimelineScreen(
+                        viewModel, onOpenMenu = { scope.launch { drawer.open() } }, onOpenTask = onOpenTask,
+                        onOpenHabit = { onEditHabit(it) }, bottomPadding = 0.dp,
+                    )
                     Tab.TASKS -> TasksScreen(viewModel, onOpenTask = onOpenTask, bottomPadding = 0.dp, onOpenMenu = { scope.launch { drawer.open() } })
                     Tab.HABITS -> HabitsScreen(
                         viewModel, onOpenMenu = { scope.launch { drawer.open() } }, onOpenInsights = onOpenInsights,

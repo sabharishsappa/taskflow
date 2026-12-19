@@ -65,7 +65,16 @@ class NotificationActionReceiver : BroadcastReceiver() {
         runAsync {
             when (intent.action) {
                 ACTION_HABIT_DONE -> { container.scheduler.cancelHabitNotification(taskId); container.habits.complete(taskId) }
-                ACTION_AGENDA_NEXT -> AgendaNotifier.nextPage(context)
+                ACTION_AGENDA_SNOOZE_TASK -> {
+                    val minutes = container.settings.current().snoozeMinutes
+                    container.repository.snooze(taskId, System.currentTimeMillis() + minutes * 60_000L)
+                    AgendaNotifier.hideFor(context, "t$taskId", minutes)
+                    AgendaNotifier.update(context)
+                }
+                ACTION_AGENDA_SNOOZE_HABIT -> {
+                    AgendaNotifier.hideFor(context, "h$taskId", container.settings.current().snoozeMinutes)
+                    AgendaNotifier.update(context)
+                }
                 ACTION_COMPLETE -> container.repository.complete(taskId)
                 ACTION_SNOOZE -> {
                     val minutes = container.settings.current().snoozeMinutes
@@ -79,7 +88,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val ACTION_COMPLETE = "com.taskflow.app.action.COMPLETE"
         const val ACTION_SNOOZE = "com.taskflow.app.action.SNOOZE"
         const val ACTION_HABIT_DONE = "com.taskflow.app.action.HABIT_DONE"
-        const val ACTION_AGENDA_NEXT = "com.taskflow.app.action.AGENDA_NEXT"
+        const val ACTION_AGENDA_SNOOZE_TASK = "com.taskflow.app.action.AGENDA_SNOOZE_TASK"
+        const val ACTION_AGENDA_SNOOZE_HABIT = "com.taskflow.app.action.AGENDA_SNOOZE_HABIT"
     }
 }
 

@@ -63,3 +63,27 @@ class HabitLogicTest {
         assertTrue(s.rate == 1f)
     }
 }
+
+class TimelineLogicTest {
+    private val today = 20_000L
+    private val created = 0L
+
+    @Test fun ordersByTimeWithUntimedLastAndOverdueFirst() {
+        val tasks = listOf(
+            task(1, "Late", due = today, time = 18 * 60),
+            task(2, "No time", due = today),
+            task(3, "Early", due = today, time = 9 * 60),
+            task(4, "Old", due = today - 2),
+            task(5, "Unscheduled", due = null),
+            task(6, "Tomorrow", due = today + 1, time = 8 * 60),
+        )
+        val habit = Habit(9, "u", "Walk", "🚶", 0, HabitSchedule.Daily, 1, 7 * 60, false, 0, created, emptyMap())
+        val t = com.taskflow.app.domain.TimelineLogic.build(tasks, listOf(habit), today, 3)
+        assertEquals(null, t[0].day)
+        assertEquals(listOf(4L), t[0].entries.map { it.task!!.id })
+        assertEquals(today, t[1].day)
+        assertEquals(listOf("h-9", "t-3", "t-1", "t-2"), t[1].entries.map { it.key })
+        assertEquals(listOf("h-9", "t-6"), t[2].entries.map { it.key })
+        assertTrue(t.none { d -> d.entries.any { it.task?.id == 5L } })
+    }
+}

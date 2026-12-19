@@ -28,6 +28,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -142,6 +144,21 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
             viewModel.setExcelFolder(uri.toString())
         }
     }
+    var soundName by remember { mutableStateOf(com.taskflow.app.notifications.NotificationHelper.soundName(context)) }
+    var vibrate by remember { mutableStateOf(com.taskflow.app.notifications.NotificationHelper.reminderVibrate(context)) }
+    val pickSound = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == android.app.Activity.RESULT_OK) {
+            @Suppress("DEPRECATION")
+            val uri = r.data?.getParcelableExtra<android.net.Uri>(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            val value = when {
+                uri == null -> ""
+                uri == android.provider.Settings.System.DEFAULT_NOTIFICATION_URI -> null
+                else -> uri.toString()
+            }
+            com.taskflow.app.notifications.NotificationHelper.setReminderSound(context, value, vibrate)
+            soundName = com.taskflow.app.notifications.NotificationHelper.soundName(context)
+        }
+    }
     val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(XLSX)) { uri -> uri?.let(viewModel::exportExcel) }
     val templateFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(XLSX)) { uri -> uri?.let(viewModel::saveTemplate) }
     val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.readExcel(it, onOpenImport) } }
@@ -167,11 +184,29 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
                         "A quiet notification with what's due today, 4 at a time", prefs.agendaEnabled,
                     ) { viewModel.setAgenda(it) }
                     Divider()
-                    NavRow(Icons.Rounded.VolumeUp, "Reminder sound", "Reminders play your notification sound. Tap to pick a different sound.") {
-                        val i = Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
-                            .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, com.taskflow.app.notifications.NotificationHelper.CHANNEL_REMINDERS)
-                        runCatching { context.startActivity(i) }
+                    NavRow(Icons.Rounded.VolumeUp, "Reminder sound", soundName) {
+                        pickSound.launch(
+                            Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER)
+                                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_NOTIFICATION or android.media.RingtoneManager.TYPE_ALARM)
+                                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, "Reminder sound")
+                                .putExtra(
+                                    android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
+                                    com.taskflow.app.notifications.NotificationHelper.reminderSound(context).let {
+                                        when (it) { null -> android.provider.Settings.System.DEFAULT_NOTIFICATION_URI; "" -> null; else -> android.net.Uri.parse(it) }
+                                    },
+                                )
+                        )
+                    }
+                    Divider()
+                    SwitchRow(Icons.Rounded.Vibration, "Vibrate", "Vibrate when a reminder arrives", vibrate) { on ->
+                        com.taskflow.app.notifications.NotificationHelper.setReminderSound(context, com.taskflow.app.notifications.NotificationHelper.reminderSound(context), on)
+                        vibrate = on
+                    }
+                    Divider()
+                    NavRow(Icons.Rounded.NotificationsActive, "Test reminder", "Play the sound and vibration now") {
+                        com.taskflow.app.notifications.NotificationHelper.showTest(context)
                     }
                 }
             }

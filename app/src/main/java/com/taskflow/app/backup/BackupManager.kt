@@ -34,7 +34,15 @@ data class BackupData(
     val reminders: List<ReminderDto> = emptyList(),
     val subtasks: List<SubtaskDto> = emptyList(),
     val series: List<SeriesDto> = emptyList(),
+    val habits: List<HabitDto> = emptyList(),
+    val habitLogs: List<HabitLogDto> = emptyList(),
 )
+
+@Serializable data class HabitDto(
+    val id: Long, val uuid: String, val name: String, val icon: String, val color: Long, val schedule: String, val target: Int,
+    val reminderMinutes: Int?, val archived: Boolean, val position: Int, val createdAt: Long, val updatedAt: Long,
+)
+@Serializable data class HabitLogDto(val habitId: Long, val date: Long, val count: Int, val updatedAt: Long)
 
 @Serializable data class CategoryDto(val id: Long, val uuid: String, val name: String, val color: Long, val icon: String, val position: Int, val createdAt: Long, val updatedAt: Long)
 @Serializable data class TaskDto(
@@ -100,6 +108,10 @@ class BackupManager(
                     it.categoryIds, it.subtaskTitles, it.frequency.name, it.interval, it.unit.name, it.weekdays, it.monthDay,
                     it.startDate, it.endDate, it.maxCount, it.generatedCount, it.createdAt, it.updatedAt)
             },
+            habits = db.habitDao().getAll().map {
+                HabitDto(it.id, it.uuid, it.name, it.icon, it.color, it.schedule, it.target, it.reminderMinutes, it.archived, it.position, it.createdAt, it.updatedAt)
+            },
+            habitLogs = db.habitDao().allLogs().map { HabitLogDto(it.habitId, it.date, it.count, it.updatedAt) },
         )
     }
 
@@ -209,6 +221,10 @@ class BackupManager(
                 db.taskCategoryDao().insertAll(data.links.map { TaskCategoryEntity(it.taskId, it.categoryId) })
                 db.reminderDao().insertAll(data.reminders.map { ReminderEntity(taskId = it.taskId, triggerAt = it.triggerAt) })
                 db.subtaskDao().insertAll(data.subtasks.map { it.entity() })
+                db.habitDao().getAll().forEach { scheduler.cancelHabit(it.id) }
+                db.habitDao().deleteAll()
+                data.habits.forEach { db.habitDao().insert(it.entity()) }
+                db.habitDao().upsertLogs(data.habitLogs.map { it.entity() })
                 RestoreSummary(data.tasks.size, data.categories.size, 0)
             } else merge(data)
         }
@@ -250,6 +266,13 @@ class BackupManager(
         db.subtaskDao().insertAll(data.subtasks.mapNotNull { s ->
             taskMap[s.taskId]?.let { tid -> s.entity().copy(id = 0, taskId = tid, uuid = if (s.uuid in existingSubs) com.taskflow.app.data.db.newUuid() else s.uuid) }
         })
+        val habitByUuid = db.habitDao().getAll().associateBy { it.uuid }
+        val habitMap = mutableMapOf<Long, Long>()
+        data.habits.forEach { h ->
+            if (h.uuid in habitByUuid) return@forEach
+            habitMap[h.id] = db.habitDao().insert(h.entity().copy(id = 0, position = db.habitDao().nextPosition()))
+        }
+        db.habitDao().upsertLogs(data.habitLogs.mapNotNull { l -> habitMap[l.habitId]?.let { l.entity().copy(habitId = it) } })
         return RestoreSummary(taskMap.size, newCats, skipped)
     }
 
@@ -259,7 +282,12 @@ class BackupManager(
         fun countsOf(d: BackupData) = mapOf(
             "tasks" to d.tasks.size, "categories" to d.categories.size, "subtasks" to d.subtasks.size,
             "series" to d.series.size, "reminders" to d.reminders.size, "links" to d.links.size,
+        ) + (if (d.habits.isNotEmpty() || d.habitLogs.isNotEmpty()) mapOf("habits" to d.habits.size, "habitLogs" to d.habitLogs.size) else emptyMap())
+
+        fun HabitDto.entity() = com.taskflow.app.data.db.HabitEntity(
+            id, uuid, name, icon, color, schedule, target, reminderMinutes, archived, position, createdAt, updatedAt,
         )
+        fun HabitLogDto.entity() = com.taskflow.app.data.db.HabitLogEntity(habitId, date, count, updatedAt)
 
         fun sha256(s: String): String = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 

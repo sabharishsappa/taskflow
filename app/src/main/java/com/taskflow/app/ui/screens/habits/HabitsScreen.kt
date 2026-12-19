@@ -84,14 +84,14 @@ fun HabitsScreen(
 ) {
     val habits by viewModel.habits.collectAsStateWithLifecycle()
     val today = DateUtils.today()
-    var day by rememberSaveable { mutableStateOf(today) }
     var deleting by remember { mutableStateOf<Habit?>(null) }
+    var showPaused by rememberSaveable { mutableStateOf(false) }
     val active = habits.filter { !it.archived }
     val paused = habits.filter { it.archived }
-    val open = active.filter { if (day == today) HabitLogic.isOpenToday(it, day) else HabitLogic.isDue(it, day) && !it.doneOn(day) }
-    val done = active.filter { it.doneOn(day) }
-    val notDue = active - open.toSet() - done.toSet()
-    val counted = open.size + done.size
+    val todayList = active.filter { HabitLogic.isOpenToday(it, today) || it.doneOn(today) }
+        .sortedWith(compareBy({ it.doneOn(today) }, { it.reminderMinutes ?: Int.MAX_VALUE }))
+    val others = active - todayList.toSet()
+    val done = todayList.count { it.doneOn(today) }
 
     LazyColumn(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -99,7 +99,7 @@ fun HabitsScreen(
     ) {
         item(key = "header") {
             Row(Modifier.statusBarsPadding().fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onOpenMenu, modifier = Modifier.padding(start = 0.dp)) { Icon(Icons.Rounded.Menu, "Menu") }
+                IconButton(onClick = onOpenMenu) { Icon(Icons.Rounded.Menu, "Menu") }
                 Column(Modifier.weight(1f).padding(start = 2.dp)) {
                     Text("Habits", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 28.sp, lineHeight = 34.sp))
                 }
@@ -114,23 +114,24 @@ fun HabitsScreen(
             }
             return@LazyColumn
         }
-        item(key = "hero") { HeroCard(done.size, counted, active, today, day) }
-        item(key = "week") { WeekStrip(active, today, day) { day = it } }
-        if (open.isNotEmpty()) {
-            item(key = "h-open") { SectionLabel(if (day == today) "To do" else "Not done", open.size) }
-            items(open, key = { "o-${it.id}" }) { h -> HabitCard(h, day, viewModel, onEdit, onDelete = { deleting = h }) }
+        item(key = "hero") { HeroCard(done, todayList.size, active, today, today) }
+        if (todayList.isNotEmpty()) {
+            item(key = "h-today") { SectionLabel("Today", todayList.size) }
+            items(todayList, key = { "t-${it.id}" }) { h -> HabitCard(h, today, viewModel, onEdit, onDelete = { deleting = h }) }
         }
-        if (done.isNotEmpty()) {
-            item(key = "h-done") { SectionLabel("Done", done.size) }
-            items(done, key = { "d-${it.id}" }) { h -> HabitCard(h, day, viewModel, onEdit, onDelete = { deleting = h }) }
-        }
-        if (notDue.isNotEmpty()) {
-            item(key = "h-rest") { SectionLabel(if (day == today) "Not today" else "Not scheduled", notDue.size) }
-            items(notDue, key = { "n-${it.id}" }) { h -> HabitCard(h, day, viewModel, onEdit, onDelete = { deleting = h }, muted = true) }
+        if (others.isNotEmpty()) {
+            item(key = "h-rest") { SectionLabel("Not due today", others.size) }
+            items(others, key = { "n-${it.id}" }) { h -> HabitCard(h, today, viewModel, onEdit, onDelete = { deleting = h }, muted = true) }
         }
         if (paused.isNotEmpty()) {
-            item(key = "h-paused") { SectionLabel("Paused", paused.size) }
-            items(paused, key = { "p-${it.id}" }) { h -> HabitCard(h, day, viewModel, onEdit, onDelete = { deleting = h }, muted = true) }
+            item(key = "h-paused") {
+                Text(
+                    if (showPaused) "Hide paused (${paused.size})" else "Show paused (${paused.size})",
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 14.dp).clip(RoundedCornerShape(10.dp)).clickable { showPaused = !showPaused }.padding(horizontal = 8.dp, vertical = 8.dp),
+                )
+            }
+            if (showPaused) items(paused, key = { "p-${it.id}" }) { h -> HabitCard(h, today, viewModel, onEdit, onDelete = { deleting = h }, muted = true) }
         }
     }
 
@@ -258,6 +259,34 @@ private fun HabitCard(h: Habit, day: Long, viewModel: MainViewModel, onEdit: (Ha
                     if (h.target > 1) add("$count/${h.target}")
                 }.joinToString(" · ")
                 Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    (today - 6..today).forEach { d ->
+                        val on = h.doneOn(d)
+                        val partial = !on && h.countOn(d) > 0
+                        val due = HabitLogic.isDue(h, d)
+                        Box(
+                            Modifier.size(16.dp).clip(CircleShape)
+                                .background(
+                                    when {
+                                        on -> color
+                                        partial -> color.copy(alpha = 0.35f)
+                                        due -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                        else -> Color.Transparent
+                                    }
+                                )
+                                .then(if (d == today && !on) Modifier.border(1.5.dp, color, CircleShape) else Modifier)
+                                .clickable(enabled = !h.archived) { viewModel.setHabitCount(h.id, d, if (on) 0 else h.target) }
+                                .semantics { contentDescription = "${h.name} on ${LocalDate.ofEpochDay(d).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())}" + if (on) ", done" else "" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                LocalDate.ofEpochDay(d).dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
+                                fontSize = 8.sp, color = if (on) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
             if (streak > 0) {
                 Row(
