@@ -141,6 +141,7 @@ time.sleep(8)  # first launch seeds sample data
 shot("00_timeline"); swipe_up(); shot("00b_timeline_scrolled")
 adb("shell", "input", "swipe", "540", "700", "540", "1900", "200"); time.sleep(1)
 tap(desc="Mark done", index=1, required=False); shot("00c_timeline_checked")
+swipe_left_on("Task Pay credit card bill"); shot("00d_timeline_swiped_to_tomorrow")
 tap(text="Tasks")
 shot("01_tasks_by_date")
 swipe_up(); shot("02_tasks_scrolled")

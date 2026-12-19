@@ -65,6 +65,11 @@ import com.taskflow.app.ui.components.asColor
 import com.taskflow.app.ui.components.color
 import com.taskflow.app.ui.state.MainViewModel
 import com.taskflow.app.ui.theme.TaskflowColors
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material.icons.rounded.Snooze
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -78,7 +83,7 @@ fun TimelineScreen(
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     val habits by viewModel.habits.collectAsStateWithLifecycle()
     val prefs = viewModel.settings.collectAsStateWithLifecycle().value ?: return
-    var showDone by rememberSaveable { mutableStateOf(true) }
+    val showDone = prefs.timelineShowCompleted
     val today = DateUtils.today()
     val days = remember(tasks, habits, prefs.tasksEnabled, prefs.habitsEnabled, showDone, today) {
         TimelineLogic.build(tasks, habits, today, 14, prefs.tasksEnabled, prefs.habitsEnabled, includeDone = showDone)
@@ -103,7 +108,7 @@ fun TimelineScreen(
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { showDone = !showDone }) {
+                IconButton(onClick = { viewModel.setTimelineShowCompleted(!showDone) }) {
                     Icon(if (showDone) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, if (showDone) "Hide completed" else "Show completed")
                 }
             }
@@ -117,7 +122,7 @@ fun TimelineScreen(
                 item(key = "free-${day.day}") {
                     Text(
                         "Nothing planned", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 88.dp, top = 4.dp, bottom = 12.dp),
+                        modifier = Modifier.padding(start = 82.dp, top = 4.dp, bottom = 12.dp),
                     )
                 }
             }
@@ -132,6 +137,7 @@ fun TimelineScreen(
                         e, day.day ?: today, today, first = i == 0, last = i == day.entries.lastIndex,
                         onToggle = { e.task?.let { viewModel.complete(it) } ?: e.habit?.let { viewModel.tapHabit(it.id, today) } },
                         onOpen = { e.task?.let { onOpenTask(it.id) } ?: e.habit?.let(onOpenHabit) },
+                        onSnooze = e.task?.takeIf { !it.completed }?.let { t -> { viewModel.reschedule(t, maxOf(today, t.dueDate ?: today) + 1) } },
                         showDay = day.day == null,
                     )
                 }
@@ -173,7 +179,7 @@ private fun NowLine(minutes: Int) {
     val formats = LocalFormats.current
     val accent = MaterialTheme.colorScheme.primary
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(formats.time(minutes), style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(60.dp))
+        TimeLabel(formats.time(minutes), accent, bold = true, modifier = Modifier.width(TIME_COL))
         Box(Modifier.size(9.dp).clip(CircleShape).background(accent))
         Box(Modifier.weight(1f).height(1.5.dp).background(accent.copy(alpha = 0.6f)))
     }
@@ -182,7 +188,7 @@ private fun NowLine(minutes: Int) {
 @Composable
 private fun TimelineRow(
     e: TimelineEntry, day: Long, today: Long, first: Boolean, last: Boolean, showDay: Boolean,
-    onToggle: () -> Unit, onOpen: () -> Unit,
+    onToggle: () -> Unit, onOpen: () -> Unit, onSnooze: (() -> Unit)?,
 ) {
     val formats = LocalFormats.current
     val t = e.task
@@ -196,18 +202,14 @@ private fun TimelineRow(
     }
     val rail = MaterialTheme.colorScheme.outlineVariant
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 16.dp)) {
-        // time column
-        Column(Modifier.width(60.dp).padding(top = 14.dp)) {
+        // time column: the hour on top, AM/PM small below, so it stays narrow
+        Column(Modifier.width(TIME_COL).padding(top = 12.dp)) {
             val label = when {
-                showDay && t?.dueDate != null -> formats.date(t.dueDate)
+                showDay && t?.dueDate != null -> LocalDate.ofEpochDay(t.dueDate).format(DateTimeFormatter.ofPattern("d MMM"))
                 e.minutes != null -> formats.time(e.minutes)
-                else -> "Anytime"
+                else -> "Any"
             }
-            Text(
-                label, style = MaterialTheme.typography.labelMedium, maxLines = 2,
-                color = if (overdue) TaskflowColors.extended.danger else MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = if (e.minutes != null) FontWeight.SemiBold else FontWeight.Normal,
-            )
+            TimeLabel(label, if (overdue) TaskflowColors.extended.danger else MaterialTheme.colorScheme.onSurfaceVariant, bold = e.minutes != null)
         }
         // rail
         Box(Modifier.width(14.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
@@ -218,9 +220,10 @@ private fun TimelineRow(
             }
         }
         Spacer(Modifier.width(8.dp))
-        // card
+        // card, swipe right to complete, left to move to tomorrow
+        TimelineSwipe(Modifier.weight(1f).padding(vertical = 4.dp), canComplete = (t != null || day == today), done = done, onComplete = onToggle, onSnooze = onSnooze) {
         Row(
-            Modifier.weight(1f).padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
                 .clickable(onClick = onOpen).padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp).alpha(if (done) 0.55f else 1f)
                 .semantics { contentDescription = (if (t != null) "Task " else "Habit ") + (t?.title ?: h!!.name) },
             verticalAlignment = Alignment.CenterVertically,
@@ -275,4 +278,52 @@ private fun TimelineRow(
             }
         }
     }
+    }
+}
+
+private val TIME_COL = 46.dp
+
+@Composable
+private fun TimeLabel(text: String, color: Color, bold: Boolean, modifier: Modifier = Modifier) {
+    val parts = text.split(' ', '\u202F', limit = 2)
+    Column(modifier) {
+        Text(parts[0], style = MaterialTheme.typography.labelMedium, color = color, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+        if (parts.size > 1) Text(parts[1], style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp), color = color.copy(alpha = 0.8f), maxLines = 1)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimelineSwipe(
+    modifier: Modifier, canComplete: Boolean, done: Boolean, onComplete: () -> Unit, onSnooze: (() -> Unit)?, content: @Composable () -> Unit,
+) {
+    val state = rememberSwipeToDismissBoxState(
+        positionalThreshold = { it * 0.35f },
+        confirmValueChange = { v ->
+            when (v) {
+                SwipeToDismissBoxValue.StartToEnd -> onComplete()
+                SwipeToDismissBoxValue.EndToStart -> onSnooze?.invoke()
+                SwipeToDismissBoxValue.Settled -> Unit
+            }
+            false
+        },
+    )
+    SwipeToDismissBox(
+        state = state, modifier = modifier,
+        enableDismissFromStartToEnd = canComplete,
+        enableDismissFromEndToStart = onSnooze != null,
+        backgroundContent = {
+            val toEnd = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            val c = if (toEnd) TaskflowColors.extended.success else MaterialTheme.colorScheme.tertiary
+            Row(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(c).padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (toEnd) Arrangement.Start else Arrangement.End,
+            ) {
+                Icon(if (toEnd) Icons.Rounded.Check else Icons.Rounded.Snooze, null, tint = Color.White)
+                Spacer(Modifier.width(8.dp))
+                Text(if (toEnd) (if (done) "Undo" else "Done") else "Tomorrow", color = Color.White, style = MaterialTheme.typography.labelLarge)
+            }
+        },
+    ) { content() }
 }

@@ -142,6 +142,9 @@ class WebServer(private val context: Context, private val c: AppContainer, val p
         val ok = buildJsonObject { put("ok", true) }
         return when {
             r.method == "GET" && seg == listOf("state") -> state()
+            r.method == "POST" && seg == listOf("settings") -> {
+                obj(r.body)["showCompleted"]?.jsonPrimitive?.booleanOrNull?.let { c.settings.setTimelineShowCompleted(it) }; ok
+            }
             r.method == "POST" && seg == listOf("tasks") -> { val b = obj(r.body); repo.create(draft(TaskDraft(title = b.str("title").orEmpty()), b)); ok }
             r.method == "POST" && seg.size == 2 && seg[0] == "tasks" && id != null -> {
                 val t = repo.tasks.first().firstOrNull { it.id == id } ?: return null
@@ -205,6 +208,7 @@ class WebServer(private val context: Context, private val c: AppContainer, val p
         return buildJsonObject {
             put("today", LocalDate.ofEpochDay(today).toString())
             put("tasksEnabled", prefs.tasksEnabled); put("habitsEnabled", prefs.habitsEnabled); put("use24Hour", prefs.use24Hour)
+            put("showCompleted", prefs.timelineShowCompleted)
             put("categories", buildJsonArray {
                 cats.forEach { cat -> add(buildJsonObject { put("id", cat.id); put("name", cat.name); put("color", "#%06X".format(cat.color and 0xFFFFFF)) }) }
             })

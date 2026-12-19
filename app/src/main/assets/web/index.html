@@ -26,6 +26,13 @@ h1{font-size:30px;margin:0 0 4px;letter-spacing:-.5px}.sub{color:var(--muted);ma
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
 .primary{background:var(--accent);color:#fff;padding:10px 18px;border-radius:14px;font-weight:600}
 .ghost{padding:10px 14px;border-radius:12px;color:var(--muted)}
+.search{width:100%;padding:12px 16px 12px 42px;border-radius:14px;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' stroke='%238a8fa3' stroke-width='2'%3E%3Ccircle cx='8' cy='8' r='6'/%3E%3Cpath d='m13 13 4 4'/%3E%3C/svg%3E") no-repeat 14px center;border:1px solid var(--line);margin-bottom:18px;font-size:15px}
+.dd{position:relative}.dd .menu{position:absolute;top:calc(100% + 6px);left:0;z-index:20;min-width:200px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.16);padding:6px}
+.mi{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;cursor:pointer;white-space:nowrap}.mi:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.mi .tick{width:18px;height:18px;border-radius:6px;border:2px solid var(--line);display:grid;place-items:center;flex:none}
+.mi.on .tick{background:var(--accent);border-color:var(--accent)}.mi.on .tick::after{content:"";width:4px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.mi-clear{display:block;width:100%;text-align:left;padding:8px 10px;color:var(--accent);font-weight:500;border-top:1px solid var(--line);margin-top:4px}
+.tl-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .group{margin:22px 0 8px;font-weight:600;display:flex;gap:8px;align-items:baseline}.group small{color:var(--muted);font-weight:500}
 .group.danger{color:var(--danger)}
 .card{background:var(--card);border-radius:var(--radius);overflow:hidden}
@@ -39,13 +46,11 @@ h1{font-size:30px;margin:0 0 4px;letter-spacing:-.5px}.sub{color:var(--muted);ma
 .done-t b{text-decoration:line-through;color:var(--muted)}
 .flag{width:10px;height:10px;border-radius:3px}
 .subs{padding:0 16px 10px 50px}.subs label{display:flex;gap:10px;align-items:center;padding:4px 0;color:var(--muted);cursor:pointer}
-.tl{position:relative}.tl-item{display:grid;grid-template-columns:74px 18px 1fr;gap:6px;align-items:stretch}
-.tl-time{color:var(--muted);font-size:13px;padding-top:16px;font-weight:600}
+.tl{position:relative}.tl-item{display:grid;grid-template-columns:52px 18px 1fr;gap:4px;align-items:stretch}
+.tl-time{color:var(--muted);font-size:13px;padding-top:14px;font-weight:600;line-height:1.15}.tl-time small{display:block;font-size:10px;font-weight:500;opacity:.8}
 .rail{position:relative}.rail::before{content:"";position:absolute;left:8px;top:0;bottom:0;width:2px;background:var(--line)}
 .rail span{position:absolute;left:3px;top:18px;width:12px;height:12px;border-radius:50%;background:var(--c)}
 .tl-card{margin:5px 0;background:var(--card);border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:12px}
-.now{display:grid;grid-template-columns:74px 1fr;align-items:center;color:var(--accent);font-size:12px;font-weight:700}
-.now div{height:2px;background:var(--accent);border-radius:2px;position:relative}.now div::before{content:"";position:absolute;left:-4px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--accent)}
 .hero{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border-radius:24px;padding:22px 26px;display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
 .hero .big{font-size:42px;font-weight:600}.hero small{opacity:.8}
 .ring{--p:0;width:92px;height:92px;border-radius:50%;background:conic-gradient(#fff calc(var(--p)*1%),rgba(255,255,255,.22) 0);display:grid;place-items:center}
@@ -76,7 +81,7 @@ h1{font-size:30px;margin:0 0 4px;letter-spacing:-.5px}.sub{color:var(--muted);ma
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let S = null, view = "timeline", pin = sessionStorage.getItem("pin") || "", filter = {cats: [], pris: [], sched: "all", q: ""}, openSubs = new Set();
+let S = null, view = "timeline", pin = sessionStorage.getItem("pin") || "", filter = {cats: [], pris: [], sched: "all", q: ""}, openSubs = new Set(), openDD = null;
 const PRI = {URGENT: "#D9576B", HIGH: "#E0954F", MEDIUM: null, LOW: null};
 
 async function api(method, path, body) {
@@ -147,34 +152,45 @@ function renderTimeline() {
   const tasks = S.tasksEnabled ? S.tasks.filter(t => t.dueDate) : [];
   const habits = S.habitsEnabled ? S.habits.filter(h => !h.archived) : [];
   const overdue = tasks.filter(t => !t.completed && dayDiff(t.dueDate) < 0).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+  const showDone = S.showCompleted !== false;
   const toMin = t => t ? t.split(":").reduce((h, m) => h * 60 + +m) : null;
-  let html = `<h1>Timeline</h1><div class="sub">${new Date().toLocaleDateString(undefined, {weekday: "long", day: "numeric", month: "long"})}</div>`;
+  let html = `<div class="tl-head"><div><h1>Timeline</h1><div class="sub">${new Date().toLocaleDateString(undefined, {weekday: "long", day: "numeric", month: "long"})}</div></div>
+   <button class="chip ${showDone ? "on" : ""}" id="showdone" title="Same setting as the app">${showDone ? "✓ " : ""}Show completed</button></div>`;
+  const tl = s => { if (!s) return "Any"; const f = fmtTime(s), i = f.search(/\s/); return i < 0 ? f : `${f.slice(0, i)}<small>${f.slice(i + 1)}</small>`; };
   const item = (time, color, body, right) => `<div class="tl-item"><div class="tl-time">${time}</div><div class="rail"><span style="--c:${color}"></span></div><div class="tl-card">${body}${right || ""}</div></div>`;
-  const tItem = t => item(t.dueTime ? fmtTime(t.dueTime) : "Anytime", tColor(t), `<div class="title ${t.completed ? "done-t" : ""}" data-edit="${t.id}"><b>${esc(t.title)}</b><div class="meta">${t.overdue ? '<span class="od">Overdue</span>' : ""}${(t.categoryIds.map(cat).filter(Boolean)[0] || {}).name ? esc(cat(t.categoryIds[0]).name) : ""}</div></div>`,
+  const tItem = t => item(tl(t.dueTime), tColor(t), `<div class="title ${t.completed ? "done-t" : ""}" data-edit="${t.id}"><b>${esc(t.title)}</b><div class="meta">${t.overdue ? '<span class="od">Overdue</span>' : ""}${(t.categoryIds.map(cat).filter(Boolean)[0] || {}).name ? esc(cat(t.categoryIds[0]).name) : ""}</div></div>`,
     `<button class="check ${t.completed ? "done" : ""}" style="--c:${tColor(t)}" data-toggle="${t.id}"></button>`);
-  if (overdue.length) html += `<div class="group danger">Overdue <small>${overdue.length}</small></div>` + overdue.map(t => item(fmtDay(t.dueDate), "var(--danger)", `<div class="title" data-edit="${t.id}"><b>${esc(t.title)}</b><div class="meta"><span class="od">${t.dueTime ? fmtTime(t.dueTime) : "Overdue"}</span></div></div>`, `<button class="check" style="--c:var(--danger)" data-toggle="${t.id}"></button>`)).join("");
+  if (overdue.length) html += `<div class="group danger">Overdue <small>${overdue.length}</small></div>` + overdue.map(t => item(D(t.dueDate).toLocaleDateString(undefined, {day: "numeric"}) + `<small>${D(t.dueDate).toLocaleDateString(undefined, {month: "short"})}</small>`, "var(--danger)", `<div class="title" data-edit="${t.id}"><b>${esc(t.title)}</b><div class="meta"><span class="od">${t.dueTime ? fmtTime(t.dueTime) : "Overdue"}</span></div></div>`, `<button class="check" style="--c:var(--danger)" data-toggle="${t.id}"></button>`)).join("");
   for (let i = 0; i < 14; i++) {
     const day = addDays(S.today, i);
     const entries = [];
-    tasks.filter(t => t.dueDate === day).forEach(t => entries.push({m: toMin(t.dueTime), t}));
-    if (i < 7) habits.filter(h => i === 0 ? (h.openToday || (h.log[day] || 0) >= h.target) : h.dueDays.includes(day)).forEach(h => entries.push({m: toMin(h.reminder), h}));
+    tasks.filter(t => t.dueDate === day && (showDone || !t.completed)).forEach(t => entries.push({m: toMin(t.dueTime), t}));
+    if (i < 7) habits.filter(h => i === 0 ? (h.openToday && ((h.log[day] || 0) < h.target || showDone) || (showDone && (h.log[day] || 0) >= h.target)) : h.dueDays.includes(day)).forEach(h => entries.push({m: toMin(h.reminder), h}));
     if (!entries.length && i) continue;
     entries.sort((a, b) => (a.m == null) - (b.m == null) || (a.m || 0) - (b.m || 0));
     html += `<div class="group">${fmtDay(day)} <small>${D(day).toLocaleDateString(undefined, {day: "numeric", month: "short"})}</small></div><div class="tl">`;
-    let nowShown = i !== 0;
     if (!entries.length) html += `<div class="empty">Nothing planned today</div>`;
     entries.forEach(e => {
-      if (!nowShown && (e.m == null || e.m > nowMin)) { nowShown = true; html += `<div class="now"><span>${fmtTime(String(Math.floor(nowMin / 60)).padStart(2, "0") + ":" + String(nowMin % 60).padStart(2, "0"))}</span><div></div></div>`; }
       if (e.t) html += tItem(e.t);
       else { const h = e.h, n = h.log[day] || 0, done = n >= h.target;
-        html += item(h.reminder ? fmtTime(h.reminder) : "Anytime", h.color, `<div class="ic" style="font-size:20px">${esc(h.icon)}</div><div class="title ${done ? "done-t" : ""}" data-habit="${h.id}"><b>${esc(h.name)}</b><div class="meta">Habit${h.target > 1 ? ` · ${n}/${h.target}` : ""}</div></div>`,
+        html += item(tl(h.reminder), h.color, `<div class="ic" style="font-size:20px">${esc(h.icon)}</div><div class="title ${done ? "done-t" : ""}" data-habit="${h.id}"><b>${esc(h.name)}</b><div class="meta">Habit${h.target > 1 ? ` · ${n}/${h.target}` : ""}</div></div>`,
           i === 0 ? `<button class="check ${done ? "done" : ""}" style="--c:${h.color}" data-tap="${h.id}" data-date="${day}"></button>` : ""); }
     });
     html += "</div>";
   }
   m.innerHTML = html; wire(m);
+  $("#showdone").onclick = () => { S.showCompleted = !showDone; render(); act("POST", "settings", {showCompleted: !showDone}); };
 }
+
+/** A dropdown with tick boxes; several can be picked. */
+function dd(id, label, items, sel, multi = true) {
+  const n = multi ? sel.length : 0, open = openDD === id;
+  const name = multi ? (n === 1 ? items.find(x => x[0] === sel[0])?.[1] : n ? `${label} · ${n}` : label) : items.find(x => x[0] === sel[0])?.[1];
+  return `<div class="dd"><button class="chip ${n ? "on" : ""}" data-dd="${id}" aria-expanded="${open}">${esc(name || label)} ▾</button>${open ? `<div class="menu">${items.map(([v, l, dot]) =>
+    `<div class="mi ${sel.includes(v) ? "on" : ""}" data-ddv="${id}" data-val="${v}"><span class="tick"></span>${dot ? `<span class="dot" style="background:${dot}"></span>` : ""}${esc(l)}</div>`).join("")}
+    ${multi && n ? `<button class="mi-clear" data-ddclear="${id}">Clear</button>` : ""}</div>` : ""}</div>`;
+}
+document.addEventListener("click", e => { if (openDD && !e.target.closest(".dd")) { openDD = null; render(); } });
 
 function renderTasks() {
   const m = $("#main");
@@ -187,17 +203,22 @@ function renderTasks() {
   const groups = {};
   list.forEach(t => { const k = !t.dueDate ? "No date" : t.overdue && dayDiff(t.dueDate) < 0 ? "Overdue" : dayDiff(t.dueDate) === 0 ? "Today" : dayDiff(t.dueDate) === 1 ? "Tomorrow" : dayDiff(t.dueDate) < 7 ? "Next 7 days" : "Later"; (groups[k] = groups[k] || []).push(t); });
   const order = ["Overdue", "Today", "Tomorrow", "Next 7 days", "Later", "No date"];
-  const done = S.tasks.filter(t => t.completed).sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)).slice(0, 10);
-  m.innerHTML = `<h1>Tasks</h1><div class="sub">${list.length} open</div>
-   <div class="toolbar"><input id="q" placeholder="Search tasks" style="max-width:240px" value="${esc(filter.q)}">
-   ${S.categories.map(c => `<button class="chip ${filter.cats.includes(c.id) ? "on" : ""}" data-cat="${c.id}"><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</button>`).join("")}</div>
-   <div class="toolbar">${["URGENT", "HIGH", "MEDIUM", "LOW"].map(p => `<button class="chip ${filter.pris.includes(p) ? "on" : ""}" data-pri="${p}">${p[0] + p.slice(1).toLowerCase()}</button>`).join("")}
-   <span style="width:12px"></span>${["all", "scheduled", "unscheduled"].map(s => `<button class="chip ${filter.sched === s ? "on" : ""}" data-sched="${s}">${s[0].toUpperCase() + s.slice(1)}</button>`).join("")}</div>
+  const done = S.showCompleted === false ? [] : S.tasks.filter(t => t.completed).sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)).slice(0, 10);
+  const any = filter.cats.length || filter.pris.length || filter.sched !== "all";
+  m.innerHTML = `<input id="q" class="search" placeholder="Search tasks" value="${esc(filter.q)}">
+   <h1>Tasks</h1><div class="sub">${list.length} open</div>
+   <div class="toolbar">${dd("cats", "Lists", S.categories.map(c => [String(c.id), c.name, c.color]), filter.cats.map(String))}
+   ${dd("pris", "Priority", ["URGENT", "HIGH", "MEDIUM", "LOW"].map(p => [p, p[0] + p.slice(1).toLowerCase(), PRI[p]]), filter.pris)}
+   ${dd("sched", "All", [["all", "All"], ["scheduled", "Scheduled"], ["unscheduled", "Unscheduled"]], [filter.sched], false)}
+   ${any ? `<button class="ghost" id="clearf">Clear filters</button>` : ""}</div>
    ${order.filter(k => groups[k]).map(k => `<div class="group ${k === "Overdue" ? "danger" : ""}">${k} <small>${groups[k].length}</small></div><div class="card">${groups[k].map(t => taskRow(t)).join("")}</div>`).join("") || `<div class="empty">Nothing matches.</div>`}
    ${done.length ? `<div class="group">Recently completed</div><div class="card">${done.map(t => taskRow(t)).join("")}</div>` : ""}`;
-  m.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => { const id = +b.dataset.cat; filter.cats = filter.cats.includes(id) ? filter.cats.filter(x => x !== id) : [...filter.cats, id]; render(); });
-  m.querySelectorAll("[data-pri]").forEach(b => b.onclick = () => { const p = b.dataset.pri; filter.pris = filter.pris.includes(p) ? filter.pris.filter(x => x !== p) : [...filter.pris, p]; render(); });
-  m.querySelectorAll("[data-sched]").forEach(b => b.onclick = () => { filter.sched = b.dataset.sched; render(); });
+  const flip = (a, v) => a.includes(v) ? a.filter(x => x !== v) : [...a, v];
+  m.querySelectorAll("[data-dd]").forEach(b => b.onclick = e => { e.stopPropagation(); openDD = openDD === b.dataset.dd ? null : b.dataset.dd; render(); });
+  m.querySelectorAll("[data-ddv]").forEach(b => b.onclick = e => { e.stopPropagation(); const v = b.dataset.val;
+    if (b.dataset.ddv === "cats") filter.cats = flip(filter.cats, +v); else if (b.dataset.ddv === "pris") filter.pris = flip(filter.pris, v); else { filter.sched = v; openDD = null; } render(); });
+  m.querySelectorAll("[data-ddclear]").forEach(b => b.onclick = e => { e.stopPropagation(); filter[b.dataset.ddclear] = []; render(); });
+  if ($("#clearf")) $("#clearf").onclick = () => { filter.cats = []; filter.pris = []; filter.sched = "all"; render(); };
   $("#q").oninput = e => { filter.q = e.target.value; clearTimeout(window._q); window._q = setTimeout(() => { render(); const q = $("#q"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); };
   wire(m);
 }

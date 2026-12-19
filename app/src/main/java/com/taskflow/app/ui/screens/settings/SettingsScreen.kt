@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Mic
@@ -185,6 +186,11 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
                         Icons.Rounded.ViewAgenda, "Today's agenda in notifications",
                         "A quiet notification with what's due today, 4 at a time", prefs.agendaEnabled,
                     ) { viewModel.setAgenda(it) }
+                    Divider()
+                    SwitchRow(
+                        Icons.Rounded.DoneAll, "Show completed in timeline",
+                        "Keep finished tasks and habits visible, on the phone and on the web", prefs.timelineShowCompleted,
+                    ) { viewModel.setTimelineShowCompleted(it) }
                     Divider()
                     NavRow(Icons.Rounded.VolumeUp, "Reminder sound", soundName) {
                         pickSound.launch(

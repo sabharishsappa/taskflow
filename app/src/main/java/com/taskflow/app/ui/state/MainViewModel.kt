@@ -361,6 +361,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         settingsRepo.setModules(tasks, habits)
     }
     fun setAgenda(on: Boolean) = viewModelScope.launch { settingsRepo.setAgenda(on) }
+    fun setTimelineShowCompleted(on: Boolean) = viewModelScope.launch { settingsRepo.setTimelineShowCompleted(on) }
 
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
