@@ -429,12 +429,12 @@ private fun PropRow(
         }
         Spacer(Modifier.width(14.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else muted)
-        Spacer(Modifier.weight(1f))
         Text(
             value ?: hint, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End,
             color = when { danger -> TaskflowColors.extended.danger; value != null -> MaterialTheme.colorScheme.primary; else -> muted },
             fontWeight = if (value != null) FontWeight.Medium else FontWeight.Normal,
-            modifier = Modifier.padding(start = 12.dp).weight(1f, fill = false),
+            modifier = Modifier.padding(start = 12.dp).weight(1f),
         )
         if (onClear != null) IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, "Clear $label", Modifier.size(18.dp), tint = muted) }
         else Spacer(Modifier.width(14.dp))
