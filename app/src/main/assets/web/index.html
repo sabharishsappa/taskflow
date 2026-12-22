@@ -11,7 +11,7 @@
 :root{--bg:#F4F5F8;--card:#fff;--ink:#14161C;--muted:#6B7080;--line:#E6E8EE;--accent:#4F5BD5;--accent2:#2E3A9E;--danger:#D9576B;--ok:#2E9E6B;--radius:18px}
 @media (prefers-color-scheme:dark){:root{--bg:#0E1014;--card:#181B22;--ink:#ECEEF3;--muted:#9097A6;--line:#262A33}}
 *{box-sizing:border-box}html,body{margin:0;height:100%}
-body{font-family:Inter,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;-webkit-font-smoothing:antialiased}
+body{font-family:Inter,ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:-.01em;background:var(--bg);color:var(--ink);font-size:15px;-webkit-font-smoothing:antialiased}
 button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
 input,select,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%}
 .app{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
@@ -38,12 +38,12 @@ h1{font-size:30px;margin:0 0 4px;letter-spacing:-.5px}.sub{color:var(--muted);ma
 .tl-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .group{margin:22px 0 8px;font-weight:600;display:flex;gap:8px;align-items:baseline}.group small{color:var(--muted);font-weight:500}
 .group.danger{color:var(--danger)}
-.card{background:var(--card);border-radius:var(--radius);overflow:hidden}
-.row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}
+.card{background:var(--card);border-radius:var(--radius);overflow:hidden;border:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:12px;padding:14px 16px;border-top:1px solid var(--line)}
 .row:first-child{border-top:0}.row:hover{background:color-mix(in srgb,var(--ink) 3%,transparent)}
 .check{width:22px;height:22px;border-radius:50%;border:2px solid var(--c,var(--accent));flex:none;display:grid;place-items:center}
 .check.done{background:var(--c,var(--accent))}.check.done::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
-.title{flex:1;min-width:0;cursor:pointer}.title b{font-weight:500;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.title{flex:1;min-width:0;cursor:pointer}.title b{font-weight:550;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .meta{color:var(--muted);font-size:13px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .meta .od{color:var(--danger);font-weight:500}
 .done-t b{text-decoration:line-through;color:var(--muted)}
@@ -53,9 +53,11 @@ h1{font-size:30px;margin:0 0 4px;letter-spacing:-.5px}.sub{color:var(--muted);ma
 .tl-time{color:var(--muted);font-size:13px;padding-top:14px;font-weight:600;line-height:1.15}.tl-time small{display:block;font-size:10px;font-weight:500;opacity:.8}
 .rail{position:relative}.rail::before{content:"";position:absolute;left:8px;top:0;bottom:0;width:2px;background:var(--line)}
 .rail span{position:absolute;left:3px;top:18px;width:12px;height:12px;border-radius:50%;background:var(--c)}
-.tl-card{margin:5px 0;background:var(--card);border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:12px}
+.tl-card{margin:5px 0;background:var(--card);border-radius:18px;padding:13px 14px;display:flex;align-items:center;gap:12px;border:1px solid var(--line)}
 .hero{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border-radius:24px;padding:22px 26px;display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
 .hero .big{font-size:42px;font-weight:600}.hero small{opacity:.8}
+.hero.today{align-items:flex-start;gap:14px}.hero .bar{height:6px;border-radius:3px;background:rgba(255,255,255,.22);margin:12px 0 8px;overflow:hidden}.hero .bar i{display:block;height:100%;background:#fff;border-radius:3px;transition:width .4s cubic-bezier(.2,.8,.2,1)}
+.hero .pill{background:rgba(255,255,255,.18);padding:6px 10px;border-radius:10px;font-size:13px;font-weight:600;white-space:nowrap}
 .ring{--p:0;width:92px;height:92px;border-radius:50%;background:conic-gradient(#fff calc(var(--p)*1%),rgba(255,255,255,.22) 0);display:grid;place-items:center}
 .ring b{width:72px;height:72px;border-radius:50%;background:var(--accent);display:grid;place-items:center;font-size:20px}
 .habits{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
@@ -158,7 +160,12 @@ async function api(method, path, body) {
   return j;
 }
 function alertMsg(m) { const e = $("#err"); if (e) e.textContent = m; }
-async function load() { S = await api("GET", "state"); render(); }
+async function load() { S = await api("GET", "state"); applyAccent(); render(); }
+function applyAccent() {
+  if (!S.accent) return;
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches, c = dark ? S.accentDark : S.accent, r = document.documentElement.style;
+  r.setProperty("--accent", c); r.setProperty("--accent2", `color-mix(in srgb, ${c} 70%, #0b0d1a)`);
+}
 async function act(method, path, body) { await api(method, path, body); await load(); }
 
 function renderLogin(msg) {
@@ -278,6 +285,11 @@ function renderTimeline() {
   const toMin = t => t ? t.split(":").reduce((h, m) => h * 60 + +m) : null;
   let html = `<div class="tl-head"><div><h1>Timeline</h1><div class="sub">${new Date().toLocaleDateString(undefined, {weekday: "long", day: "numeric", month: "long"})}</div></div>
    <button class="icon-btn ${showDone ? "on" : ""}" id="showdone" title="${showDone ? "Hide completed" : "Show completed"} (same setting as the app)" aria-label="${showDone ? "Hide completed" : "Show completed"}">${showDone ? ICONS.eye : ICONS.eyeOff}</button></div>`;
+  { const tt = tasks.filter(t => t.dueDate === S.today), hh = habits.filter(h => h.openToday || (h.log[S.today] || 0) >= h.target);
+    const total = tt.length + hh.length, done = tt.filter(t => t.completed).length + hh.filter(h => (h.log[S.today] || 0) >= h.target).length, pct = total ? Math.round(done * 100 / total) : 0;
+    html += `<div class="hero today"><div style="flex:1"><small>TODAY</small><div class="big">${done} <span style="font-size:20px;opacity:.75">/ ${total} done</span></div>
+      <div class="bar"><i style="width:${pct}%"></i></div><small>${total === 0 ? "Nothing planned for today" : done === total ? "All done. Enjoy the rest of your day" : (total - done) + " still to go"}</small></div>
+      ${overdue.length ? `<span class="pill">${overdue.length} overdue</span>` : ""}</div>`; }
   const tl = s => { if (!s) return "Any"; const f = fmtTime(s), i = f.search(/\s/); return i < 0 ? f : `${f.slice(0, i)}<small>${f.slice(i + 1)}</small>`; };
   const item = (time, color, body, right, sw = {}) => `<div class="tl-item"><div class="tl-time">${time}</div><div class="rail"><span style="--c:${color}"></span></div>
     <div class="sw" data-right="${sw.r || ""}" data-left="${sw.l || ""}" data-date="${sw.d || ""}"><div class="sw-bg"><span class="l">✓ Done</span><span class="r">Tomorrow →</span></div><div class="tl-card">${body}${right || ""}</div></div></div>`;

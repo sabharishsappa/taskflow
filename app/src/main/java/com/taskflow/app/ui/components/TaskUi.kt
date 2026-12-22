@@ -98,15 +98,8 @@ import java.time.temporal.TemporalAdjusters
 /** How long a just-ticked row stays visible so the check animation can be seen. */
 const val COMPLETE_DELAY_MS = 420L
 
-fun rowShape(index: Int, size: Int): Shape {
-    val r = 16.dp
-    return when {
-        size == 1 -> RoundedCornerShape(r)
-        index == 0 -> RoundedCornerShape(topStart = r, topEnd = r)
-        index == size - 1 -> RoundedCornerShape(bottomStart = r, bottomEnd = r)
-        else -> RoundedCornerShape(0.dp)
-    }
-}
+/** Every task is its own card now, so the shape no longer depends on its place in the group. */
+fun rowShape(index: Int, size: Int): Shape = RoundedCornerShape(18.dp)
 
 fun Priority.color(): Color? = when (this) {
     Priority.URGENT -> Color(0xFFD9576B)
@@ -173,15 +166,10 @@ fun LazyListScope.taskGroups(
                         onToggleSubtask = onToggleSubtask,
                     )
                 }
-                if (i < group.items.lastIndex) {
-                    HorizontalDivider(
-                        Modifier.background(MaterialTheme.colorScheme.surface).padding(start = 50.dp),
-                        thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                }
+                if (i < group.items.lastIndex) Spacer(Modifier.height(8.dp))
             }
         }
-        item(key = "s-${group.key}", contentType = "spacer") { Spacer(Modifier.height(18.dp)) }
+        item(key = "s-${group.key}", contentType = "spacer") { Spacer(Modifier.height(20.dp)) }
     }
 }
 
@@ -189,13 +177,19 @@ fun LazyListScope.taskGroups(
 fun GroupHeader(group: TaskGroup) {
     val color = if (group.overdue) TaskflowColors.extended.danger else MaterialTheme.colorScheme.onSurface
     Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(start = 4.dp, end = 6.dp, top = 8.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (group.color != null) { Box(Modifier.size(9.dp).clip(CircleShape).background(group.color.asColor())); Spacer(Modifier.width(8.dp)) }
-        Text(group.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = color)
-        Spacer(Modifier.width(6.dp))
-        Text(group.items.size.toString(), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+        Text(group.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = color)
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier.clip(RoundedCornerShape(8.dp)).background((if (group.overdue) color else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.10f))
+                .padding(horizontal = 7.dp, vertical = 1.dp),
+        ) {
+            Text(group.items.size.toString(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+                color = if (group.overdue) color else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -240,7 +234,7 @@ fun TaskRow(
 ) {
     var expanded by rememberSaveable(t.id) { mutableStateOf(false) }
     val canExpand = t.subtasks.isNotEmpty() && onToggleSubtask != null
-    Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, TaskflowColors.extended.cardBorder, shape)) {
         TaskRowLine(t, checked, showCategories, onToggle, onClick, onLongClick, if (canExpand) expanded else null) { expanded = !expanded }
         AnimatedVisibility(canExpand && expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             Column(Modifier.padding(start = 44.dp, end = 12.dp, bottom = 8.dp)) {
@@ -285,7 +279,7 @@ private fun TaskRowLine(
         Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = 6.dp, end = 14.dp, top = 12.dp, bottom = 12.dp)
             .semantics { contentDescription = "Task ${t.title}" + if (overdue) ", overdue" else "" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -295,7 +289,7 @@ private fun TaskRowLine(
         )
         Column(Modifier.weight(1f).alpha(if (t.completed) 0.55f else 1f)) {
             Text(
-                t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                t.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 textDecoration = if (checked) TextDecoration.LineThrough else null,
                 color = if (checked) muted else MaterialTheme.colorScheme.onSurface,
             )

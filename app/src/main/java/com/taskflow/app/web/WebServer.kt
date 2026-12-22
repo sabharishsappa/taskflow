@@ -209,6 +209,7 @@ class WebServer(private val context: Context, private val c: AppContainer, val p
             put("today", LocalDate.ofEpochDay(today).toString())
             put("tasksEnabled", prefs.tasksEnabled); put("habitsEnabled", prefs.habitsEnabled); put("use24Hour", prefs.use24Hour)
             put("showCompleted", prefs.showCompleted)
+            put("accent", "#%06X".format(prefs.accent.light and 0xFFFFFF)); put("accentDark", "#%06X".format(prefs.accent.dark and 0xFFFFFF))
             put("categories", buildJsonArray {
                 cats.forEach { cat -> add(buildJsonObject { put("id", cat.id); put("name", cat.name); put("color", "#%06X".format(cat.color and 0xFFFFFF)) }) }
             })

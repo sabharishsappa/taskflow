@@ -177,7 +177,8 @@ tap(desc="Close search")
 
 # Filters: several categories + priority, combined
 tap(desc="Filters", contains=True); shot("06_filter_sheet")
-tap(desc="Work"); tap(desc="High"); shot("07_filter_selected")
+tap(desc="Categories:", contains=True); tap(desc="Work"); shot("06b_filter_categories_ticked"); tap(text="Done")
+tap(desc="Priority:", contains=True); tap(desc="High"); tap(text="Done"); shot("07_filter_selected")
 tap(text="Show results"); shot("08_filtered_list")
 tap(desc="Category filter", contains=True); tap(text="Clear"); tap(text="Done")
 tap(desc="Priority filter", contains=True); tap(text="Clear"); tap(text="Done")
@@ -192,11 +193,13 @@ tap(desc="Add task"); shot("11_quick_add")
 adb("shell", "input", "text", "Prepare%sweekly%sreview"); time.sleep(0.5)
 back()  # hide keyboard
 tap(desc="Date"); shot("12a_date_menu"); tap(text="Tomorrow")
-tap(desc="Repeat"); shot("12b_repeat_menu"); tap(text="Custom…"); shot("12c_repeat_editor")
-tap(text="Weekly"); tap(desc="Monday", contains=True, required=False); tap(desc="Friday", contains=True, required=False)
-tap(text="After…"); shot("12d_repeat_editor_filled"); tap(text="Done")
+tap(desc="Time"); shot("12e_time_wheel"); tap(text="OK")
+tap(desc="Repeat"); shot("12b_repeat_menu"); tap(text="On chosen days…"); shot("12c_repeat_editor")
+tap(desc="Repeats:", contains=True); shot("12c2_repeat_dropdown"); tap(desc="On chosen days")
+tap(desc="Days:", contains=True); tap(desc="Monday"); tap(desc="Friday"); shot("12c3_days_ticked"); tap(text="Done")
+tap(desc="Ends:", contains=True); tap(desc="After a number of times"); shot("12d_repeat_editor_filled"); tap(text="Done")
 tap(desc="Priority"); tap(text="Urgent")
-tap(desc="Work")
+tap(desc="Category"); tap(desc="Work"); tap(text="Done")
 shot("13_quick_add_filled")
 tap(text="Add task"); back(); shot("14_after_add")
 
@@ -208,6 +211,7 @@ tap(text="Undo", required=False); time.sleep(1)
 ensure_app()
 find_text("Task Client presentation", scrolls=2)
 tap(desc="Task Client presentation", contains=True); shot("16_task_detail")
+tap(desc="Priority:", contains=True, required=False); shot("16b_priority_dropdown"); back()
 swipe_up(); shot("17_task_detail_bottom")
 back(); time.sleep(1)
 if any(n.get("text") == "Discard changes?" for n in nodes()): tap(text="Discard")
@@ -245,6 +249,12 @@ tap(desc="New category"); shot("24_new_category"); back(); back()
 
 # Settings, archive, Excel and backup entry points
 tap(text="Settings"); shot("25_settings")
+for _ in range(3):
+    if tap(desc="Accent colour:", contains=True, required=False): break
+    adb("shell", "input", "swipe", "540", "1500", "540", "1000", "300"); time.sleep(1)
+shot("25b_accent_menu"); tap(desc="Teal", required=False); time.sleep(1); shot("25c_accent_teal")
+for _ in range(6):
+    adb("shell", "input", "swipe", "540", "700", "540", "1900", "200")
 swipe_up(); shot("26_settings_backup")
 swipe_up(); shot("27_settings_excel")
 tap(text="Archived tasks", required=False); shot("28_archive"); back()
@@ -256,7 +266,8 @@ for _ in range(6):
 time.sleep(1)
 found_dark = False
 for _ in range(4):
-    if tap(text="Dark", required=False): found_dark = True; break
+    if tap(desc="Theme:", contains=True, required=False):
+        tap(desc="Dark", required=False); found_dark = True; break
     adb("shell", "input", "swipe", "540", "1500", "540", "1000", "300"); time.sleep(1)
 shot("29_settings_dark")
 tap(text="Timeline"); shot("30a_timeline_dark")

@@ -75,6 +75,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.compositeOver
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -117,6 +118,15 @@ fun TimelineScreen(
                     Icon(if (showDone) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, if (showDone) "Hide completed" else "Show completed")
                 }
             }
+        }
+        item(key = "hero") {
+            val all = remember(tasks, habits, prefs.tasksEnabled, prefs.habitsEnabled, today) {
+                TimelineLogic.build(tasks, habits, today, 1, prefs.tasksEnabled, prefs.habitsEnabled, includeDone = true).firstOrNull { it.day == today }?.entries.orEmpty()
+            }
+            val total = all.size
+            val doneCount = all.count { e -> e.task?.completed ?: e.habit?.doneOn(today) ?: false }
+            val overdueCount = days.firstOrNull { it.day == null }?.entries?.size ?: 0
+            TodayHero(doneCount, total, overdueCount)
         }
         if (days.all { it.entries.isEmpty() }) {
             item(key = "empty") { EmptyState(Icons.Rounded.WbSunny, "A clear runway", "Tasks with a date and your habits appear here in time order.") }
@@ -322,4 +332,39 @@ private fun TimelineSwipe(
             }
         },
     ) { content() }
+}
+
+/** The summary card at the top of the timeline: today's progress, in the accent colour. */
+@Composable
+private fun TodayHero(done: Int, total: Int, overdue: Int) {
+    val p = MaterialTheme.colorScheme.primary
+    val progress by androidx.compose.animation.core.animateFloatAsState(if (total == 0) 0f else done.toFloat() / total, label = "progress")
+    Column(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(p, p.copy(alpha = 0.78f).compositeOver(Color(0xFF101225)))))
+            .padding(horizontal = 20.dp, vertical = 18.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "Today, $done of $total done" + if (overdue > 0) ", $overdue overdue" else "" },
+    ) {
+        Text("TODAY", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.75f), fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("$done", style = MaterialTheme.typography.displaySmall, color = Color.White, fontWeight = FontWeight.Bold)
+            Text(" / $total done", style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.8f), modifier = Modifier.padding(bottom = 5.dp))
+            Spacer(Modifier.weight(1f))
+            if (overdue > 0) {
+                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 10.dp, vertical = 5.dp)) {
+                    Text("$overdue overdue", style = MaterialTheme.typography.labelMedium, color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f))) {
+            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color.White))
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            when { total == 0 -> "Nothing planned for today"; done == total -> "All done. Enjoy the rest of your day"; else -> "${total - done} still to go" },
+            style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f),
+        )
+    }
 }

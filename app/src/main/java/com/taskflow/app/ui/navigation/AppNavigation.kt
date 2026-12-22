@@ -1,5 +1,9 @@
 package com.taskflow.app.ui.navigation
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -310,25 +314,33 @@ private fun Home(
             }
         },
         bottomBar = {
-            Column {
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                    Tab.entries.filter { t ->
-                        when (t) { Tab.TIMELINE -> true; Tab.TASKS -> tasksOn; Tab.HABITS -> habitsOn; Tab.CALENDAR -> false; Tab.SETTINGS -> true }
-                    }.forEach { t ->
-                        val on = t == tab
-                        NavigationBarItem(
-                            selected = on, onClick = { onTab(t) },
-                            icon = { Icon(if (on) t.on else t.off, null) },
-                            label = { Text(t.label, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        )
+            // A floating, rounded tab bar: lighter than a full-width bar and it keeps the content in view.
+            Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 10.dp, top = 6.dp)) {
+                androidx.compose.material3.Surface(
+                    shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 10.dp, tonalElevation = 0.dp,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, com.taskflow.app.ui.theme.TaskflowColors.extended.cardBorder),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Tab.entries.filter { t ->
+                            when (t) { Tab.TIMELINE -> true; Tab.TASKS -> tasksOn; Tab.HABITS -> habitsOn; Tab.CALENDAR -> false; Tab.SETTINGS -> true }
+                        }.forEach { t ->
+                            val on = t == tab
+                            val bg by androidx.compose.animation.animateColorAsState(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent, label = "tab")
+                            Column(
+                                Modifier.weight(1f).fillMaxHeight().padding(vertical = 6.dp, horizontal = 2.dp).clip(RoundedCornerShape(20.dp)).background(bg)
+                                    .clickable { onTab(t) }.semantics { contentDescription = t.label; selected = on; role = androidx.compose.ui.semantics.Role.Tab },
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(if (on) t.on else t.off, null, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    t.label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }
