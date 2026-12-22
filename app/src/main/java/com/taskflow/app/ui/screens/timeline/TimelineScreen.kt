@@ -70,6 +70,11 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material.icons.rounded.Snooze
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -88,7 +93,7 @@ fun TimelineScreen(
     val days = remember(tasks, habits, prefs.tasksEnabled, prefs.habitsEnabled, showDone, today) {
         TimelineLogic.build(tasks, habits, today, 14, prefs.tasksEnabled, prefs.habitsEnabled, includeDone = showDone)
     }
-    val nowMinutes = LocalTime.now().let { it.hour * 60 + it.minute }
+    val haptic = LocalHapticFeedback.current
     val listState = rememberLazyListState()
     val todayDay = days.firstOrNull { it.day == today }
     val left = todayDay?.entries?.count { e -> e.task?.let { !it.completed } ?: e.habit?.let { !it.doneOn(today) } ?: false } ?: 0
@@ -126,23 +131,24 @@ fun TimelineScreen(
                     )
                 }
             }
-            var nowShown = day.day != today
             day.entries.forEachIndexed { i, e ->
-                if (!nowShown && (e.minutes == null || e.minutes > nowMinutes)) {
-                    nowShown = true
-                    item(key = "now") { NowLine(nowMinutes) }
-                }
                 item(key = "${day.day}-${e.key}") {
                     TimelineRow(
                         e, day.day ?: today, today, first = i == 0, last = i == day.entries.lastIndex,
-                        onToggle = { e.task?.let { viewModel.complete(it) } ?: e.habit?.let { viewModel.tapHabit(it.id, today) } },
+                        modifier = Modifier.animateItem(),
+                        onToggle = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            e.task?.let { viewModel.complete(it) } ?: e.habit?.let { viewModel.tapHabit(it.id, today) }
+                        },
                         onOpen = { e.task?.let { onOpenTask(it.id) } ?: e.habit?.let(onOpenHabit) },
-                        onSnooze = e.task?.takeIf { !it.completed }?.let { t -> { viewModel.reschedule(t, maxOf(today, t.dueDate ?: today) + 1) } },
+                        onSnooze = e.task?.takeIf { !it.completed }?.let { t -> {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.reschedule(t, maxOf(today, t.dueDate ?: today) + 1)
+                        } },
                         showDay = day.day == null,
                     )
                 }
             }
-            if (!nowShown) item(key = "now") { NowLine(nowMinutes) }
             item(key = "gap-${day.day}") { Spacer(Modifier.height(10.dp)) }
         }
     }
@@ -175,19 +181,8 @@ private fun DayHeader(day: Long?, today: Long, count: Int) {
 }
 
 @Composable
-private fun NowLine(minutes: Int) {
-    val formats = LocalFormats.current
-    val accent = MaterialTheme.colorScheme.primary
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        TimeLabel(formats.time(minutes), accent, bold = true, modifier = Modifier.width(TIME_COL))
-        Box(Modifier.size(9.dp).clip(CircleShape).background(accent))
-        Box(Modifier.weight(1f).height(1.5.dp).background(accent.copy(alpha = 0.6f)))
-    }
-}
-
-@Composable
 private fun TimelineRow(
-    e: TimelineEntry, day: Long, today: Long, first: Boolean, last: Boolean, showDay: Boolean,
+    e: TimelineEntry, day: Long, today: Long, first: Boolean, last: Boolean, showDay: Boolean, modifier: Modifier = Modifier,
     onToggle: () -> Unit, onOpen: () -> Unit, onSnooze: (() -> Unit)?,
 ) {
     val formats = LocalFormats.current
@@ -201,7 +196,7 @@ private fun TimelineRow(
         else -> h!!.color.asColor()
     }
     val rail = MaterialTheme.colorScheme.outlineVariant
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 16.dp)) {
+    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 16.dp)) {
         // time column: the hour on top, AM/PM small below, so it stays narrow
         Column(Modifier.width(TIME_COL).padding(top = 12.dp)) {
             val label = when {
@@ -267,8 +262,9 @@ private fun TimelineRow(
                         .semantics { contentDescription = if (done) "Mark not done" else "Mark done" },
                     contentAlignment = Alignment.Center,
                 ) {
+                    val scale by animateFloatAsState(if (done) 1f else 0.92f, spring(dampingRatio = 0.45f, stiffness = 500f), label = "check")
                     Box(
-                        Modifier.size(24.dp).clip(CircleShape)
+                        Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape)
                             .then(if (done) Modifier.background(color) else Modifier.border(2.dp, color, CircleShape)),
                         contentAlignment = Alignment.Center,
                     ) {

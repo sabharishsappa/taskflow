@@ -307,11 +307,12 @@ private fun HabitCard(h: Habit, day: Long, viewModel: MainViewModel, onEdit: (Ha
 
 @Composable
 private fun CheckButton(h: Habit, count: Int, done: Boolean, color: Color, enabled: Boolean, onTap: () -> Unit) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val progress by animateFloatAsState(if (h.target <= 1) (if (done) 1f else 0f) else count.toFloat() / h.target, label = "progress")
     val track = MaterialTheme.colorScheme.outlineVariant
     Box(
         Modifier.size(42.dp).clip(CircleShape).then(if (done) Modifier.background(color) else Modifier)
-            .clickable(enabled = enabled, onClick = onTap)
+            .clickable(enabled = enabled) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onTap() }
             .semantics { contentDescription = if (done) "Done ${h.name}, tap to undo" else "Check in ${h.name}" },
         contentAlignment = Alignment.Center,
     ) {

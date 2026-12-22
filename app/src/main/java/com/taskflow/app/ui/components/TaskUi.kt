@@ -202,9 +202,11 @@ fun GroupHeader(group: TaskGroup) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SwipeRow(shape: Shape, completed: Boolean, onComplete: () -> Unit, onDelete: () -> Unit, content: @Composable () -> Unit) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val state = rememberSwipeToDismissBoxState(
         positionalThreshold = { it * 0.35f },
         confirmValueChange = { v ->
+            if (v != SwipeToDismissBoxValue.Settled) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
             when (v) {
                 SwipeToDismissBoxValue.EndToStart -> onDelete()
                 SwipeToDismissBoxValue.StartToEnd -> onComplete()
