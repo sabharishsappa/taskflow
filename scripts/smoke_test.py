@@ -259,9 +259,13 @@ tap(desc="New category"); shot("24_new_category"); back(); back()
 # Settings, archive, Excel and backup entry points
 to_tabs()
 tap(text="Settings"); shot("25_settings")
-for _ in range(3):
-    if tap(desc="Accent colour:", contains=True, required=False): break
-    adb("shell", "input", "swipe", "540", "1500", "540", "1000", "300"); time.sleep(1)
+def scroll_to(desc):
+    for _ in range(6):
+        if any(desc in n.get("content-desc", "") for n in nodes()): return True
+        adb("shell", "input", "swipe", "540", "1700", "540", "700", "400"); time.sleep(1.2)
+    return False
+scroll_to("Accent colour:")
+tap(desc="Accent colour:", contains=True, required=False)
 shot("25b_accent_menu"); tap(desc="Teal", required=False); time.sleep(1); shot("25c_accent_teal")
 for _ in range(6):
     adb("shell", "input", "swipe", "540", "700", "540", "1900", "200")
@@ -275,10 +279,8 @@ for _ in range(6):
     adb("shell", "input", "swipe", "540", "700", "540", "1900", "200")
 time.sleep(1)
 found_dark = False
-for _ in range(4):
-    if tap(desc="Theme:", contains=True, required=False):
-        tap(desc="Dark", required=False); found_dark = True; break
-    adb("shell", "input", "swipe", "540", "1500", "540", "1000", "300"); time.sleep(1)
+if scroll_to("Theme:") and tap(desc="Theme:", contains=True, required=False):
+    tap(desc="Dark", required=False); found_dark = True
 shot("29_settings_dark")
 tap(text="Timeline"); shot("30a_timeline_dark")
 tap(text="Tasks"); shot("30_tasks_dark")

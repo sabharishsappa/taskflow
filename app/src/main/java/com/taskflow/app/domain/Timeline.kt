@@ -26,7 +26,7 @@ object TimelineLogic {
             if (includeHabits && d < today + habitDays) {
                 habits.filter { h ->
                     !h.archived && when {
-                        d == today -> HabitLogic.isOpenToday(h, d) || h.doneOn(d)
+                        d == today -> if (h.doneOn(d)) includeDone else HabitLogic.isOpenToday(h, d)
                         h.schedule is HabitSchedule.TimesPerWeek -> false
                         else -> HabitLogic.isDue(h, d)
                     }
