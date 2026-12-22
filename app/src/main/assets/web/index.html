@@ -89,6 +89,8 @@ main.enter>*{animation:enter .28s cubic-bezier(.2,.8,.2,1) both}
 @keyframes enter{from{opacity:0;transform:translateY(6px)}}
 .card,.tl-card,.habit{box-shadow:0 1px 2px rgba(20,22,28,.04),0 2px 10px rgba(20,22,28,.04)}
 .tl-card:hover,.habit:hover{box-shadow:0 2px 6px rgba(20,22,28,.06),0 8px 24px rgba(20,22,28,.07)}
+body.compact .tl-card{padding:6px 12px;min-height:0}body.compact .tl-card .meta,body.compact .habit .days{display:none}body.compact .sw{margin:3px 0}
+body.compact .row{padding-top:7px;padding-bottom:7px}body.compact .habit{padding:8px 12px}body.compact .habit .ic{width:34px;height:34px;font-size:18px}
 .sw{position:relative;margin:5px 0;border-radius:16px}.sw .tl-card{margin:0;position:relative;will-change:transform}
 .sw-bg{position:absolute;inset:0;border-radius:16px;display:none;align-items:center;justify-content:space-between;padding:0 18px;color:#fff;font-weight:600;font-size:14px}
 .sw[data-dir=r] .sw-bg{display:flex;background:var(--ok)}.sw[data-dir=l] .sw-bg{display:flex;background:var(--accent);justify-content:flex-end}
@@ -160,7 +162,8 @@ async function api(method, path, body) {
   return j;
 }
 function alertMsg(m) { const e = $("#err"); if (e) e.textContent = m; }
-async function load() { S = await api("GET", "state"); applyAccent(); render(); }
+async function load() { S = await api("GET", "state"); applyAccent(); applyCompact(); render(); }
+function applyCompact() { document.body.classList.toggle("compact", !!S.compact); }
 function applyAccent() {
   if (!S.accent) return;
   const dark = matchMedia("(prefers-color-scheme: dark)").matches, c = dark ? S.accentDark : S.accent, r = document.documentElement.style;
@@ -283,13 +286,8 @@ function renderTimeline() {
   const overdue = tasks.filter(t => !t.completed && dayDiff(t.dueDate) < 0).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const showDone = S.showCompleted !== false;
   const toMin = t => t ? t.split(":").reduce((h, m) => h * 60 + +m) : null;
-  let html = `<div class="tl-head"><div><h1>Timeline</h1><div class="sub">${new Date().toLocaleDateString(undefined, {weekday: "long", day: "numeric", month: "long"})}</div></div>
+  let html = `<div class="tl-head"><div><h1>Timeline</h1><div class="sub">${new Date().toLocaleDateString(undefined, {day: "numeric", month: "long"})}, ${new Date().toLocaleDateString(undefined, {weekday: "long"})}</div></div>
    <button class="icon-btn ${showDone ? "on" : ""}" id="showdone" title="${showDone ? "Hide completed" : "Show completed"} (same setting as the app)" aria-label="${showDone ? "Hide completed" : "Show completed"}">${showDone ? ICONS.eye : ICONS.eyeOff}</button></div>`;
-  { const tt = tasks.filter(t => t.dueDate === S.today), hh = habits.filter(h => h.openToday || (h.log[S.today] || 0) >= h.target);
-    const total = tt.length + hh.length, done = tt.filter(t => t.completed).length + hh.filter(h => (h.log[S.today] || 0) >= h.target).length, pct = total ? Math.round(done * 100 / total) : 0;
-    html += `<div class="hero today"><div style="flex:1"><small>TODAY</small><div class="big">${done} <span style="font-size:20px;opacity:.75">/ ${total} done</span></div>
-      <div class="bar"><i style="width:${pct}%"></i></div><small>${total === 0 ? "Nothing planned for today" : done === total ? "All done. Enjoy the rest of your day" : (total - done) + " still to go"}</small></div>
-      ${overdue.length ? `<span class="pill">${overdue.length} overdue</span>` : ""}</div>`; }
   const tl = s => { if (!s) return "Any"; const f = fmtTime(s), i = f.search(/\s/); return i < 0 ? f : `${f.slice(0, i)}<small>${f.slice(i + 1)}</small>`; };
   const item = (time, color, body, right, sw = {}) => `<div class="tl-item"><div class="tl-time">${time}</div><div class="rail"><span style="--c:${color}"></span></div>
     <div class="sw" data-right="${sw.r || ""}" data-left="${sw.l || ""}" data-date="${sw.d || ""}"><div class="sw-bg"><span class="l">✓ Done</span><span class="r">Tomorrow →</span></div><div class="tl-card">${body}${right || ""}</div></div></div>`;
@@ -304,12 +302,12 @@ function renderTimeline() {
     if (i < 7) habits.filter(h => i === 0 ? (h.openToday && ((h.log[day] || 0) < h.target || showDone) || (showDone && (h.log[day] || 0) >= h.target)) : h.dueDays.includes(day)).forEach(h => entries.push({m: toMin(h.reminder), h}));
     if (!entries.length && i) continue;
     entries.sort((a, b) => (a.m == null) - (b.m == null) || (a.m || 0) - (b.m || 0));
-    html += `<div class="group">${i < 2 ? fmtDay(day) : D(day).toLocaleDateString(undefined, {weekday: "long"})} <small>${D(day).toLocaleDateString(undefined, {day: "numeric", month: "short"})}</small></div><div class="tl">`;
+    html += `<div class="group">${D(day).toLocaleDateString(undefined, {day: "numeric", month: "short"})} <small>${i < 2 ? fmtDay(day) : D(day).toLocaleDateString(undefined, {weekday: "long"})}</small></div><div class="tl">`;
     if (!entries.length) html += `<div class="empty">Nothing planned today</div>`;
     entries.forEach(e => {
       if (e.t) html += tItem(e.t);
       else { const h = e.h, n = h.log[day] || 0, done = n >= h.target;
-        html += item(tl(h.reminder), h.color, `<div class="ic" style="font-size:20px">${esc(h.icon)}</div><div class="title ${done ? "done-t" : ""}" data-habit="${h.id}"><b>${esc(h.name)}</b><div class="meta">Habit${h.target > 1 ? ` · ${n}/${h.target}` : ""}</div></div>`,
+        html += item(tl(h.reminder), h.color, `<div class="ic" style="font-size:20px">${esc(h.icon)}</div><div class="title ${done ? "done-t" : ""}" data-habit="${h.id}"><b>${esc(h.name)}</b><div class="meta">${h.target > 1 ? `${n} of ${h.target}` : ""}</div></div>`,
           i === 0 ? `<button class="check ${done ? "done" : ""}" style="--c:${h.color}" data-tap="${h.id}" data-date="${day}"${pop("h" + h.id)} aria-label="Mark done"></button>` : "", i === 0 ? {r: "h" + h.id, d: day} : {}); }
     });
     html += "</div>";
@@ -367,9 +365,7 @@ function renderHabits() {
   const done = todayList.filter(h => (h.log[S.today] || 0) >= h.target).length;
   const pct = todayList.length ? Math.round(done * 100 / todayList.length) : 0;
   const days = [...Array(7)].map((_, i) => addDays(S.today, i - 6));
-  m.innerHTML = `<h1>Habits</h1><div class="sub">${active.length} active</div>
-   <div class="hero"><div><small>TODAY</small><div class="big">${done} <span style="font-size:22px;opacity:.7">/ ${todayList.length}</span></div><small>${todayList.length - done > 0 ? todayList.length - done + " still to go" : "All done. Nice work!"}</small></div>
-   <div class="ring" style="--p:${pct}"><b>${pct}%</b></div></div>
+  m.innerHTML = `<h1>Habits</h1><div class="sub">${todayList.length ? `${done} of ${todayList.length} done today` : `${active.length} active`}</div>
    <div class="habits">${active.map(h => { const n = h.log[S.today] || 0, isDone = n >= h.target;
      return `<div class="habit" style="--c:${h.color}"><div class="ic" style="background:color-mix(in srgb,${h.color} 15%,transparent)">${esc(h.icon)}</div>
      <div class="title" data-habit="${h.id}"><b>${esc(h.name)}</b><div class="meta">${esc(h.scheduleLabel)}${h.reminder ? " · " + fmtTime(h.reminder) : ""} · ${h.rate30}% in 30 days</div>

@@ -102,6 +102,10 @@ fun HabitsScreen(
                 IconButton(onClick = onOpenMenu) { Icon(Icons.Rounded.Menu, "Menu") }
                 Column(Modifier.weight(1f).padding(start = 2.dp)) {
                     Text("Habits", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 28.sp, lineHeight = 34.sp))
+                    if (todayList.isNotEmpty()) Text(
+                        if (done == todayList.size) "All ${todayList.size} done today" else "$done of ${todayList.size} done today",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 IconButton(onClick = onOpenInsights) { Icon(Icons.AutoMirrored.Rounded.ShowChart, "Insights") }
             }
@@ -114,7 +118,6 @@ fun HabitsScreen(
             }
             return@LazyColumn
         }
-        item(key = "hero") { HeroCard(done, todayList.size, active, today, today) }
         if (todayList.isNotEmpty()) {
             item(key = "h-today") { SectionLabel("Today", todayList.size) }
             items(todayList, key = { "t-${it.id}" }) { h -> HabitCard(h, today, viewModel, onEdit, onDelete = { deleting = h }) }
@@ -156,53 +159,6 @@ private fun SectionLabel(title: String, count: Int) {
 }
 
 @Composable
-private fun HeroCard(done: Int, total: Int, active: List<Habit>, today: Long, day: Long) {
-    val pct = if (total == 0) 0f else done.toFloat() / total
-    val anim by animateFloatAsState(pct, label = "ring")
-    val bestStreak = active.maxOfOrNull { HabitLogic.stats(it, today, 30).currentStreak } ?: 0
-    val primary = MaterialTheme.colorScheme.primary
-    val dayLabel = if (day == today) "TODAY" else LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofPattern("EEE, d MMM")).uppercase()
-    Box(
-        Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp))
-            .background(Brush.linearGradient(listOf(primary, Color(0xFF2E3A9E))))
-            .padding(20.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(dayLabel, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.75f), letterSpacing = 1.2.sp)
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text("$done", color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.SemiBold, lineHeight = 46.sp)
-                    Text(" / $total", color = Color.White.copy(alpha = 0.7f), fontSize = 22.sp, modifier = Modifier.padding(bottom = 6.dp))
-                }
-                Text(
-                    when { total == 0 -> "Nothing scheduled"; done >= total -> "All done. Nice work!"; else -> "${total - done} still to go" },
-                    color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium,
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("🔥 ${bestStreak}d best current streak", color = Color.White, style = MaterialTheme.typography.labelMedium)
-                }
-            }
-            Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val w = 10.dp.toPx()
-                    drawArc(Color.White.copy(alpha = 0.2f), -90f, 360f, false, style = Stroke(w))
-                    drawArc(Color.White, -90f, 360f * anim, false, style = Stroke(w, cap = StrokeCap.Round))
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${(pct * 100).toInt()}%", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                    Text("done", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun WeekStrip(active: List<Habit>, today: Long, selected: Long, onSelect: (Long) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         (today - 6..today).forEach { d ->
@@ -237,17 +193,18 @@ private fun HabitCard(h: Habit, day: Long, viewModel: MainViewModel, onEdit: (Ha
     val streak = remember(h.log, today) { HabitLogic.stats(h, today, 400).currentStreak }
     var menu by remember { mutableStateOf(false) }
     val formats = LocalFormats.current
-    Box(Modifier.padding(bottom = 8.dp)) {
+    val compact = formats.compact
+    Box(Modifier.padding(bottom = if (compact) 4.dp else 8.dp)) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surface)
                 .combinedClickable(onClick = { onEdit(h) }, onLongClick = { menu = true })
-                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
+                .padding(start = 12.dp, end = 12.dp, top = if (compact) 5.dp else 12.dp, bottom = if (compact) 5.dp else 12.dp)
                 .alpha(if (muted) 0.6f else 1f)
                 .semantics(mergeDescendants = false) { contentDescription = "Habit ${h.name}" },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                Text(h.icon, fontSize = 22.sp)
+            Box(Modifier.size(if (compact) 32.dp else 46.dp).clip(RoundedCornerShape(if (compact) 10.dp else 14.dp)).background(color.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                Text(h.icon, fontSize = if (compact) 16.sp else 22.sp)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -259,8 +216,8 @@ private fun HabitCard(h: Habit, day: Long, viewModel: MainViewModel, onEdit: (Ha
                     if (h.target > 1) add("$count/${h.target}")
                 }.joinToString(" · ")
                 Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (!compact) Spacer(Modifier.height(6.dp))
+                if (!compact) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     (today - 6..today).forEach { d ->
                         val on = h.doneOn(d)
                         val partial = !on && h.countOn(d) > 0

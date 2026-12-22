@@ -363,6 +363,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun setAgenda(on: Boolean) = viewModelScope.launch { settingsRepo.setAgenda(on) }
     fun setShowCompleted(on: Boolean) = viewModelScope.launch { settingsRepo.setShowCompleted(on) }
     fun setAccent(a: com.taskflow.app.domain.AccentColor) = viewModelScope.launch { settingsRepo.setAccent(a) }
+    fun setReminderLead(m: Int) = viewModelScope.launch { settingsRepo.setReminderLead(m) }
+    fun setCompact(v: Boolean) = viewModelScope.launch { settingsRepo.setCompact(v) }
 
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

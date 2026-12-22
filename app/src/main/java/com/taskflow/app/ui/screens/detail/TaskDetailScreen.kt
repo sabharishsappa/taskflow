@@ -75,6 +75,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taskflow.app.data.repo.SubtaskDraft
 import com.taskflow.app.data.repo.TaskDraft
 import com.taskflow.app.data.repo.toDraft
+import com.taskflow.app.domain.ReminderLead
 import com.taskflow.app.domain.DateUtils
 import com.taskflow.app.domain.EditScope
 import com.taskflow.app.domain.Priority
@@ -151,6 +152,11 @@ private fun Editor(
     var dueDate by rememberSaveable(key) { mutableStateOf(start.dueDate) }
     var dueTime by rememberSaveable(key) { mutableStateOf(start.dueTime) }
     var reminderAt by rememberSaveable(key) { mutableStateOf(start.reminderAt) }
+    // "N minutes before" reminders follow the due time when it changes.
+    var lead by rememberSaveable(key) { mutableStateOf(ReminderLead.of(start.reminderAt, start.dueDate, start.dueTime)) }
+    var reminderCleared by rememberSaveable(key) { mutableStateOf(false) }
+    val timed = dueDate != null && dueTime != null
+    val effectiveReminder = if (lead != null && timed) ReminderLead.at(dueDate!!, dueTime!!, lead!!) else if (lead != null) null else reminderAt
     var priority by rememberSaveable(key) { mutableStateOf(start.priority) }
     var status by rememberSaveable(key) { mutableStateOf(start.status) }
     var important by rememberSaveable(key) { mutableStateOf(start.important) }
@@ -174,7 +180,7 @@ private fun Editor(
             (if (pending.isNotEmpty()) listOf(SubtaskDraft(title = pending)) else emptyList())
         return TaskDraft(
             title = title.trim(), description = description.trim(), dueDate = dueDate, dueTime = if (dueDate == null) null else dueTime,
-            reminderAt = reminderAt, priority = priority, status = status, important = important, archived = existing?.archived ?: false,
+            reminderAt = effectiveReminder, priority = priority, status = status, important = important, archived = existing?.archived ?: false,
             categoryIds = categories.filter { it.id in selected }.map { it.id }, subtasks = list, rule = rule,
         )
     }
@@ -270,11 +276,13 @@ private fun Editor(
                     onClear = if (dueTime != null) ({ dueTime = null }) else null) { if (dueDate != null) picker = Picker.TIME }
                 Div()
                 Box {
-                    val passed = reminderAt != null && reminderAt!! <= now
-                    PropRow(Icons.Rounded.NotificationsNone, "Reminder", reminderAt?.let { formats.dateTime(it) + if (passed) " (passed)" else "" },
-                        onClear = if (reminderAt != null) ({ reminderAt = null }) else null) { menu = Menu.REMINDER }
+                    val passed = effectiveReminder != null && effectiveReminder <= now
+                    PropRow(Icons.Rounded.NotificationsNone, "Reminder",
+                        effectiveReminder?.let { (if (lead != null) ReminderLead.label(lead!!) else formats.dateTime(it)) + if (passed) " (passed)" else "" },
+                        onClear = if (effectiveReminder != null) ({ reminderAt = null; lead = null; reminderCleared = true }) else null) { menu = Menu.REMINDER }
                     ReminderMenu(menu == Menu.REMINDER, dueDate, dueTime, now, onDismiss = { menu = null },
-                        onPick = { reminderAt = it; menu = null }, onCustom = { menu = null; picker = Picker.REMINDER })
+                        onPick = { reminderAt = it; lead = null; menu = null }, onCustom = { menu = null; picker = Picker.REMINDER },
+                        lead = lead, onPickLead = { lead = it; reminderAt = null; menu = null })
                 }
                 Div()
                 PropRow(Icons.Rounded.Repeat, "Repeat", if (rule.repeats) RecurrenceEngine.describe(rule) else null, hint = "Does not repeat",
@@ -344,10 +352,13 @@ private fun Editor(
 
     when (picker) {
         Picker.DATE -> DatePickerModal(dueDate, onDismiss = { picker = null }) { dueDate = it }
-        Picker.TIME -> TimePickerModal(dueTime, formats.use24Hour, onDismiss = { picker = null }) { dueTime = it }
+        Picker.TIME -> TimePickerModal(dueTime, formats.use24Hour, onDismiss = { picker = null }) {
+            dueTime = it
+            if (lead == null && reminderAt == null && !reminderCleared && formats.reminderLead >= 0) lead = formats.reminderLead
+        }
         Picker.REMINDER -> {
             val initial = reminderAt ?: dueDate?.let { DateUtils.millisOf(LocalDate.ofEpochDay(it), dueTime ?: 9 * 60) }
-            DateTimePickerFlow(initial, formats.use24Hour, onDismiss = { picker = null }) { reminderAt = it; picker = null }
+            DateTimePickerFlow(initial, formats.use24Hour, onDismiss = { picker = null }) { reminderAt = it; lead = null; picker = null }
         }
         Picker.REPEAT -> RecurrenceDialog(rule, dueDate, weekStart, onDismiss = { picker = null }) { rule = it; picker = null }
         null -> Unit

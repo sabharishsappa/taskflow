@@ -264,22 +264,29 @@ def scroll_to(desc):
         if any(desc in n.get("content-desc", "") for n in nodes()): return True
         adb("shell", "input", "swipe", "540", "1700", "540", "700", "400"); time.sleep(1.2)
     return False
-scroll_to("Accent colour:")
+def settings_page(name):
+    to_tabs(); tap(text="Settings", required=False)
+    tap(desc="Back", required=False)  # in case a section page is still open
+    return tap(desc=name, required=False)
+settings_page("Notifications & reminders"); shot("25a_settings_notifications")
+tap(desc="Default reminder:", contains=True, required=False); shot("25a2_default_reminder_menu"); back()
+settings_page("Appearance"); shot("25d_settings_appearance")
 tap(desc="Accent colour:", contains=True, required=False)
 shot("25b_accent_menu"); tap(desc="Teal", required=False); time.sleep(1); shot("25c_accent_teal")
-for _ in range(6):
-    adb("shell", "input", "swipe", "540", "700", "540", "1900", "200")
-swipe_up(); shot("26_settings_backup")
-swipe_up(); shot("27_settings_excel")
-tap(text="Archived tasks", required=False); shot("28_archive"); back()
+tap(desc="View:", contains=True, required=False); tap(desc="Compact", required=False); time.sleep(1); shot("25e_compact_setting")
+tap(desc="Back", required=False)
+tap(text="Timeline"); time.sleep(1); shot("25f_timeline_compact")
+tap(text="Tasks"); time.sleep(1); shot("25g_tasks_compact")
+tap(text="Habits"); time.sleep(1); shot("25h_habits_compact")
+settings_page("Appearance"); tap(desc="View:", contains=True, required=False); tap(desc="Comfortable", required=False); time.sleep(1)
+settings_page("General"); shot("25i_settings_general")
+settings_page("Backup & restore"); shot("26_settings_backup")
+settings_page("Excel import & export"); shot("27_settings_excel")
+settings_page("Archived tasks"); shot("28_archive"); back()
 
 # Dark theme
-ensure_app()
-for _ in range(6):
-    adb("shell", "input", "swipe", "540", "700", "540", "1900", "200")
-time.sleep(1)
 found_dark = False
-if scroll_to("Theme:") and tap(desc="Theme:", contains=True, required=False):
+if settings_page("Appearance") and tap(desc="Theme:", contains=True, required=False):
     tap(desc="Dark", required=False); found_dark = True
 shot("29_settings_dark")
 tap(text="Timeline"); shot("30a_timeline_dark")

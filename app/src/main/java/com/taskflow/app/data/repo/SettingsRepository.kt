@@ -47,6 +47,9 @@ data class AppSettings(
     val showCompleted: Boolean = false,
     val samplesCleaned: Boolean = false,
     val accent: AccentColor = AccentColor.INDIGO,
+    /** Minutes before a timed task to remind by default; -1 means no reminder. */
+    val reminderLead: Int = 15,
+    val compact: Boolean = false,
     val habitsSeeded: Boolean = false,
     val excelFrequency: BackupFrequency = BackupFrequency.OFF,
     val excelFolder: String? = null,
@@ -77,6 +80,8 @@ class SettingsRepository(private val context: Context) {
         val agendaOn = booleanPreferencesKey("agenda_notification")
         val showDone = booleanPreferencesKey("show_completed")
         val accent = stringPreferencesKey("accent")
+        val reminderLead = intPreferencesKey("reminder_lead")
+        val compact = booleanPreferencesKey("compact_view")
         val samplesCleaned = booleanPreferencesKey("samples_cleaned")
         val habitsSeeded = booleanPreferencesKey("habits_seeded")
         val excelFreq = stringPreferencesKey("excel_frequency")
@@ -107,6 +112,8 @@ class SettingsRepository(private val context: Context) {
             agendaEnabled = p[K.agendaOn] ?: true,
             showCompleted = p[K.showDone] ?: false,
             accent = p.enum(K.accent, AccentColor.INDIGO),
+            reminderLead = p[K.reminderLead] ?: 15,
+            compact = p[K.compact] ?: false,
             samplesCleaned = p[K.samplesCleaned] ?: false,
             habitsSeeded = p[K.habitsSeeded] ?: false,
             excelFrequency = p.enum(K.excelFreq, BackupFrequency.OFF),
@@ -134,6 +141,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setAgenda(v: Boolean) = context.dataStore.edit { it[K.agendaOn] = v }
     suspend fun setShowCompleted(v: Boolean) = context.dataStore.edit { it[K.showDone] = v }
     suspend fun setAccent(v: AccentColor) = context.dataStore.edit { it[K.accent] = v.name }
+    suspend fun setReminderLead(v: Int) = context.dataStore.edit { it[K.reminderLead] = v }
+    suspend fun setCompact(v: Boolean) = context.dataStore.edit { it[K.compact] = v }
     suspend fun setSamplesCleaned() = context.dataStore.edit { it[K.samplesCleaned] = true }
     suspend fun setHabitsSeeded() = context.dataStore.edit { it[K.habitsSeeded] = true }
     suspend fun setExcelFrequency(v: BackupFrequency) = context.dataStore.edit { it[K.excelFreq] = v.name }

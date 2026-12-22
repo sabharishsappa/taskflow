@@ -166,7 +166,7 @@ fun LazyListScope.taskGroups(
                         onToggleSubtask = onToggleSubtask,
                     )
                 }
-                if (i < group.items.lastIndex) Spacer(Modifier.height(8.dp))
+                if (i < group.items.lastIndex) Spacer(Modifier.height(if (LocalFormats.current.compact) 4.dp else 8.dp))
             }
         }
         item(key = "s-${group.key}", contentType = "spacer") { Spacer(Modifier.height(20.dp)) }
@@ -271,6 +271,7 @@ private fun TaskRowLine(
     onToggle: () -> Unit, onClick: () -> Unit, onLongClick: () -> Unit, expanded: Boolean?, onExpand: () -> Unit,
 ) {
     val formats = LocalFormats.current
+    val compact = formats.compact
     val overdue = !checked && DateUtils.isOverdue(t)
     val danger = TaskflowColors.extended.danger
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -279,7 +280,7 @@ private fun TaskRowLine(
         Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(start = 6.dp, end = 14.dp, top = 12.dp, bottom = 12.dp)
+            .padding(start = 6.dp, end = 14.dp, top = if (compact) 4.dp else 12.dp, bottom = if (compact) 4.dp else 12.dp)
             .semantics { contentDescription = "Task ${t.title}" + if (overdue) ", overdue" else "" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -289,7 +290,7 @@ private fun TaskRowLine(
         )
         Column(Modifier.weight(1f).alpha(if (t.completed) 0.55f else 1f)) {
             Text(
-                t.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                t.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis,
                 textDecoration = if (checked) TextDecoration.LineThrough else null,
                 color = if (checked) muted else MaterialTheme.colorScheme.onSurface,
             )
@@ -298,7 +299,7 @@ private fun TaskRowLine(
             val reminderAhead = t.reminderAt != null && !t.completed && t.reminderAt > System.currentTimeMillis()
             val hasSubs = t.subtasks.isNotEmpty()
             if (due != null || reminderAhead || t.repeats || cats.isNotEmpty() || hasSubs || t.description.isNotBlank()) {
-                Spacer(Modifier.height(3.dp))
+                if (!compact) Spacer(Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (due != null) {
                         Text(
@@ -490,23 +491,27 @@ fun DateMenu(expanded: Boolean, onDismiss: () -> Unit, onPick: (Long?) -> Unit, 
 fun ReminderMenu(
     expanded: Boolean, dueDate: Long?, dueTime: Int?, now: Long,
     onDismiss: () -> Unit, onPick: (Long) -> Unit, onCustom: () -> Unit,
+    lead: Int? = null, onPickLead: ((Int) -> Unit)? = null,
 ) {
     val formats = LocalFormats.current
+    val timed = dueDate != null && dueTime != null
+    val leads = if (timed) com.taskflow.app.domain.ReminderLead.CHOICES
+        .map { it to com.taskflow.app.domain.ReminderLead.at(dueDate!!, dueTime!!, it) }.filter { it.second > now } else emptyList()
     val options = buildList {
-        if (dueDate != null && dueTime != null) {
-            val at = DateUtils.millisOf(LocalDate.ofEpochDay(dueDate), dueTime)
-            add("At due time" to at)
-            add("15 minutes before" to at - 15 * 60_000L)
-            add("1 hour before" to at - 60 * 60_000L)
-        }
-        if (dueDate != null) {
+        if (dueDate != null && !timed) {
             add("Morning of due date" to DateUtils.millisOf(LocalDate.ofEpochDay(dueDate), 9 * 60))
             add("Day before" to DateUtils.millisOf(LocalDate.ofEpochDay(dueDate - 1), 9 * 60))
         }
         add("In 1 hour" to now + 60 * 60_000L)
         add("Tomorrow morning" to DateUtils.millisOf(LocalDate.now().plusDays(1), 9 * 60))
     }.filter { it.second > now }.distinctBy { it.second }
-    DropdownMenu(expanded, onDismiss, shape = RoundedCornerShape(14.dp)) {
+    DropdownMenu(expanded, onDismiss, shape = RoundedCornerShape(14.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        leads.forEach { (m, at) ->
+            MenuRow(com.taskflow.app.domain.ReminderLead.label(m), trailing = formats.dateTime(at), selected = lead == m) {
+                if (onPickLead != null) onPickLead(m) else onPick(at)
+            }
+        }
+        if (leads.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 4.dp), thickness = 0.5.dp)
         options.forEach { (label, at) -> MenuRow(label, trailing = formats.dateTime(at)) { onPick(at) } }
         MenuRow("Pick date & time…") { onCustom() }
     }

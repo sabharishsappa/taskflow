@@ -6,7 +6,13 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /** Formats dates and times according to the user's preferences. */
-class Formats(datePattern: String, val use24Hour: Boolean) {
+class Formats(
+    datePattern: String, val use24Hour: Boolean,
+    /** Default reminder for a timed task, in minutes before it; -1 for none. */
+    val reminderLead: Int = 15,
+    /** Compact view: tighter rows with less detail. */
+    val compact: Boolean = false,
+) {
     private val dateFmt = runCatching { DateTimeFormatter.ofPattern(datePattern) }.getOrDefault(DateTimeFormatter.ofPattern("MMM d, yyyy"))
     private val timeFmt = DateTimeFormatter.ofPattern(if (use24Hour) "HH:mm" else "h:mm a")
     private val dayFmt = DateTimeFormatter.ofPattern("EEEE")

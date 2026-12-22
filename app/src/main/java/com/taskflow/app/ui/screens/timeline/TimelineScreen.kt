@@ -110,7 +110,7 @@ fun TimelineScreen(
                 Column(Modifier.weight(1f).padding(start = 2.dp)) {
                     Text("Timeline", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 28.sp, lineHeight = 34.sp))
                     Text(
-                        LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM")) + if (left > 0) " · $left left today" else " · all clear today",
+                        LocalDate.now().format(DateTimeFormatter.ofPattern("d MMMM, EEEE")) + if (left > 0) " · $left left today" else " · all clear today",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -118,15 +118,6 @@ fun TimelineScreen(
                     Icon(if (showDone) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, if (showDone) "Hide completed" else "Show completed")
                 }
             }
-        }
-        item(key = "hero") {
-            val all = remember(tasks, habits, prefs.tasksEnabled, prefs.habitsEnabled, today) {
-                TimelineLogic.build(tasks, habits, today, 1, prefs.tasksEnabled, prefs.habitsEnabled, includeDone = true).firstOrNull { it.day == today }?.entries.orEmpty()
-            }
-            val total = all.size
-            val doneCount = all.count { e -> e.task?.completed ?: e.habit?.doneOn(today) ?: false }
-            val overdueCount = days.firstOrNull { it.day == null }?.entries?.size ?: 0
-            TodayHero(doneCount, total, overdueCount)
         }
         if (days.all { it.entries.isEmpty() }) {
             item(key = "empty") { EmptyState(Icons.Rounded.WbSunny, "A clear runway", "Tasks with a date and your habits appear here in time order.") }
@@ -166,13 +157,14 @@ fun TimelineScreen(
 
 @Composable
 private fun DayHeader(day: Long?, today: Long, count: Int) {
-    val title = when (day) {
-        null -> "Overdue"
+    // The date leads; the relative day or weekday follows it.
+    val title = day?.let { LocalDate.ofEpochDay(it).format(DateTimeFormatter.ofPattern("d MMM")) } ?: "Overdue"
+    val sub = when (day) {
+        null -> null
         today -> "Today"
         today + 1 -> "Tomorrow"
         else -> LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofPattern("EEEE"))
     }
-    val sub = day?.let { LocalDate.ofEpochDay(it).format(DateTimeFormatter.ofPattern("d MMM")) }
     Row(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -196,6 +188,7 @@ private fun TimelineRow(
     onToggle: () -> Unit, onOpen: () -> Unit, onSnooze: (() -> Unit)?,
 ) {
     val formats = LocalFormats.current
+    val compact = formats.compact
     val t = e.task
     val h = e.habit
     val done = t?.completed ?: h!!.doneOn(day)
@@ -208,7 +201,7 @@ private fun TimelineRow(
     val rail = MaterialTheme.colorScheme.outlineVariant
     Row(modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 16.dp)) {
         // time column: the hour on top, AM/PM small below, so it stays narrow
-        Column(Modifier.width(TIME_COL).padding(top = 12.dp)) {
+        Column(Modifier.width(TIME_COL).padding(top = if (compact) 6.dp else 12.dp)) {
             val label = when {
                 showDay && t?.dueDate != null -> LocalDate.ofEpochDay(t.dueDate).format(DateTimeFormatter.ofPattern("d MMM"))
                 e.minutes != null -> formats.time(e.minutes)
@@ -219,29 +212,29 @@ private fun TimelineRow(
         // rail
         Box(Modifier.width(14.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.width(2.dp).height(18.dp).background(if (first) Color.Transparent else rail))
+                Box(Modifier.width(2.dp).height(if (compact) 12.dp else 18.dp).background(if (first) Color.Transparent else rail))
                 Box(Modifier.size(10.dp).clip(CircleShape).background(if (done) color.copy(alpha = 0.4f) else color))
                 Box(Modifier.width(2.dp).weight(1f).background(if (last) Color.Transparent else rail))
             }
         }
         Spacer(Modifier.width(8.dp))
         // card, swipe right to complete, left to move to tomorrow
-        TimelineSwipe(Modifier.weight(1f).padding(vertical = 4.dp), canComplete = (t != null || day == today), done = done, onComplete = onToggle, onSnooze = onSnooze) {
+        TimelineSwipe(Modifier.weight(1f).padding(vertical = if (compact) 2.dp else 4.dp), canComplete = (t != null || day == today), done = done, onComplete = onToggle, onSnooze = onSnooze) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
-                .clickable(onClick = onOpen).padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp).alpha(if (done) 0.55f else 1f)
+                .clickable(onClick = onOpen).padding(start = 14.dp, end = 8.dp, top = if (compact) 3.dp else 10.dp, bottom = if (compact) 3.dp else 10.dp).alpha(if (done) 0.55f else 1f)
                 .semantics { contentDescription = (if (t != null) "Task " else "Habit ") + (t?.title ?: h!!.name) },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (h != null) {
-                Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                    Text(h.icon, fontSize = 17.sp)
+                Box(Modifier.size(if (compact) 26.dp else 34.dp).clip(RoundedCornerShape(if (compact) 8.dp else 10.dp)).background(color.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                    Text(h.icon, fontSize = if (compact) 14.sp else 17.sp)
                 }
                 Spacer(Modifier.width(10.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    t?.title ?: h!!.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    t?.title ?: h!!.name, style = MaterialTheme.typography.bodyLarge, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis,
                     textDecoration = if (done) TextDecoration.LineThrough else null,
                 )
                 val meta = buildList {
@@ -249,13 +242,11 @@ private fun TimelineRow(
                         if (overdue) add("Overdue")
                         t.categories.firstOrNull()?.let { add(it.name) }
                         if (t.subtasks.isNotEmpty()) add("${t.subtaskDone}/${t.subtasks.size} subtasks")
-                        if (t.repeats) add("Repeats")
                     } else if (h != null) {
-                        add("Habit")
-                        if (h.target > 1) add("${h.countOn(day)}/${h.target}")
+                        if (h.target > 1) add("${h.countOn(day)} of ${h.target}")
                     }
                 }.joinToString(" · ")
-                if (meta.isNotEmpty()) {
+                if (meta.isNotEmpty() && !compact) {
                     Text(
                         meta, style = MaterialTheme.typography.bodySmall, maxLines = 1,
                         color = if (overdue) TaskflowColors.extended.danger else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -332,39 +323,4 @@ private fun TimelineSwipe(
             }
         },
     ) { content() }
-}
-
-/** The summary card at the top of the timeline: today's progress, in the accent colour. */
-@Composable
-private fun TodayHero(done: Int, total: Int, overdue: Int) {
-    val p = MaterialTheme.colorScheme.primary
-    val progress by androidx.compose.animation.core.animateFloatAsState(if (total == 0) 0f else done.toFloat() / total, label = "progress")
-    Column(
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp))
-            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(p, p.copy(alpha = 0.78f).compositeOver(Color(0xFF101225)))))
-            .padding(horizontal = 20.dp, vertical = 18.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "Today, $done of $total done" + if (overdue > 0) ", $overdue overdue" else "" },
-    ) {
-        Text("TODAY", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.75f), fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text("$done", style = MaterialTheme.typography.displaySmall, color = Color.White, fontWeight = FontWeight.Bold)
-            Text(" / $total done", style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.8f), modifier = Modifier.padding(bottom = 5.dp))
-            Spacer(Modifier.weight(1f))
-            if (overdue > 0) {
-                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 10.dp, vertical = 5.dp)) {
-                    Text("$overdue overdue", style = MaterialTheme.typography.labelMedium, color = Color.White, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f))) {
-            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(Color.White))
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            when { total == 0 -> "Nothing planned for today"; done == total -> "All done. Enjoy the rest of your day"; else -> "${total - done} still to go" },
-            style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f),
-        )
-    }
 }
