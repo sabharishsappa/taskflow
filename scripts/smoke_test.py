@@ -80,6 +80,15 @@ def back():
     adb("shell", "input", "keyevent", "4"); time.sleep(1)
     ensure_app()
 
+def to_tabs():
+    """Back out of sheets, dialogs and pages until the tab bar shows."""
+    for _ in range(4):
+        ns = nodes()
+        if any(n.get("text") == "Settings" for n in ns) and not any(n.get("text") in ("New task", "New habit", "Filters") for n in ns):
+            return
+        adb("shell", "input", "keyevent", "4"); time.sleep(1)
+    ensure_app()
+
 def swipe_up():
     adb("shell", "input", "swipe", "540", "1800", "540", "700", "350"); time.sleep(1)
 
@@ -184,13 +193,13 @@ tap(desc="Category filter", contains=True); tap(text="Clear"); tap(text="Done")
 tap(desc="Priority filter", contains=True); tap(text="Clear"); tap(text="Done")
 tap(desc="Sort and views"); shot("08b_sort_menu"); tap(text="Save current view…"); time.sleep(0.5)
 tap(text="Name, e.g. Work this week", required=False)
-adb("shell", "input", "text", "Work%sand%smoney"); time.sleep(0.5)
+adb("shell", "input", "text", "Work%sand%smoney"); time.sleep(2)
 tap(text="Save"); shot("09_saved_view")
 shot("10_filters_cleared")
 
 # Quick add
 tap(desc="Add task"); shot("11_quick_add")
-adb("shell", "input", "text", "Prepare%sweekly%sreview"); time.sleep(0.5)
+adb("shell", "input", "text", "Prepare%sweekly%sreview"); time.sleep(2)
 back()  # hide keyboard
 tap(desc="Date"); shot("12a_date_menu"); tap(text="Tomorrow")
 tap(desc="Time"); shot("12e_time_wheel"); tap(text="OK")
@@ -201,7 +210,7 @@ tap(desc="Ends:", contains=True); tap(desc="After a number of times"); shot("12d
 tap(desc="Priority"); tap(text="Urgent")
 tap(desc="Category"); tap(desc="Work"); tap(text="Done")
 shot("13_quick_add_filled")
-tap(text="Add task"); back(); shot("14_after_add")
+tap(text="Add task"); to_tabs(); shot("14_after_add")
 
 # Complete with undo
 tap(desc="Mark as completed"); shot("15_completed_with_undo")
@@ -230,7 +239,7 @@ tap(text="This occurrence", required=False); shot("19b_after_delete_occurrence")
 tap(text="Undo", required=False)
 
 # Habits and insights
-ensure_app()
+to_tabs()
 tap(text="Habits"); shot("20a_habits")
 tap(desc="Check in", contains=True); shot("20b_habit_checked")
 tap(desc=" on ", contains=True, index=3, required=False); shot("20c_habit_history_tap")
@@ -238,7 +247,7 @@ tap(desc="Add habit"); shot("20d_habit_editor"); back(); back()
 tap(desc="Insights"); shot("20e_insights"); swipe_up(); shot("20f_insights_more"); back()
 
 # Calendar (from the menu)
-ensure_app()
+to_tabs()
 tap(text="Tasks"); tap(desc="Menu"); tap(desc="Menu Calendar"); shot("20_calendar")
 tap(desc="Next month"); shot("21_calendar_next_month"); tap(text="Today", required=False)
 
@@ -248,6 +257,7 @@ tap(desc="Menu"); tap(text="Manage"); shot("23_categories")
 tap(desc="New category"); shot("24_new_category"); back(); back()
 
 # Settings, archive, Excel and backup entry points
+to_tabs()
 tap(text="Settings"); shot("25_settings")
 for _ in range(3):
     if tap(desc="Accent colour:", contains=True, required=False): break

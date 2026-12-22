@@ -125,14 +125,14 @@ private fun FieldRow(
             }
             Spacer(Modifier.width(14.dp))
         }
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else muted)
+        Column(Modifier.weight(1f).widthIn(min = 64.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, color = if (enabled) MaterialTheme.colorScheme.onSurface else muted)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = muted)
         }
         Row(
             Modifier.padding(start = 10.dp).clip(RoundedCornerShape(10.dp))
                 .background(if (open) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp).widthIn(max = 190.dp),
+                .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp).widthIn(max = 190.dp).weight(1f, fill = false),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (dot != null) { Box(Modifier.size(8.dp).clip(CircleShape).background(dot)); Spacer(Modifier.width(6.dp)) }

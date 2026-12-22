@@ -107,12 +107,13 @@ fun TimePickerModal(initialMinutes: Int?, is24Hour: Boolean, onDismiss: () -> Un
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(9 * 60 to "Morning", 13 * 60 to "Afternoon", 18 * 60 to "Evening", 21 * 60 to "Night").forEach { (mins, label) ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(9 * 60 to "Morning", 13 * 60 to "Noon", 18 * 60 to "Evening", 21 * 60 to "Night").forEach { (mins, label) ->
                         Box(
-                            Modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .clickable { hour = mins / 60; minute = mins % 60 }.padding(horizontal = 10.dp, vertical = 7.dp),
-                        ) { Text(label, style = MaterialTheme.typography.labelMedium) }
+                            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable { hour = mins / 60; minute = mins % 60 }.padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) }
                     }
                 }
             }
