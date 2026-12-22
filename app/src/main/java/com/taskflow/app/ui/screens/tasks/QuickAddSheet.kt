@@ -79,9 +79,13 @@ import com.taskflow.app.ui.components.color
 import com.taskflow.app.ui.screens.detail.RecurrenceDialog
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
+import com.taskflow.app.ui.components.Choice
+import com.taskflow.app.ui.components.ChoiceMenu
+import androidx.compose.material.icons.automirrored.rounded.Label
+import com.taskflow.app.ui.components.asColor
 import java.time.LocalDate
 
-private enum class Menu { DATE, REMINDER, REPEAT, PRIORITY }
+private enum class Menu { DATE, REMINDER, REPEAT, PRIORITY, CATEGORY }
 private enum class Picker { DATE, TIME, REMINDER, REPEAT }
 
 /**
@@ -185,8 +189,25 @@ fun QuickAddSheet(
                             listOf(Recurrence.DAILY, Recurrence.WEEKLY, Recurrence.MONTHLY, Recurrence.YEARLY).forEach { r ->
                                 MenuRow(r.label, selected = rule == RecurrenceRule(r)) { rule = RecurrenceRule(r); menu = null }
                             }
+                            val monFri = setOf(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.TUESDAY, java.time.DayOfWeek.WEDNESDAY, java.time.DayOfWeek.THURSDAY, java.time.DayOfWeek.FRIDAY)
+                            MenuRow("Weekdays (Mon–Fri)", selected = rule == RecurrenceRule(Recurrence.WEEKLY, weekdays = monFri)) {
+                                rule = RecurrenceRule(Recurrence.WEEKLY, weekdays = monFri); menu = null
+                            }
+                            MenuRow("On chosen days…") { menu = null; picker = Picker.REPEAT }
                             MenuRow("Custom…") { menu = null; picker = Picker.REPEAT }
                         }
+                    }
+                    if (categories.isNotEmpty()) Box {
+                        val picked = categories.filter { it.id in selected }
+                        PropertyPill(
+                            Icons.AutoMirrored.Rounded.Label,
+                            when (picked.size) { 0 -> "Category"; 1 -> picked[0].name; else -> "${picked[0].name} +${picked.size - 1}" },
+                            active = picked.isNotEmpty(), tint = picked.singleOrNull()?.color?.asColor(),
+                            onClear = if (picked.isNotEmpty()) ({ selected = emptySet() }) else null,
+                        ) { menu = Menu.CATEGORY }
+                        ChoiceMenu(
+                            menu == Menu.CATEGORY, { menu = null }, categories.map { Choice(it.id, it.name, color = it.color.asColor()) }, selected, multi = true,
+                        ) { id -> selected = if (id in selected) selected - id else selected + id }
                     }
                     Box {
                         PropertyPill(
@@ -197,15 +218,6 @@ fun QuickAddSheet(
                             Priority.entries.reversed().forEach { p ->
                                 MenuRow(p.label, selected = priority == p, leading = Icons.Rounded.Flag, color = p.color()) { priority = p; menu = null }
                             }
-                        }
-                    }
-                }
-                if (categories.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        categories.forEach { c ->
-                            val on = c.id in selected
-                            CategoryChip(c, on) { selected = if (on) selected - c.id else selected + c.id }
                         }
                     }
                 }

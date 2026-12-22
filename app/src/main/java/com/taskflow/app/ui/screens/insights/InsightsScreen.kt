@@ -1,5 +1,8 @@
 package com.taskflow.app.ui.screens.insights
 
+import androidx.compose.material.icons.rounded.DateRange
+import com.taskflow.app.ui.components.SelectRow
+import com.taskflow.app.ui.components.Choice
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -93,7 +96,11 @@ fun InsightsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                 Text("Insights", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 28.sp, lineHeight = 34.sp))
             }
         }
-        item { SimpleToggle(RANGES.map { "$it days" }, rangeIdx) { rangeIdx = it } }
+        item {
+            Box(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface)) {
+                SelectRow(Icons.Rounded.DateRange, "Period", RANGES.mapIndexed { i, d -> Choice(i, "Last $d days") }, rangeIdx, { rangeIdx = it })
+            }
+        }
 
         if (prefs.habitsEnabled && active.isNotEmpty()) {
             item { ConsistencyCard(consistency, habitStats.values.sumOf { it.done }, habitStats.values.sumOf { it.expected }, days) }

@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.taskflow.app.domain.ThemeMode
+import com.taskflow.app.domain.AccentColor
+import androidx.compose.runtime.remember
 
 /** Design tokens: refined indigo accent on neutral, low-chroma surfaces. */
 private val Indigo = Color(0xFF4F5BD5)
@@ -105,7 +107,12 @@ val LocalExtendedColors = staticCompositionLocalOf {
     ExtendedColors(Color(0xFF10B981), Color(0xFFF59E0B), Color(0xFFEF4444), Color(0xFF3B82F6), Color(0xFFE8EAEF), false)
 }
 
-private val base = FontFamily.SansSerif
+private val base = FontFamily(
+    androidx.compose.ui.text.font.Font(com.taskflow.app.R.font.inter_regular, FontWeight.Normal),
+    androidx.compose.ui.text.font.Font(com.taskflow.app.R.font.inter_medium, FontWeight.Medium),
+    androidx.compose.ui.text.font.Font(com.taskflow.app.R.font.inter_semibold, FontWeight.SemiBold),
+    androidx.compose.ui.text.font.Font(com.taskflow.app.R.font.inter_bold, FontWeight.Bold),
+)
 val TaskflowTypography = Typography(
     displaySmall = TextStyle(fontFamily = base, fontWeight = FontWeight.SemiBold, fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-0.6).sp),
     headlineLarge = TextStyle(fontFamily = base, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-0.8).sp),
@@ -140,14 +147,27 @@ object Spacing {
     val screen = 20.dp
 }
 
+/** Swaps the accent colour into a scheme, deriving soft container tones from it. */
+private fun withAccent(base: ColorScheme, accent: AccentColor, dark: Boolean): ColorScheme {
+    val p = Color(if (dark) accent.dark else accent.light)
+    fun mix(a: Color, b: Color, t: Float) = Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, 1f)
+    return if (dark) base.copy(
+        primary = p, onPrimary = mix(p, Color.Black, 0.82f), primaryContainer = mix(base.surface, p, 0.30f), onPrimaryContainer = mix(p, Color.White, 0.75f),
+        surfaceTint = p, inversePrimary = mix(p, Color.Black, 0.3f),
+    ) else base.copy(
+        primary = p, onPrimary = Color.White, primaryContainer = mix(Color.White, p, 0.13f), onPrimaryContainer = mix(p, Color.Black, 0.55f),
+        surfaceTint = p, inversePrimary = mix(p, Color.White, 0.4f),
+    )
+}
+
 @Composable
-fun TaskflowTheme(mode: ThemeMode, content: @Composable () -> Unit) {
+fun TaskflowTheme(mode: ThemeMode, accent: AccentColor = AccentColor.INDIGO, content: @Composable () -> Unit) {
     val dark = when (mode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val colors: ColorScheme = if (dark) DarkColors else LightColors
+    val colors: ColorScheme = remember(dark, accent) { withAccent(if (dark) DarkColors else LightColors, accent, dark) }
     val extended = if (dark) ExtendedColors(Color(0xFF34D399), Color(0xFFFBBF24), Color(0xFFF87171), Color(0xFF60A5FA), Color(0xFF23262E), true)
     else ExtendedColors(Color(0xFF10B981), Color(0xFFF59E0B), Color(0xFFEF4444), Color(0xFF3B82F6), Color(0xFFE9EBF0), false)
 

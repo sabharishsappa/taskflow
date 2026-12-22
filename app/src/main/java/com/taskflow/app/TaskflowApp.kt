@@ -44,14 +44,25 @@ class TaskflowApp : Application() {
         }
         container.appScope.launch {
             val freshInstall = !container.settings.current().seeded
+            // Example tasks and habits are for the test build only: the real app starts clean, with just the default lists.
+            val examples = com.taskflow.app.BuildConfig.DEBUG
             if (freshInstall) {
-                container.repository.seedIfEmpty()
+                if (examples) container.repository.seedIfEmpty() else container.repository.seedCategoriesIfEmpty()
                 container.settings.setSeeded()
             }
-            // Example habits only on a fresh install, so an upgrade never adds made-up history to real data.
             if (!container.settings.current().habitsSeeded) {
-                if (freshInstall) container.habits.seedIfEmpty()
+                if (freshInstall && examples) container.habits.seedIfEmpty()
                 container.settings.setHabitsSeeded()
+            }
+            // Earlier versions added examples to every install. Take them out once, after a safety backup.
+            if (!examples && !container.settings.current().samplesCleaned) {
+                if (!freshInstall) runCatching {
+                    if (container.backups.runAutomaticBackup().isSuccess) {
+                        container.repository.removeSampleTasks()
+                        container.habits.removeSampleHabits()
+                    }
+                }
+                container.settings.setSamplesCleaned()
             }
             container.scheduler.rescheduleAll()
             runCatching { AutoBackupWorker.schedule(this@TaskflowApp, container.settings.current().backupFrequency) }

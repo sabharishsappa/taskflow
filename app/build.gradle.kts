@@ -14,8 +14,8 @@ android {
         applicationId = "com.taskflow.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "5.2.0"
+        versionCode = 9
+        versionName = "6.0.0"
         vectorDrawables { useSupportLibrary = true }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

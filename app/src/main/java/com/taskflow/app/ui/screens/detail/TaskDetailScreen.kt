@@ -101,6 +101,12 @@ import com.taskflow.app.ui.screens.categories.CategoryEditorDialog
 import com.taskflow.app.ui.state.MainViewModel
 import com.taskflow.app.ui.theme.TaskflowColors
 import java.time.DayOfWeek
+import com.taskflow.app.ui.components.Choice
+import com.taskflow.app.ui.components.SelectRow
+import com.taskflow.app.ui.components.MultiSelectRow
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.automirrored.rounded.Label
+import com.taskflow.app.ui.components.asColor
 import java.time.LocalDate
 
 private class SubEdit(val key: Long, val id: Long?, title: String, done: Boolean) {
@@ -250,20 +256,6 @@ private fun Editor(
                 }
             }
 
-            Section("Status") {
-                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TaskStatus.editable.forEach { s ->
-                        Box(Modifier.weight(1f)) {
-                            SegmentButton(s.label, status == s || (s == TaskStatus.COMPLETED && status == TaskStatus.CANCELLED)) { status = s }
-                        }
-                    }
-                }
-                if (status == TaskStatus.CANCELLED) Text(
-                    "This occurrence was skipped.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, bottom = 12.dp),
-                )
-            }
-
             Section("Schedule") {
                 Box {
                     PropRow(Icons.Rounded.Event, "Due date", dueDate?.let { formats.date(it, relative = false) },
@@ -289,24 +281,21 @@ private fun Editor(
                     onClear = if (rule.repeats) ({ rule = RecurrenceRule.NONE }) else null) { picker = Picker.REPEAT }
             }
 
-            Section("Priority") {
-                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Priority.entries.forEach { p ->
-                        Box(Modifier.weight(1f)) { SegmentButton(p.label, priority == p, p.color()) { priority = p } }
-                    }
-                }
-            }
-
-            Section("Categories") {
-                FlowRow(
-                    Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    categories.forEach { c ->
-                        val on = c.id in selected
-                        CategoryChip(c, on) { selected = if (on) selected - c.id else selected + c.id }
-                    }
-                    ChoiceChip("+ New", false) { newCategory = true }
-                }
+            Section("Details") {
+                SelectRow(
+                    Icons.Rounded.TaskAlt, "Status",
+                    TaskStatus.editable.map { Choice(it, it.label) }, if (status == TaskStatus.CANCELLED) TaskStatus.COMPLETED else status, { status = it },
+                    subtitle = if (status == TaskStatus.CANCELLED) "This occurrence was skipped" else null,
+                )
+                Div()
+                SelectRow(Icons.Rounded.Flag, "Priority", Priority.entries.reversed().map { Choice(it, it.label, color = it.color()) }, priority, { priority = it })
+                Div()
+                MultiSelectRow(
+                    Icons.AutoMirrored.Rounded.Label, "Categories", categories.map { Choice(it.id, it.name, color = it.color.asColor()) }, selected,
+                    onToggle = { id -> selected = if (id in selected) selected - id else selected + id },
+                    onClear = { selected = emptySet() },
+                    extra = { close -> MenuRow("New category…", leading = Icons.Rounded.Add) { close(); newCategory = true } },
+                )
             }
 
             Section(if (subs.isEmpty()) "Subtasks" else "Subtasks · ${subs.count { it.done }}/${subs.size}") {
@@ -409,7 +398,7 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Div(start: androidx.compose.ui.unit.Dp = 52.dp) =
+private fun Div(start: androidx.compose.ui.unit.Dp = 64.dp) =
     HorizontalDivider(Modifier.padding(start = start), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
@@ -420,11 +409,14 @@ private fun PropRow(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(start = 16.dp, end = 6.dp)
-            .height(52.dp).semantics { contentDescription = "$label: ${value ?: hint}" },
+            .height(56.dp).semantics { contentDescription = "$label: ${value ?: hint}" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = if (danger) TaskflowColors.extended.danger else muted, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(16.dp))
+        val tint = if (danger) TaskflowColors.extended.danger else MaterialTheme.colorScheme.primary
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp))
+        }
+        Spacer(Modifier.width(14.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else muted)
         Spacer(Modifier.weight(1f))
         Text(

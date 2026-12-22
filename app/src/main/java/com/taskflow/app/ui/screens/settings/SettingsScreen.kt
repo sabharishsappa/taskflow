@@ -89,6 +89,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.taskflow.app.BuildConfig
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.rounded.Palette
+import com.taskflow.app.domain.AccentColor
+import com.taskflow.app.ui.components.SelectRow
+import com.taskflow.app.ui.components.Choice
 import com.taskflow.app.backup.RestoreMode
 import com.taskflow.app.data.repo.AppSettings
 import com.taskflow.app.data.repo.BackupFrequency
@@ -188,9 +193,9 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
                     ) { viewModel.setAgenda(it) }
                     Divider()
                     SwitchRow(
-                        Icons.Rounded.DoneAll, "Show completed in timeline",
-                        "Keep finished tasks and habits visible, on the phone and on the web", prefs.timelineShowCompleted,
-                    ) { viewModel.setTimelineShowCompleted(it) }
+                        Icons.Rounded.DoneAll, "Show completed tasks",
+                        "Keep finished tasks and habits in lists, the timeline, the calendar and the web. Off keeps lists clean.", prefs.showCompleted,
+                    ) { viewModel.setShowCompleted(it) }
                     Divider()
                     NavRow(Icons.Rounded.VolumeUp, "Reminder sound", soundName) {
                         pickSound.launch(
@@ -238,7 +243,7 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
                                 pin = com.taskflow.app.web.WebAccessService.newPin(context)
                                 com.taskflow.app.web.WebAccessService.stop(context); com.taskflow.app.web.WebAccessService.start(context)
                             },
-                            modifier = Modifier.padding(start = 48.dp),
+                            modifier = Modifier.padding(start = 56.dp),
                         ) { Text("Make a new PIN") }
                     }
                     webError?.let { Divider(); InfoRow(Icons.Rounded.Link, "Couldn't start web access", it) }
@@ -246,20 +251,20 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
             }
             item {
                 Group("Appearance") {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) { RowIcon(Icons.Rounded.DarkMode); Text("Theme", style = MaterialTheme.typography.bodyLarge) }
-                        Spacer(Modifier.height(10.dp))
-                        SimpleToggle(ThemeMode.entries.map { it.label }, ThemeMode.entries.indexOf(prefs.themeMode)) { viewModel.setTheme(ThemeMode.entries[it]) }
-                    }
+                    SelectRow(Icons.Rounded.DarkMode, "Theme", ThemeMode.entries.map { Choice(it, it.label) }, prefs.themeMode, { viewModel.setTheme(it) })
+                    Divider()
+                    SelectRow(
+                        Icons.Rounded.Palette, "Accent colour", AccentColor.entries.map { Choice(it, it.label, color = androidx.compose.ui.graphics.Color(if (TaskflowColors.extended.isDark) it.dark else it.light)) },
+                        prefs.accent, { viewModel.setAccent(it) },
+                    )
                     Divider()
                     SwitchRow(Icons.Rounded.AccessTime, "24-hour time", formats.time(17 * 60 + 30), prefs.use24Hour) { viewModel.setUse24Hour(it) }
                     Divider()
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) { RowIcon(Icons.Rounded.CalendarViewWeek); Text("Week starts on", style = MaterialTheme.typography.bodyLarge) }
-                        Spacer(Modifier.height(10.dp))
-                        val days = listOf(DayOfWeek.MONDAY, DayOfWeek.SUNDAY, DayOfWeek.SATURDAY)
-                        SimpleToggle(days.map { it.name.lowercase().replaceFirstChar(Char::uppercase) }, days.indexOf(prefs.weekStart).coerceAtLeast(0)) { viewModel.setWeekStart(days[it]) }
-                    }
+                    SelectRow(
+                        Icons.Rounded.CalendarViewWeek, "Week starts on",
+                        listOf(DayOfWeek.MONDAY, DayOfWeek.SUNDAY, DayOfWeek.SATURDAY).map { Choice(it, it.name.lowercase().replaceFirstChar(Char::uppercase)) },
+                        prefs.weekStart, { viewModel.setWeekStart(it) },
+                    )
                 }
             }
             item {
@@ -280,21 +285,10 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
                         InfoRow(Icons.Rounded.CheckCircle, "Reminders are ready", "Notifications arrive on time with Complete, Snooze and Delete.", TaskflowColors.extended.success)
                         Divider()
                     }
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RowIcon(Icons.Rounded.Snooze)
-                            Column {
-                                Text("Default snooze", style = MaterialTheme.typography.bodyLarge)
-                                Text("The Snooze button also offers 30 min, 1 hour, tomorrow or a custom time.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 40.dp)) {
-                            AppSettings.SNOOZE_CHOICES.forEach { m ->
-                                ChoiceChip(if (m < 60) "$m min" else "${m / 60} h", prefs.snoozeMinutes == m) { viewModel.setSnooze(m) }
-                            }
-                        }
-                    }
+                    SelectRow(
+                        Icons.Rounded.Snooze, "Default snooze", AppSettings.SNOOZE_CHOICES.map { m -> Choice(m, if (m < 60) "$m minutes" else "${m / 60} hour") },
+                        prefs.snoozeMinutes, { viewModel.setSnooze(it) }, subtitle = "Snooze also offers 30 min, 1 hour, tomorrow or a custom time",
+                    )
                 }
             }
             item {
@@ -303,26 +297,17 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
                     Divider()
                     NavRow(Icons.Rounded.Restore, "Restore from file", "Pick a backup from this or another device") { restoreFile.launch(arrayOf("application/json", "application/octet-stream", "*/*")) }
                     Divider()
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RowIcon(Icons.Rounded.Schedule)
-                            Column {
-                                Text("Automatic backups", style = MaterialTheme.typography.bodyLarge)
-                                Text("Keeps the 10 most recent. Runs in the background when the battery isn't low.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 40.dp)) {
-                            BackupFrequency.entries.forEach { f -> ChoiceChip(f.label, prefs.backupFrequency == f) { viewModel.setBackupFrequency(f, context) } }
-                        }
-                    }
+                    SelectRow(
+                        Icons.Rounded.Schedule, "Automatic backups", BackupFrequency.entries.map { Choice(it, it.label) }, prefs.backupFrequency,
+                        { viewModel.setBackupFrequency(it, context) }, subtitle = "Keeps the 10 most recent",
+                    )
                     Divider()
                     NavRow(
                         Icons.Rounded.Folder, "Backup location",
                         prefs.backupFolder?.let { folderName(it) } ?: "App storage on this device. Tap to choose a folder (e.g. SD card or Downloads).",
                     ) { pickFolder.launch(null) }
                     if (prefs.backupFolder != null) {
-                        TextButton(onClick = { viewModel.setBackupFolder(null) }, modifier = Modifier.padding(start = 48.dp)) { Text("Use app storage instead") }
+                        TextButton(onClick = { viewModel.setBackupFolder(null) }, modifier = Modifier.padding(start = 56.dp)) { Text("Use app storage instead") }
                     }
                     Divider()
                     NavRow(
@@ -330,7 +315,7 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
                         prefs.lastBackupAt?.let { "Last backup ${formats.dateTime(it)}: ${prefs.lastBackupMessage ?: ""}" } ?: "No automatic backup yet",
                     ) { chooseAuto = true }
                     if (prefs.backupFrequency != BackupFrequency.OFF) {
-                        TextButton(onClick = viewModel::backupNow, modifier = Modifier.padding(start = 48.dp)) { Text("Run automatic backup now") }
+                        TextButton(onClick = viewModel::backupNow, modifier = Modifier.padding(start = 56.dp)) { Text("Run automatic backup now") }
                     }
                 }
             }
@@ -342,33 +327,24 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenArchive: () -> Unit, onOpenIm
                     Divider()
                     NavRow(Icons.Rounded.TableChart, "Download sample template", "Example rows plus a sheet explaining every column") { templateFile.launch("taskflow-template.xlsx") }
                     Divider()
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RowIcon(Icons.Rounded.Schedule)
-                            Column {
-                                Text("Automatic Excel export", style = MaterialTheme.typography.bodyLarge)
-                                Text("Saves all tasks as a new .xlsx file on a schedule. Keeps the 10 most recent.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 40.dp)) {
-                            BackupFrequency.entries.forEach { f -> ChoiceChip(f.label, prefs.excelFrequency == f) { viewModel.setExcelFrequency(f, context) } }
-                        }
-                    }
+                    SelectRow(
+                        Icons.Rounded.Schedule, "Automatic Excel export", BackupFrequency.entries.map { Choice(it, it.label) }, prefs.excelFrequency,
+                        { viewModel.setExcelFrequency(it, context) }, subtitle = "Saves a new .xlsx on a schedule, keeps 10",
+                    )
                     Divider()
                     NavRow(
                         Icons.Rounded.Folder, "Export location",
                         prefs.excelFolder?.let { folderName(it) } ?: "Downloads/Taskflow. Tap to choose another folder.",
                     ) { pickExcelFolder.launch(null) }
                     if (prefs.excelFolder != null) {
-                        TextButton(onClick = { viewModel.setExcelFolder(null) }, modifier = Modifier.padding(start = 48.dp)) { Text("Use Downloads/Taskflow instead") }
+                        TextButton(onClick = { viewModel.setExcelFolder(null) }, modifier = Modifier.padding(start = 56.dp)) { Text("Use Downloads/Taskflow instead") }
                     }
                     Divider()
                     NavRow(
                         Icons.Rounded.History, "Last automatic export",
                         prefs.lastExcelAt?.let { "${formats.dateTime(it)}: ${prefs.lastExcelMessage ?: ""}" } ?: "None yet",
                     ) { viewModel.excelExportNow() }
-                    TextButton(onClick = viewModel::excelExportNow, modifier = Modifier.padding(start = 48.dp)) { Text("Run export now") }
+                    TextButton(onClick = viewModel::excelExportNow, modifier = Modifier.padding(start = 56.dp)) { Text("Run export now") }
                 }
             }
             if (prefs.tasksEnabled) item {
@@ -490,11 +466,14 @@ private fun Group(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Divider() = HorizontalDivider(Modifier.padding(start = 56.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+private fun Divider() = HorizontalDivider(Modifier.padding(start = 64.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
-private fun RowIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    Box(Modifier.width(40.dp), contentAlignment = Alignment.CenterStart) { Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp)) }
+private fun RowIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.primary) {
+    Box(Modifier.size(34.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp))
+    }
+    Spacer(Modifier.width(14.dp))
 }
 
 @Composable
@@ -528,7 +507,7 @@ private fun SwitchRow(icon: ImageVector, title: String, subtitle: String?, check
 }
 
 @Composable
-private fun InfoRow(icon: ImageVector, title: String, message: String, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+private fun InfoRow(icon: ImageVector, title: String, message: String, tint: Color = MaterialTheme.colorScheme.primary) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         RowIcon(icon, tint)
         Column(Modifier.weight(1f)) {

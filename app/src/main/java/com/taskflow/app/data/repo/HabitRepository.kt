@@ -110,6 +110,17 @@ class HabitRepository(private val db: AppDatabase, private val scheduler: Remind
         listOf(water, read, walk, gym).forEach { scheduler.rescheduleHabit(it) }
     }
 
+    /** Removes the example habits a first run used to add (matched on name, icon and colour together). */
+    suspend fun removeSampleHabits(): Int {
+        val samples = setOf(
+            Triple("Drink water", "💧", 0xFF3E8ED0), Triple("Read 20 minutes", "📖", 0xFF8A63D2),
+            Triple("Morning walk", "🚶", 0xFF2E9E6B), Triple("Workout", "🏋️", 0xFFE0954F),
+        )
+        val doomed = current().filter { Triple(it.name, it.icon, it.color) in samples }
+        doomed.forEach { delete(it.id) }
+        return doomed.size
+    }
+
     companion object {
         fun HabitEntity.toHabit(log: Map<Long, Int>) = Habit(
             id, uuid, name, icon, color, HabitSchedule.decode(schedule), target, reminderMinutes, archived, position, createdAt, log,

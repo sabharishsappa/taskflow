@@ -26,10 +26,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +37,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import com.taskflow.app.domain.DateUtils
 import java.time.DayOfWeek
 import java.time.Instant
@@ -61,17 +76,83 @@ fun DatePickerModal(initial: Long?, onDismiss: () -> Unit, onPick: (Long) -> Uni
     ) { DatePicker(state, showModeToggle = true) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Time of day on three scroll wheels (hour, minute, AM/PM), so any minute can be chosen, not only steps of five.
+ */
 @Composable
 fun TimePickerModal(initialMinutes: Int?, is24Hour: Boolean, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
     val m = initialMinutes ?: (9 * 60)
-    val state = rememberTimePickerState(m / 60, m % 60, is24Hour)
+    var hour by remember { mutableStateOf(m / 60) }
+    var minute by remember { mutableStateOf(m % 60) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        text = { TimePicker(state) },
-        confirmButton = { TextButton(onClick = { onPick(state.hour * 60 + state.minute); onDismiss() }) { Text("OK") } },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        title = { Text("Time") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Box(contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().height(WHEEL_ITEM).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        if (is24Hour) {
+                            Wheel((0..23).map { "%02d".format(it) }, hour, "Hour", Modifier.width(72.dp)) { hour = it }
+                        } else {
+                            Wheel((1..12).map { it.toString() }, (hour % 12 + 11) % 12, "Hour", Modifier.width(72.dp)) { i -> hour = (i + 1) % 12 + if (hour >= 12) 12 else 0 }
+                        }
+                        Text(":", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(horizontal = 2.dp))
+                        Wheel((0..59).map { "%02d".format(it) }, minute, "Minute", Modifier.width(72.dp)) { minute = it }
+                        if (!is24Hour) {
+                            Spacer(Modifier.width(8.dp))
+                            Wheel(listOf("AM", "PM"), if (hour >= 12) 1 else 0, "AM or PM", Modifier.width(72.dp), loop = false) { i -> hour = hour % 12 + i * 12 }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(9 * 60 to "Morning", 13 * 60 to "Afternoon", 18 * 60 to "Evening", 21 * 60 to "Night").forEach { (mins, label) ->
+                        Box(
+                            Modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable { hour = mins / 60; minute = mins % 60 }.padding(horizontal = 10.dp, vertical = 7.dp),
+                        ) { Text(label, style = MaterialTheme.typography.labelMedium) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onPick(hour * 60 + minute); onDismiss() }) { Text("OK") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+private val WHEEL_ITEM = 44.dp
+
+/** A snapping scroll wheel. [loop] repeats the values so it can spin past the ends. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Wheel(values: List<String>, selected: Int, label: String, modifier: Modifier = Modifier, loop: Boolean = true, onChange: (Int) -> Unit) {
+    val n = values.size
+    val repeat = if (loop) 200 else 1
+    val base = if (loop) (repeat / 2) * n else 0
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = base + selected)
+    val fling = rememberSnapFlingBehavior(state)
+    val centered by remember { derivedStateOf { state.firstVisibleItemIndex + if (state.firstVisibleItemScrollOffset > 0 && state.layoutInfo.visibleItemsInfo.firstOrNull()?.size?.let { state.firstVisibleItemScrollOffset > it / 2 } == true) 1 else 0 } }
+    LaunchedEffect(state.isScrollInProgress) { if (!state.isScrollInProgress) onChange(centered % n) }
+    LaunchedEffect(selected) { if (!state.isScrollInProgress && centered % n != selected) state.scrollToItem(centered - centered % n + selected) }
+    LazyColumn(
+        state = state, flingBehavior = fling, horizontalAlignment = Alignment.CenterHorizontally,
+        contentPadding = PaddingValues(vertical = WHEEL_ITEM * 2),
+        modifier = modifier.height(WHEEL_ITEM * 5).semantics { contentDescription = "$label ${values[selected.coerceIn(0, n - 1)]}" },
+    ) {
+        items(n * repeat) { i ->
+            val on = i == centered
+            Box(Modifier.height(WHEEL_ITEM).fillMaxWidth().clickable { onChange(i % n) }, contentAlignment = Alignment.Center) {
+                Text(
+                    values[i % n],
+                    style = if (on) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                )
+            }
+        }
+    }
 }
 
 /** Picks a date, then a time, and returns epoch millis. */

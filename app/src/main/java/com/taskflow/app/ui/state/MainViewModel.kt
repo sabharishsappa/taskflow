@@ -89,7 +89,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         val today = DateUtils.today()
         // Drop filters on categories that were deleted.
         val q = q0.copy(
-            sort = s.sort, grouping = s.grouping,
+            sort = s.sort, grouping = s.grouping, includeCompleted = s.showCompleted,
             filter = q0.filter.copy(categoryIds = q0.filter.categoryIds.filter { id -> cats.any { it.id == id } }.toSet()),
         )
         val visible = TaskLogic.apply(all, q, today, now)
@@ -361,7 +361,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         settingsRepo.setModules(tasks, habits)
     }
     fun setAgenda(on: Boolean) = viewModelScope.launch { settingsRepo.setAgenda(on) }
-    fun setTimelineShowCompleted(on: Boolean) = viewModelScope.launch { settingsRepo.setTimelineShowCompleted(on) }
+    fun setShowCompleted(on: Boolean) = viewModelScope.launch { settingsRepo.setShowCompleted(on) }
+    fun setAccent(a: com.taskflow.app.domain.AccentColor) = viewModelScope.launch { settingsRepo.setAccent(a) }
 
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

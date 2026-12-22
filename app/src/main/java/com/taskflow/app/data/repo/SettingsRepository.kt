@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.taskflow.app.domain.Grouping
 import com.taskflow.app.domain.SavedView
 import com.taskflow.app.domain.SortField
+import com.taskflow.app.domain.AccentColor
 import com.taskflow.app.domain.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -43,7 +44,9 @@ data class AppSettings(
     val tasksEnabled: Boolean = true,
     val habitsEnabled: Boolean = true,
     val agendaEnabled: Boolean = true,
-    val timelineShowCompleted: Boolean = true,
+    val showCompleted: Boolean = false,
+    val samplesCleaned: Boolean = false,
+    val accent: AccentColor = AccentColor.INDIGO,
     val habitsSeeded: Boolean = false,
     val excelFrequency: BackupFrequency = BackupFrequency.OFF,
     val excelFolder: String? = null,
@@ -72,7 +75,9 @@ class SettingsRepository(private val context: Context) {
         val tasksOn = booleanPreferencesKey("module_tasks")
         val habitsOn = booleanPreferencesKey("module_habits")
         val agendaOn = booleanPreferencesKey("agenda_notification")
-        val timelineDone = booleanPreferencesKey("timeline_show_completed")
+        val showDone = booleanPreferencesKey("show_completed")
+        val accent = stringPreferencesKey("accent")
+        val samplesCleaned = booleanPreferencesKey("samples_cleaned")
         val habitsSeeded = booleanPreferencesKey("habits_seeded")
         val excelFreq = stringPreferencesKey("excel_frequency")
         val excelFolder = stringPreferencesKey("excel_folder")
@@ -100,7 +105,9 @@ class SettingsRepository(private val context: Context) {
             tasksEnabled = p[K.tasksOn] ?: true,
             habitsEnabled = p[K.habitsOn] ?: true,
             agendaEnabled = p[K.agendaOn] ?: true,
-            timelineShowCompleted = p[K.timelineDone] ?: true,
+            showCompleted = p[K.showDone] ?: false,
+            accent = p.enum(K.accent, AccentColor.INDIGO),
+            samplesCleaned = p[K.samplesCleaned] ?: false,
             habitsSeeded = p[K.habitsSeeded] ?: false,
             excelFrequency = p.enum(K.excelFreq, BackupFrequency.OFF),
             excelFolder = p[K.excelFolder],
@@ -125,7 +132,9 @@ class SettingsRepository(private val context: Context) {
         it[K.tasksOn] = tasks || !habits; it[K.habitsOn] = habits
     }
     suspend fun setAgenda(v: Boolean) = context.dataStore.edit { it[K.agendaOn] = v }
-    suspend fun setTimelineShowCompleted(v: Boolean) = context.dataStore.edit { it[K.timelineDone] = v }
+    suspend fun setShowCompleted(v: Boolean) = context.dataStore.edit { it[K.showDone] = v }
+    suspend fun setAccent(v: AccentColor) = context.dataStore.edit { it[K.accent] = v.name }
+    suspend fun setSamplesCleaned() = context.dataStore.edit { it[K.samplesCleaned] = true }
     suspend fun setHabitsSeeded() = context.dataStore.edit { it[K.habitsSeeded] = true }
     suspend fun setExcelFrequency(v: BackupFrequency) = context.dataStore.edit { it[K.excelFreq] = v.name }
     suspend fun setExcelFolder(v: String?) = context.dataStore.edit { if (v == null) it.remove(K.excelFolder) else it[K.excelFolder] = v }

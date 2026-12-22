@@ -1,5 +1,7 @@
 package com.taskflow.app.ui.screens.tasks
 
+import com.taskflow.app.ui.components.SelectRow
+import com.taskflow.app.ui.components.Choice
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -84,8 +86,8 @@ fun CategoryTasksScreen(viewModel: MainViewModel, categoryId: Long, onBack: () -
             }
         },
         header = {
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                SimpleToggle(listOf("Pending", "Completed"), if (completed) 1 else 0) { completed = it == 1 }
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface)) {
+                SelectRow(Icons.Rounded.Inbox, "Show", listOf(Choice(false, "Pending tasks"), Choice(true, "Completed tasks")), completed, { completed = it })
             }
         },
         empty = { EmptyState(Icons.Rounded.Inbox, if (completed) "Nothing completed yet" else "No pending tasks", "Tasks in ${category.name} appear here.") },

@@ -74,6 +74,8 @@ object TaskLogic {
                     // Global search spans every list except the archive.
                     searching && q.view == TaskView.ALL -> !t.archived
                     q.view == TaskView.ALL && filterIncludesDone(q.filter) -> !t.archived
+                    q.includeCompleted && t.completed && q.view != TaskView.COMPLETED && q.view != TaskView.ARCHIVED ->
+                        inView(t.copy(status = TaskStatus.NOT_STARTED), q.view, today, now)
                     else -> inView(t, q.view, today, now)
                 }
             }

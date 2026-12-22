@@ -29,6 +29,19 @@ enum class RecurrenceUnit(val singular: String, val plural: String) {
 
 enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
+/** The app's accent colour. [light] is used on light surfaces, [dark] on dark ones. */
+enum class AccentColor(val label: String, val light: Long, val dark: Long) {
+    INDIGO("Indigo", 0xFF4F5BD5, 0xFF959DF8),
+    OCEAN("Ocean", 0xFF1F74D6, 0xFF74B1FF),
+    TEAL("Teal", 0xFF0B8A80, 0xFF4FD1C2),
+    EMERALD("Emerald", 0xFF1B8F55, 0xFF5BD394),
+    AMBER("Amber", 0xFFB86E00, 0xFFF4B54A),
+    CORAL("Coral", 0xFFD8553A, 0xFFFF9677),
+    ROSE("Rose", 0xFFCC2F68, 0xFFFF80AB),
+    VIOLET("Violet", 0xFF7444D6, 0xFFBBA2FF),
+    GRAPHITE("Graphite", 0xFF353B48, 0xFFC3CAD8),
+}
+
 enum class Grouping(val label: String) { DATE("Date"), CATEGORY("Category"), NONE("None") }
 
 enum class SortField(val label: String) { DUE("Due date"), PRIORITY("Priority"), CREATED("Created"), TITLE("Title") }
@@ -125,6 +138,8 @@ data class TaskQuery(
     val filter: TaskFilter = TaskFilter(),
     val sort: SortField = SortField.DUE,
     val grouping: Grouping = Grouping.DATE,
+    /** Settings → Show completed tasks: finished tasks stay in the lists, after the open ones. */
+    val includeCompleted: Boolean = false,
 )
 
 /** A named combination of view, filters and sort the user saved. */

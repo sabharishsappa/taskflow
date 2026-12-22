@@ -87,7 +87,8 @@ fun CalendarScreen(
     val today = DateUtils.today()
 
     val byDay = remember(tasks) { tasks.filter { !it.archived && it.dueDate != null }.groupBy { it.dueDate!! } }
-    val dayTasks = (byDay[selected] ?: emptyList()).sortedWith(TaskLogic.comparator(SortField.DUE, TaskView.ALL))
+    val showDone = viewModel.settings.collectAsStateWithLifecycle().value?.showCompleted ?: false
+    val dayTasks = (byDay[selected] ?: emptyList()).filter { showDone || !it.completed }.sortedWith(TaskLogic.comparator(SortField.DUE, TaskView.ALL))
     val groups = if (dayTasks.isEmpty()) emptyList() else listOf(TaskGroup("day$selected", "", false, null, dayTasks))
 
     fun go(delta: Long) { month = ym.plusMonths(delta).toString() }

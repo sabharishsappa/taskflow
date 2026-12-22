@@ -1,5 +1,16 @@
 package com.taskflow.app.ui.screens.tasks
 
+import com.taskflow.app.ui.components.asColor
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.automirrored.rounded.Label
+import com.taskflow.app.ui.components.MultiSelectRow
+import com.taskflow.app.ui.components.SelectRow
+import com.taskflow.app.ui.components.Choice
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -70,56 +81,62 @@ fun FilterSheet(
                     if (!filter.isEmpty) TextButton(onClick = onClear) { Text("Clear all") }
                 }
 
-                Label("Categories")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    categories.forEach { c ->
-                        val on = c.id in filter.categoryIds
-                        CategoryChip(c, on) { onChange(filter.copy(categoryIds = if (on) filter.categoryIds - c.id else filter.categoryIds + c.id)) }
-                    }
-                }
-
-                Label("Due date")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoiceChip("Today", filter.dateFrom == today && filter.dateTo == today) { onChange(filter.copy(dateFrom = today, dateTo = today)) }
-                    ChoiceChip("Next 7 days", filter.dateFrom == today && filter.dateTo == today + 7) { onChange(filter.copy(dateFrom = today, dateTo = today + 7)) }
-                    ChoiceChip("Next 30 days", filter.dateFrom == today && filter.dateTo == today + 30) { onChange(filter.copy(dateFrom = today, dateTo = today + 30)) }
+                Spacer(Modifier.height(12.dp))
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
+                    MultiSelectRow(
+                        Icons.AutoMirrored.Rounded.Label, "Categories", categories.map { Choice(it.id, it.name, color = it.color.asColor()) }, filter.categoryIds,
+                        onToggle = { id -> onChange(filter.copy(categoryIds = if (id in filter.categoryIds) filter.categoryIds - id else filter.categoryIds + id)) },
+                        empty = "Any", onClear = { onChange(filter.copy(categoryIds = emptySet())) },
+                    )
+                    Line()
                     val custom = (filter.dateFrom != null || filter.dateTo != null) &&
                         !(filter.dateFrom == today && filter.dateTo in listOf(today, today + 7, today + 30))
-                    PropertyPill(
-                        Icons.Rounded.DateRange, if (custom) rangeLabel(filter.dateFrom, filter.dateTo) { formats.date(it) } else "Custom range",
-                        active = custom, onClear = if (filter.dateFrom != null || filter.dateTo != null) ({ onChange(filter.copy(dateFrom = null, dateTo = null)) }) else null,
-                    ) { pickRange = true }
-                }
-
-                Label("Priority")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Priority.entries.reversed().forEach { p ->
-                        val on = p in filter.priorities
-                        ChoiceChip(p.label, on, p.color()) { onChange(filter.copy(priorities = if (on) filter.priorities - p else filter.priorities + p)) }
+                    val dateKey = when {
+                        filter.dateFrom == null && filter.dateTo == null -> 0
+                        filter.dateFrom == today && filter.dateTo == today -> 1
+                        filter.dateFrom == today && filter.dateTo == today + 7 -> 2
+                        filter.dateFrom == today && filter.dateTo == today + 30 -> 3
+                        else -> 4
                     }
-                }
-
-                Label("Status")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(TaskStatus.NOT_STARTED, TaskStatus.IN_PROGRESS, TaskStatus.COMPLETED, TaskStatus.CANCELLED).forEach { s ->
-                        val on = s in filter.statuses
-                        ChoiceChip(s.label, on) { onChange(filter.copy(statuses = if (on) filter.statuses - s else filter.statuses + s)) }
-                    }
-                }
-
-                Label("When")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Timing.entries.forEach { t ->
-                        val on = t in filter.timings
-                        ChoiceChip(t.label, on) { onChange(filter.copy(timings = if (on) filter.timings - t else filter.timings + t)) }
-                    }
-                }
-
-                Label("Repeat")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoiceChip("Any", filter.recurring == null) { onChange(filter.copy(recurring = null)) }
-                    ChoiceChip("Repeating", filter.recurring == true) { onChange(filter.copy(recurring = true)) }
-                    ChoiceChip("One-time", filter.recurring == false) { onChange(filter.copy(recurring = false)) }
+                    SelectRow(
+                        Icons.Rounded.DateRange, "Due date",
+                        listOf(Choice(0, "Any"), Choice(1, "Today"), Choice(2, "Next 7 days"), Choice(3, "Next 30 days"),
+                            Choice(4, if (custom) rangeLabel(filter.dateFrom, filter.dateTo) { formats.date(it) } else "Custom range…")),
+                        dateKey,
+                        { k ->
+                            when (k) {
+                                0 -> onChange(filter.copy(dateFrom = null, dateTo = null))
+                                1 -> onChange(filter.copy(dateFrom = today, dateTo = today))
+                                2 -> onChange(filter.copy(dateFrom = today, dateTo = today + 7))
+                                3 -> onChange(filter.copy(dateFrom = today, dateTo = today + 30))
+                                else -> pickRange = true
+                            }
+                        },
+                    )
+                    Line()
+                    MultiSelectRow(
+                        Icons.Rounded.Flag, "Priority", Priority.entries.reversed().map { Choice(it, it.label, color = it.color()) }, filter.priorities,
+                        onToggle = { p -> onChange(filter.copy(priorities = if (p in filter.priorities) filter.priorities - p else filter.priorities + p)) },
+                        empty = "Any", onClear = { onChange(filter.copy(priorities = emptySet())) },
+                    )
+                    Line()
+                    MultiSelectRow(
+                        Icons.Rounded.TaskAlt, "Status",
+                        listOf(TaskStatus.NOT_STARTED, TaskStatus.IN_PROGRESS, TaskStatus.COMPLETED, TaskStatus.CANCELLED).map { Choice(it, it.label) }, filter.statuses,
+                        onToggle = { x -> onChange(filter.copy(statuses = if (x in filter.statuses) filter.statuses - x else filter.statuses + x)) },
+                        empty = "Any", onClear = { onChange(filter.copy(statuses = emptySet())) },
+                    )
+                    Line()
+                    MultiSelectRow(
+                        Icons.Rounded.Schedule, "When", Timing.entries.map { Choice(it, it.label) }, filter.timings,
+                        onToggle = { x -> onChange(filter.copy(timings = if (x in filter.timings) filter.timings - x else filter.timings + x)) },
+                        empty = "Any", onClear = { onChange(filter.copy(timings = emptySet())) },
+                    )
+                    Line()
+                    SelectRow(
+                        Icons.Rounded.Repeat, "Repeat", listOf(Choice<Boolean?>(null, "Any"), Choice<Boolean?>(true, "Repeating"), Choice<Boolean?>(false, "One-time")),
+                        filter.recurring, { onChange(filter.copy(recurring = it)) },
+                    )
                 }
                 Spacer(Modifier.height(16.dp))
             }
@@ -135,6 +152,9 @@ fun FilterSheet(
         }
     }
 }
+
+@Composable
+private fun Line() = androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 64.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
 private fun Label(text: String) {

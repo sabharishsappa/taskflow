@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val prefs = settings ?: return@setContent
             val formats = remember(prefs.use24Hour) { Formats("EEE, MMM d", prefs.use24Hour) }
-            TaskflowTheme(mode = prefs.themeMode) {
+            TaskflowTheme(mode = prefs.themeMode, accent = prefs.accent) {
                 CompositionLocalProvider(LocalFormats provides formats) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                         AppNavigation(

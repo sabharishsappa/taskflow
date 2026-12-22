@@ -88,7 +88,7 @@ fun TimelineScreen(
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     val habits by viewModel.habits.collectAsStateWithLifecycle()
     val prefs = viewModel.settings.collectAsStateWithLifecycle().value ?: return
-    val showDone = prefs.timelineShowCompleted
+    val showDone = prefs.showCompleted
     val today = DateUtils.today()
     val days = remember(tasks, habits, prefs.tasksEnabled, prefs.habitsEnabled, showDone, today) {
         TimelineLogic.build(tasks, habits, today, 14, prefs.tasksEnabled, prefs.habitsEnabled, includeDone = showDone)
@@ -113,7 +113,7 @@ fun TimelineScreen(
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { viewModel.setTimelineShowCompleted(!showDone) }) {
+                IconButton(onClick = { viewModel.setShowCompleted(!showDone) }) {
                     Icon(if (showDone) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, if (showDone) "Hide completed" else "Show completed")
                 }
             }

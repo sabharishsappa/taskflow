@@ -506,6 +506,29 @@ class TaskRepository(private val db: AppDatabase, private val scheduler: Reminde
         SampleData.tasks(cats).forEach { create(it) }
     }
 
+    /** Starting lists for a new install, without example tasks. */
+    suspend fun seedCategoriesIfEmpty() {
+        if (categoryDao.count() > 0 || taskDao.getAll().isNotEmpty()) return
+        categoryDao.insertAll(SampleData.defaultCategories())
+    }
+
+    /**
+     * Removes the example tasks that earlier versions added on first run. A task counts as an example only when both its
+     * title and its note are exactly the sample's, so the person's own tasks are never touched. Returns how many went.
+     */
+    suspend fun removeSampleTasks(): Int {
+        val samples = SampleData.tasks(emptyMap()).map { it.title to it.description }.toSet()
+        val doomed = taskDao.getAll().filter { (it.title to it.description) in samples }
+        val seriesSeen = mutableSetOf<Long>()
+        var n = 0
+        doomed.forEach { t ->
+            val sid = t.seriesId
+            if (sid != null && !seriesSeen.add(sid)) return@forEach
+            if (taskDao.get(t.id) != null) { delete(t.id, if (sid != null) EditScope.SERIES else EditScope.THIS); n++ }
+        }
+        return n
+    }
+
     companion object {
         const val DAY = 86_400_000L
     }

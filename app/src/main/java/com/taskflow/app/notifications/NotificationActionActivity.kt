@@ -48,7 +48,7 @@ class NotificationActionActivity : ComponentActivity() {
         setContent {
             val settings by container.settings.settings.collectAsStateWithLifecycle<com.taskflow.app.data.repo.AppSettings?>(initialValue = null)
             val task by produceState<TaskEntity?>(null) { value = container.database.taskDao().get(taskId) ?: run { finish(); null } }
-            TaskflowTheme(mode = settings?.themeMode ?: ThemeMode.SYSTEM) {
+            TaskflowTheme(mode = settings?.themeMode ?: ThemeMode.SYSTEM, accent = settings?.accent ?: com.taskflow.app.domain.AccentColor.INDIGO) {
                 val t = task ?: return@TaskflowTheme
                 if (mode == MODE_SNOOZE) SnoozeDialog(t, settings?.use24Hour ?: false) else DeleteDialog(t)
             }

@@ -58,11 +58,23 @@ import com.taskflow.app.ui.components.LocalFormats
 import com.taskflow.app.ui.components.PlainField
 import com.taskflow.app.ui.components.TimePickerModal
 import com.taskflow.app.ui.components.asColor
+import com.taskflow.app.ui.components.Choice
+import com.taskflow.app.ui.components.SelectRow
+import com.taskflow.app.ui.components.MultiSelectRow
+import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.CalendarViewWeek
+import androidx.compose.material.icons.rounded.Numbers
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.foundation.layout.heightIn
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
 
 private val EMOJIS = listOf("✅", "💧", "📖", "🚶", "🏋️", "🧘", "🥗", "😴", "💊", "🦷", "🧴", "✍️", "🎸", "💰", "📵", "🌱", "☀️", "🧹", "🙏", "🏃")
+private val EMOJI_NAMES = listOf("Check", "Water", "Reading", "Walk", "Workout", "Meditate", "Healthy food", "Sleep", "Medicine", "Teeth", "Skincare", "Journal", "Music", "Money", "No phone", "Grow", "Sunshine", "Tidy up", "Gratitude", "Run")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -96,68 +108,53 @@ fun HabitEditorSheet(initial: Habit?, onDismiss: () -> Unit, onSave: (HabitDraft
                 ) { PlainField(name, { name = it.take(60) }, "Habit name, e.g. Drink water") }
             }
 
-            Label("Icon")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                EMOJIS.forEach { e ->
-                    Box(
-                        Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
-                            .background(if (e == icon) color.asColor().copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f))
-                            .clickable { icon = e }.semantics { contentDescription = "Icon $e" },
-                        contentAlignment = Alignment.Center,
-                    ) { Text(e, fontSize = 20.sp) }
-                }
-            }
-
-            Label("Colour")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                CategoryPalette.colors.forEach { c ->
-                    Box(
-                        Modifier.size(32.dp).clip(CircleShape).background(c.asColor()).clickable { color = c }
-                            .then(if (c == color) Modifier.border(3.dp, MaterialTheme.colorScheme.surface, CircleShape) else Modifier),
-                        contentAlignment = Alignment.Center,
-                    ) { if (c == color) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
-                }
-            }
-
-            Label("How often")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ChoiceChip("Every day", mode == 0) { mode = 0 }
-                ChoiceChip("Some days", mode == 1) { mode = 1 }
-                ChoiceChip("Times a week", mode == 2) { mode = 2 }
-            }
-            Spacer(Modifier.height(10.dp))
-            when (mode) {
-                1 -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DayOfWeek.entries.forEach { d ->
-                        val on = d in days
-                        Box(
-                            Modifier.size(38.dp).clip(CircleShape)
-                                .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f))
-                                .clickable { days = if (on && days.size > 1) days - d else days + d }
-                                .semantics { contentDescription = d.getDisplayName(TextStyle.FULL, Locale.getDefault()) + if (on) ", on" else "" },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                d.getDisplayName(TextStyle.NARROW, Locale.getDefault()), style = MaterialTheme.typography.labelLarge,
-                                color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
-                2 -> Stepper("$times times a week", times, 1, 7) { times = it }
-            }
-
-            Label("Daily goal")
-            Stepper(if (target == 1) "Once a day" else "$target times a day", target, 1, 30) { target = it }
-
-            Label("Reminder")
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    reminder?.let { "Every scheduled day at ${formats.time(it)}" } ?: "No reminder",
-                    style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).clickable(enabled = reminder != null) { pickTime = true },
-                    color = if (reminder != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            Spacer(Modifier.height(16.dp))
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
+                SelectRow(
+                    Icons.Rounded.EmojiEmotions, "Icon", EMOJIS.mapIndexed { i, e -> Choice(e, EMOJI_NAMES[i], emoji = e) }, icon, { icon = it },
                 )
-                Switch(reminder != null, { on -> if (on) pickTime = true else reminder = null })
+                Line()
+                SelectRow(
+                    Icons.Rounded.Palette, "Colour", CategoryPalette.colors.mapIndexed { i, c -> Choice(c, CategoryPalette.names[i], color = c.asColor()) }, color, { color = it },
+                )
+                Line()
+                SelectRow(
+                    Icons.Rounded.EventRepeat, "How often",
+                    listOf(Choice(0, "Every day"), Choice(1, "On chosen days"), Choice(2, "A number of times a week")), mode, { mode = it },
+                )
+                if (mode == 1) {
+                    Line()
+                    MultiSelectRow(
+                        Icons.Rounded.CalendarViewWeek, "Days",
+                        DayOfWeek.entries.map { Choice(it, it.getDisplayName(TextStyle.FULL, Locale.getDefault())) }, days,
+                        onToggle = { d -> days = if (d in days && days.size > 1) days - d else days + d },
+                    )
+                }
+                if (mode == 2) {
+                    Line()
+                    SelectRow(Icons.Rounded.Numbers, "Times a week", (1..6).map { Choice(it, if (it == 1) "Once" else "$it times") }, times, { times = it })
+                }
+                Line()
+                SelectRow(
+                    Icons.Rounded.Flag, "Daily goal", ((1..12) + listOf(15, 20, 25, 30)).map { Choice(it, if (it == 1) "Once a day" else "$it times a day") },
+                    target, { target = it },
+                )
+                Line()
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { pickTime = true }.padding(start = 16.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.NotificationsNone, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Reminder", style = MaterialTheme.typography.bodyLarge)
+                        Text(reminder?.let { "Every scheduled day at ${formats.time(it)}" } ?: "No reminder", style = MaterialTheme.typography.bodySmall,
+                            color = if (reminder != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(reminder != null, { on -> if (on) pickTime = true else reminder = null })
+                }
             }
 
             Spacer(Modifier.height(20.dp))
@@ -175,6 +172,9 @@ fun HabitEditorSheet(initial: Habit?, onDismiss: () -> Unit, onSave: (HabitDraft
         TimePickerModal(reminder ?: (8 * 60), formats.use24Hour, onDismiss = { pickTime = false }) { reminder = it; pickTime = false }
     }
 }
+
+@Composable
+private fun Line() = androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 64.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
 private fun Label(text: String) {
