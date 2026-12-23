@@ -58,6 +58,7 @@ class BundledEngine(private val context: Context, names: List<String> = emptyLis
                 while (recording && generation == my) {
                     val n = record.read(buf, 0, buf.size)
                     if (n <= 0) continue
+                    TestAudio.fill(buf, n)
                     audio.put(FloatArray(n) { buf[it] / 32768f })
                 }
                 record.stop(); record.release()

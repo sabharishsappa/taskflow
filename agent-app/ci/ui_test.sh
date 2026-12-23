@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs Plume Agent on an emulator: every screen, typed commands, and spoken ones through a pretend microphone.
+# Runs Plume Agent on an emulator: every screen, typed commands, and spoken ones played in from files.
 set -x
 APK="$1"; OUT="$2"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -27,7 +27,11 @@ typed() { # name, command
   sleep 2.5
   note "TYPED \"$2\" -> $(top)"
 }
-speak() { paplay --device=mic "$HERE/audio/$1.wav"; }
+speak() { # Plays a recording into the test build, and waits until it has been said.
+  tail -c +45 "$HERE/audio/$1.wav" > /tmp/say.pcm
+  adb push /tmp/say.pcm /sdcard/Android/data/$PKG/files/say.pcm >/dev/null
+  sleep "$(( $(stat -c %s /tmp/say.pcm) / 32000 + 1 ))"
+}
 home() { adb shell input keyevent HOME; sleep 1; }
 
 adb shell settings put global hide_error_dialogs 1
@@ -38,7 +42,6 @@ adb shell 'echo "_ --disable-fre --no-default-browser-check --no-first-run" > /d
 adb shell am set-debug-app --persistent com.android.chrome
 adb install -r "$APK"
 for p in RECORD_AUDIO READ_CONTACTS CALL_PHONE SEND_SMS POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p; done
-adb emu avd hostmicon
 adb shell pm list packages | grep -E "chrome|youtube|maps|phonepe|whatsapp" | tee -a "$R"
 contact() { # id, name, number
   adb shell content insert --uri content://com.android.contacts/raw_contacts --bind account_type:n: --bind account_name:n:
@@ -68,8 +71,6 @@ adb shell input swipe 540 1900 540 300 300; sleep 1; tap_text "Run the check"; s
 adb logcat -d | grep "self test" -A3 | tee -a "$R"
 
 # 4. Spoken commands into the open sheet.
-pactl list short sources; pactl list source-outputs | head -20
-sheet 1; pactl list source-outputs | tee -a "$R" | head -20; adb shell input keyevent BACK
 home; sheet 3; speak open_settings; shot 30_spoken 1; sleep 4; note "SPOKEN \"open settings\" -> $(top)"
 home; sheet 3; speak call; sleep 4; shot 31_spoken_call 0.1; speak yes; sleep 5; note "SPOKEN \"call Martin\", \"yes\" -> $(top)"; shot 32_spoken_yes 0.1; adb shell input keyevent KEYCODE_ENDCALL; sleep 2
 
@@ -81,6 +82,7 @@ adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); shot 41_wake_on 3
 home; sleep 5
 cpu() { adb shell cat /proc/$(adb shell pidof $PKG)/stat | awk '{print $14+$15}'; }
 note "memory while waiting for the phrase: $(adb shell dumpsys meminfo $PKG | grep -m1 'TOTAL PSS')"
+note "microphone while waiting: $(adb shell dumpsys audio | grep -A12 "RecordActivityMonitor" | grep -i "$PKG" | head -2)"
 A=$(cpu); sleep 20; Z=$(cpu); note "processor while waiting in silence: $((Z - A)) hundredths of a second in 20 seconds"
 A=$(cpu); for i in 1 2 3; do speak chatter; done; Z=$(cpu); note "processor while people talk: $((Z - A)) hundredths of a second in about 11 seconds"
 sleep 3; note "other talk -> $(top)"
@@ -88,6 +90,7 @@ speak wake; sleep 3; note "WAKE PHRASE -> $(top)"; shot 42_woken 0.1
 speak open_settings; sleep 5; note "then SPOKEN \"open settings\" -> $(top)"; shot 43_after_wake 0.1
 home; sleep 4; speak wake; sleep 3; speak open_site; sleep 6; note "WAKE + \"open quick buzz website in chrome\" -> $(top)"; shot 44_wake_site 3
 home; sleep 4; adb shell input keyevent SLEEP; sleep 3; speak wake; sleep 3; note "screen off + phrase -> wakefulness $(adb shell dumpsys power | grep -m1 mWakefulness=)"
+adb shell rm -f /sdcard/Android/data/$PKG/files/say.pcm
 adb shell input keyevent WAKEUP; adb shell input keyevent MENU; sleep 5
 adb shell cmd statusbar expand-notifications; shot 45_notification 2; adb shell cmd statusbar collapse
 # 3. Typed commands.

@@ -64,10 +64,12 @@ jobs:
           $AAPT dump permissions app/build/outputs/apk/release/app-arm64-v8a-release.apk | tee permissions.txt
           ! grep -E "INTERNET|ACCESS_NETWORK_STATE" permissions.txt
 
-      - name: Rename APK
+      - name: Collect the APKs
         run: |
           ls app/build/outputs/apk/release/
           cp app/build/outputs/apk/release/app-arm64-v8a-release.apk plume-agent.apk
+          # The emulator gets its own build, which can take speech from a file.
+          gradle assembleRelease -PtestAudio=true
           cp app/build/outputs/apk/release/app-x86_64-release.apk plume-agent-x86_64.apk
 
       - name: Upload APK artifact
@@ -103,19 +105,6 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Make a pretend microphone
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils >/dev/null
-          pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=out
-          pactl load-module module-null-sink sink_name=mic
-          pactl set-default-sink out
-          pactl set-default-source mic.monitor
-          # The emulator couldn't join the default socket, so offer it a plain local one.
-          pactl load-module module-native-protocol-tcp auth-ip-acl=127.0.0.1 auth-anonymous=1
-          echo "PULSE_SERVER=tcp:127.0.0.1" >> "$GITHUB_ENV"
-          echo "QEMU_AUDIO_DRV=pa" >> "$GITHUB_ENV"
-          PULSE_SERVER=tcp:127.0.0.1 pactl info
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -124,7 +113,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -audio pa -allow-host-audio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash agent-app/ci/ui_test.sh /tmp/apk/plume-agent-x86_64.apk /tmp/shots
       - name: Zip screenshots
         if: always()

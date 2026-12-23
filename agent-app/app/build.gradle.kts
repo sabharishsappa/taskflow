@@ -13,6 +13,8 @@ android {
     targetSdk = 35
     versionCode = 1
     versionName = "1.0.0"
+    // Only for the emulator test: takes speech from a file instead of the microphone.
+    buildConfigField("boolean", "TEST_AUDIO", (findProperty("testAudio") == "true").toString())
   }
 
   // One APK per CPU type: arm64-v8a for phones, x86_64 for the emulator test.

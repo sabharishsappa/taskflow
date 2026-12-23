@@ -32,6 +32,7 @@ import androidx.core.content.ContextCompat
 import com.sappa.plume.agent.R
 import com.sappa.plume.agent.data.Store
 import com.sappa.plume.agent.speech.BundledEngine
+import com.sappa.plume.agent.speech.TestAudio
 import com.sappa.plume.agent.speech.WakeDetector
 import com.sappa.plume.agent.ui.AgentActivity
 import com.sappa.plume.agent.ui.HomeActivity
@@ -137,6 +138,7 @@ class WakeService : Service() {
                     if (++chunks % 20 == 0 && audio.mode != AudioManager.MODE_NORMAL) main.post { update() }
                     val n = record.read(buf, 0, buf.size)
                     if (n <= 0) { if (n < 0) break else continue }
+                    TestAudio.fill(buf, n)
                     if (detector.accept(FloatArray(n) { buf[it] / 32768f })) { main.post { if (run == my) woken() }; break }
                 }
             } catch (e: Exception) {
