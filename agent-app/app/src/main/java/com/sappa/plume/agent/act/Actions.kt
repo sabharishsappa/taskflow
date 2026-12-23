@@ -96,7 +96,7 @@ class Actions(private val context: Context, private val apps: Apps) {
         if (browser != null) {
             val pkg = BROWSERS.entries.firstOrNull { (name, _) -> Text.similarity(name, browser) >= 0.8 }?.value?.firstOrNull { apps.installed(it) }
                 ?: OpenResolver(apps.all) { emptyList() }.apps(browser).firstOrNull()?.item?.pkg
-            if (pkg != null && apps.start(view(url).setPackage(pkg))) return Result(true, "Opened $label in $browser")
+            if (pkg != null && apps.start(view(url).setPackage(pkg))) return Result(true, "Opened $label in ${apps.all.firstOrNull { it.pkg == pkg }?.label ?: browser}")
             return if (apps.start(browserIntent(url))) Result(true, "$browser isn't on this phone, so I opened $label in your usual browser") else Result(false, "No browser found")
         }
         return if (apps.start(browserIntent(url)) || apps.start(view(url))) Result(true, "Opened $label") else Result(false, "No browser found")
