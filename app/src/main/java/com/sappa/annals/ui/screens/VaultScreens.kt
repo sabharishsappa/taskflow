@@ -211,7 +211,7 @@ object SecureClipboard {
 
 /** Keeps the Vault's idle timer and returns seconds left; the Vault locks itself at zero. */
 @Composable
-private fun rememberVaultCountdown(): Long {
+internal fun rememberVaultCountdown(): Long {
     val session = LocalContainer.current.vaultSession
     var left by remember { mutableLongStateOf(session.check()) }
     LaunchedEffect(Unit) { while (true) { left = session.check(); delay(1000) } }
@@ -237,7 +237,7 @@ fun VaultGate(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun VaultLockPane() {
+internal fun VaultLockPane() {
     val c = LocalContainer.current
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
@@ -249,7 +249,7 @@ private fun VaultLockPane() {
     var busy by remember { mutableStateOf(false) }
     var setPin by remember { mutableStateOf(false) }
 
-    fun tryBio() = activity.authenticate("Unlock Vault", onSuccess = { c.vaultSession.unlock() }, onFail = { err = it.takeIf { m -> m.isNotBlank() } })
+    fun tryBio() = activity.authenticate("Unlock locked notes", onSuccess = { c.vaultSession.unlock() }, onFail = { err = it.takeIf { m -> m.isNotBlank() } })
     LaunchedEffect(hasPin) { if (hasPin && bio) tryBio() }
 
     Column(
@@ -261,14 +261,14 @@ private fun VaultLockPane() {
             Icon(Icons.Outlined.Shield, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(44.dp))
         }
         Spacer(Modifier.height(20.dp))
-        Text("Vault", style = MaterialTheme.typography.headlineMedium)
+        Text("Locked note", style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Bank details, cards, logins and other secrets. Encrypted twice on this phone and never shown in search, exports or notifications.",
+            "Locked notes are encrypted twice on this phone. Their text stays hidden in the notes list, search and exports.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp, bottom = 28.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         if (!hasPin) {
-            Text("Set a PIN first. It protects the Vault and can also lock the whole app.", style = MaterialTheme.typography.bodyMedium,
+            Text("Set a PIN first. It protects locked notes and can also lock the whole app.", style = MaterialTheme.typography.bodyMedium,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(bottom = 16.dp))
             Button(onClick = { setPin = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Icon(Icons.Outlined.Lock, null); Spacer(Modifier.width(8.dp)); Text("Set a PIN") }
         } else {
@@ -302,7 +302,7 @@ private fun VaultLockPane() {
             }
         }
         Spacer(Modifier.height(24.dp))
-        Text("Locks after ${VaultSession.TIMEOUT_MS / 60000} minutes without use and whenever you leave the app.",
+        Text("Locked notes close again after ${VaultSession.TIMEOUT_MS / 60000} minutes without use and whenever you leave the app.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
     if (setPin) PinSetupDialog(onDone = { secret, num ->
@@ -310,437 +310,15 @@ private fun VaultLockPane() {
     }, onDismiss = { setPin = false })
 }
 
-// ================================================================================== list
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun VaultScreen() = VaultGate { VaultHome() }
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun VaultHome() {
-    val c = LocalContainer.current
-    val nav = LocalNav.current
-    val scope = rememberCoroutineScope()
-    val groups by remember { c.vault.observeGroups() }.collectAsState(initial = null)
-    var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf("all") }
-    var hits by remember { mutableStateOf<Set<String>?>(null) }
-    var creating by remember { mutableStateOf(false) }
-    val left = rememberVaultCountdown()
-    val snackbar = LocalSnackbar.current
-    var blank by remember { mutableStateOf(0) }
-    LaunchedEffect(groups) { blank = c.vault.countEmpty() }
-
-    LaunchedEffect(query) {
-        c.vaultSession.touch()
-        hits = if (query.isBlank()) null else { delay(120); c.vault.search(query) }
-    }
-    val shown = groups.orEmpty().filter { hits == null || it.id in hits!! }.let { l ->
-        when (filter) {
-            "fav" -> l.filter { it.isFavorite }
-            "recent" -> l.filter { it.accessedAt != null }.sortedByDescending { it.accessedAt }.take(10)
-            else -> l
-        }
-    }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Vault", style = MaterialTheme.typography.headlineSmall) },
-                actions = {
-                    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.padding(end = 4.dp)) {
-                        Text("Locks in %d:%02d".format(left / 60, left % 60), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
-                    }
-                    IconButton(onClick = { c.vaultSession.lock() }) { Icon(Icons.Outlined.Lock, "Lock now") }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { creating = true }, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New group") }, modifier = Modifier.testTag("vault_new"))
-        },
-    ) { pad ->
-        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().testTag("vault_search"),
-                    placeholder = { Text("Search banks, cards, logins…") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true,
-                    shape = RoundedCornerShape(50),
-                    trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Refresh, "Clear") } },
-                )
-                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(filter == "all", { filter = "all" }, label = { Text("All ${groups?.size ?: 0}") })
-                    FilterChip(filter == "fav", { filter = "fav" }, label = { Text("Favourites") }, leadingIcon = { Icon(Icons.Outlined.Star, null, Modifier.size(16.dp)) })
-                    FilterChip(filter == "recent", { filter = "recent" }, label = { Text("Recently opened") })
-                }
-                if (blank > 0) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                    Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
-                        Text("$blank blank field${if (blank == 1) "" else "s"} in your Vault", style = MaterialTheme.typography.titleSmall)
-                        Text("Remove every field with no value, and sub-groups left empty. Anything you filled in stays.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Row(Modifier.align(Alignment.End)) {
-                            TextButton(onClick = {
-                                scope.launch {
-                                    val (nf, ns) = c.vault.removeEmpty()
-                                    blank = 0
-                                    snackbar.showSnackbar("Removed $nf blank fields and $ns empty sub-groups")
-                                }
-                            }, modifier = Modifier.testTag("vault_cleanup")) { Text("Clean up") }
-                        }
-                    }
-                }
-                if (query.isNotBlank()) Text("Searches names, sub-groups and field names. Values are never searched.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-            }
-            if (groups != null && groups!!.isEmpty()) item {
-                EmptyState(Icons.Outlined.Shield, "Your Vault is empty",
-                    "Create a group (for example ABC Bank), add your own sub-groups inside it (Debit card, Savings account…), then add field names and values.") {
-                    FilledTonalButton(onClick = { creating = true }) { Text("Add your first group") }
-                }
-            } else if (groups != null && shown.isEmpty()) item {
-                Text(if (query.isNotBlank()) "Nothing matches “$query”." else "Nothing here yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
-            }
-            items(shown, key = { it.id }) { g -> VaultGroupCard(g, query) { c.vaultSession.touch(); nav.go("vault/${g.id}") } }
-        }
-    }
-    if (creating) NewVaultGroupDialog(onDismiss = { creating = false }) { name, icon, color ->
-        creating = false
-        scope.launch { val id = c.vault.createGroup(name, icon, color); nav.go("vault/$id?new=1") }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun VaultGroupCard(g: VaultGroupSummary, query: String, onClick: () -> Unit) {
-    Surface(
-        shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, LocalAnnalsColors.current.cardBorder),
-        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).clickable(onClick = onClick),
-    ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
-            VaultBadge(g.icon, g.color)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(g.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (g.isFavorite) Icon(Icons.Filled.Star, "Favourite", tint = LocalAnnalsColors.current.gold, modifier = Modifier.padding(start = 6.dp).size(16.dp))
-                }
-                if (g.note.isNotBlank()) Text(g.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (g.sections.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    g.sections.take(6).forEach { s ->
-                        val match = query.isNotBlank() && s.contains(query.trim(), ignoreCase = true)
-                        Surface(shape = RoundedCornerShape(50), color = if (match) g.color.asColor().copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh) {
-                            Text(s, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                color = if (match) g.color.asColor() else MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    if (g.sections.size > 6) Text("+${g.sections.size - 6}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
-                }
-                Text("${g.sections.size} sub-group${if (g.sections.size == 1) "" else "s"} · ${g.fieldCount} field${if (g.fieldCount == 1) "" else "s"}",
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun NewVaultGroupDialog(onDismiss: () -> Unit, onCreate: (String, String, Long) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var icon by remember { mutableStateOf("folder") }
-    var color by remember { mutableStateOf(VaultColors.first()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("New group") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(name, { name = it }, label = { Text("Group name") }, placeholder = { Text("e.g. ABC Bank") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("vault_group_name"), shape = MaterialTheme.shapes.medium)
-                Text("Icon (optional)", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-                IconColorPicker(icon, color, { icon = it }, { color = it })
-                Text("It starts empty. Next you add your own sub-groups, field names and values.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
-            }
-        },
-        confirmButton = { TextButton(onClick = { onCreate(name, icon, color) }, enabled = name.isNotBlank(), modifier = Modifier.testTag("vault_create")) { Text("Create") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun IconColorPicker(icon: String, color: Long, onIcon: (String) -> Unit, onColor: (Long) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        VaultIcons.forEach { (k, v) ->
-            val sel = k == icon
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (sel) color.asColor().copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh).clickable { onIcon(k) }, contentAlignment = Alignment.Center) {
-                Icon(v, k, tint = if (sel) color.asColor() else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-    FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        VaultColors.forEach { col ->
-            Box(Modifier.size(30.dp).clip(CircleShape).background(col.asColor()).clickable { onColor(col) }, contentAlignment = Alignment.Center) {
-                if (col == color) Box(Modifier.size(10.dp).clip(CircleShape).background(Color.White))
-            }
-        }
-    }
-}
-
-// ================================================================================== group detail
-
-@Composable
-fun VaultGroupScreen(groupId: String, isNew: Boolean) = VaultGate { VaultGroupDetailScreen(groupId, isNew) }
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun VaultGroupDetailScreen(groupId: String, isNew: Boolean) {
-    val c = LocalContainer.current
-    val nav = LocalNav.current
-    val ctx = LocalContext.current
-    val snackbar = LocalSnackbar.current
-    val scope = rememberCoroutineScope()
-    val detail by remember(groupId) { c.vault.observeDetail(groupId) }.collectAsState(initial = null)
-    var loaded by remember { mutableStateOf(false) }
-    var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
-    var revealed by remember { mutableStateOf(setOf<String>()) }
-    var editField by remember { mutableStateOf<Pair<String, VaultField?>?>(null) }
-    var sectionDialog by remember { mutableStateOf<VaultSection?>(null) }
-    var addingSection by remember { mutableStateOf(false) }
-    var editGroup by remember { mutableStateOf(false) }
-    var deleteGroup by remember { mutableStateOf(false) }
-    var deleteSection by remember { mutableStateOf<VaultSection?>(null) }
-    var menu by remember { mutableStateOf(false) }
-    rememberVaultCountdown()
-
-    LaunchedEffect(groupId) { c.vault.touch(groupId) }
-    LaunchedEffect(detail) {
-        val d = detail ?: return@LaunchedEffect
-        if (!loaded) {
-            loaded = true
-            // A single sub-group opens straight away; a brand-new group asks for its first sub-group.
-            if (d.sections.size == 1) d.sections.firstOrNull()?.let { expanded = expanded + it.id }
-            if (isNew && d.sections.isEmpty()) addingSection = true
-        }
-    }
-    // Hide revealed values again after 20 s.
-    LaunchedEffect(revealed) { if (revealed.isNotEmpty()) { delay(20_000); revealed = emptySet() } }
-
-    fun copy(f: VaultField) {
-        c.vaultSession.touch()
-        if (f.value.isEmpty()) return
-        val sensitive = f.kind.secret || f.kind == FieldKind.CARD
-        SecureClipboard.copy(ctx, f.label, VaultFormat.copyText(f.kind, f.value), sensitive)
-        scope.launch { snackbar.showSnackbar(if (sensitive) "${f.label} copied · clipboard clears in 30 s" else "${f.label} copied") }
-    }
-
-    val d = detail
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(d?.group?.name ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
-                actions = {
-                    if (d != null) {
-                        IconButton(onClick = { scope.launch { c.vault.setFavorite(groupId, !d.group.isFavorite) } }) {
-                            if (d.group.isFavorite) Icon(Icons.Filled.Star, "Unfavourite", tint = LocalAnnalsColors.current.gold) else Icon(Icons.Outlined.StarBorder, "Favourite")
-                        }
-                        val all = d.sections.isNotEmpty() && expanded.containsAll(d.sections.map { it.id })
-                        IconButton(onClick = { expanded = if (all) emptySet() else d.sections.map { it.id }.toSet(); c.vaultSession.touch() }) {
-                            Icon(if (all) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore, if (all) "Collapse all" else "Expand all")
-                        }
-                        Box {
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
-                            DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem(text = { Text("Edit name, icon & note") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; editGroup = true })
-                                DropdownMenuItem(text = { Text("Add sub-group") }, leadingIcon = { Icon(Icons.Outlined.Add, null) }, onClick = { menu = false; addingSection = true })
-                                DropdownMenuItem(text = { Text("Remove blank fields") }, leadingIcon = { Icon(Icons.Outlined.UnfoldLess, null) }, onClick = {
-                                    menu = false
-                                    scope.launch { val (nf, ns) = c.vault.removeEmpty(groupId); snackbar.showSnackbar("Removed $nf blank fields and $ns empty sub-groups") }
-                                })
-                                DropdownMenuItem(text = { Text("Duplicate group") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = {
-                                    menu = false
-                                    scope.launch { c.vault.duplicateGroup(groupId)?.let { nav.back(); nav.go("vault/$it") } }
-                                })
-                                HorizontalDivider()
-                                DropdownMenuItem(text = { Text("Delete group", color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) }, onClick = { menu = false; deleteGroup = true })
-                            }
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
-        },
-    ) { pad ->
-        if (d == null) return@Scaffold
-        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    VaultBadge(d.group.icon, d.group.color, 56)
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(d.group.name, style = MaterialTheme.typography.headlineSmall)
-                        val fields = d.sections.sumOf { it.fields.size }
-                        Text("${d.sections.size} sub-group${if (d.sections.size == 1) "" else "s"} · $fields field${if (fields == 1) "" else "s"} · updated ${fmtDate(d.group.modifiedAt)}",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                if (d.group.note.isNotBlank()) Text(d.group.note, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 4.dp, top = 8.dp, end = 4.dp))
-            }
-            if (d.sections.isEmpty()) item {
-                EmptyState(Icons.Outlined.Folder, "No sub-groups yet", "Add your own, for example Savings account or Debit card. Then add field names and values inside it.") {
-                    FilledTonalButton(onClick = { addingSection = true }) { Text("Add sub-group") }
-                }
-            }
-            items(d.sections, key = { it.id }) { s ->
-                VaultSectionCard(
-                    s, color = d.group.color.asColor(), expanded = s.id in expanded, revealed = revealed,
-                    onToggle = { c.vaultSession.touch(); expanded = if (s.id in expanded) expanded - s.id else expanded + s.id },
-                    onReveal = { f -> c.vaultSession.touch(); revealed = if (f.id in revealed) revealed - f.id else revealed + f.id },
-                    onCopy = ::copy,
-                    onEditField = { f -> c.vaultSession.touch(); editField = s.id to f },
-                    onAddField = { c.vaultSession.touch(); editField = s.id to null },
-                    onRename = { sectionDialog = s },
-                    onMove = { delta -> scope.launch { c.vault.moveSection(s.id, delta) } },
-                    onDelete = { deleteSection = s },
-                    onMoveField = { f, delta -> scope.launch { c.vault.moveField(f.id, delta) } },
-                )
-            }
-            if (d.sections.isNotEmpty()) item {
-                OutlinedButton(onClick = { addingSection = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                    Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(8.dp)); Text("Add sub-group")
-                }
-            }
-        }
-    }
-
-    editField?.let { (sid, f) ->
-        VaultFieldDialog(f, onDismiss = { editField = null }, onDelete = f?.let { { scope.launch { c.vault.deleteField(it.id) }; editField = null } }) { label, value, kind ->
-            scope.launch { c.vault.saveField(sid, f?.id, label, value, kind) }
-            editField = null
-        }
-    }
-    if (addingSection) VaultSectionDialog(null, onDismiss = { addingSection = false }) { name ->
-        addingSection = false
-        // Straight on to the first field of the new sub-group.
-        scope.launch { val id = c.vault.addSection(groupId, name); expanded = expanded + id; editField = id to null }
-    }
-    sectionDialog?.let { s -> VaultSectionDialog(s, onDismiss = { sectionDialog = null }) { name -> scope.launch { c.vault.renameSection(s.id, name) }; sectionDialog = null } }
-    if (editGroup && d != null) VaultGroupEditDialog(d.group.name, d.group.icon, d.group.color, d.group.note, onDismiss = { editGroup = false }) { n, i, col, note ->
-        scope.launch { c.vault.updateGroup(groupId, n, i, col, note) }; editGroup = false
-    }
-    if (deleteGroup && d != null) ConfirmDialog("Delete “${d.group.name}”?", "All its sub-groups and details are removed from this phone. Older backups still contain them.", "Delete",
-        onConfirm = { deleteGroup = false; scope.launch { c.vault.deleteGroup(groupId); nav.back() } }, onDismiss = { deleteGroup = false }, destructive = true)
-    deleteSection?.let { s -> ConfirmDialog("Delete “${s.name}”?", "Its ${s.fields.size} details are removed.", "Delete",
-        onConfirm = { deleteSection = null; scope.launch { c.vault.deleteSection(s.id) } }, onDismiss = { deleteSection = null }, destructive = true) }
-}
-
-private fun fmtDate(ms: Long): String = DateTimeFormatter.ofPattern("d MMM yyyy").format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun VaultSectionCard(
-    s: VaultSection, color: Color, expanded: Boolean, revealed: Set<String>,
-    onToggle: () -> Unit, onReveal: (VaultField) -> Unit, onCopy: (VaultField) -> Unit, onEditField: (VaultField) -> Unit, onAddField: () -> Unit,
-    onRename: () -> Unit, onMove: (Int) -> Unit, onDelete: () -> Unit, onMoveField: (VaultField, Int) -> Unit,
-) {
-    val rot by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
-    var menu by remember { mutableStateOf(false) }
-    Surface(
-        shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, if (expanded) color.copy(alpha = 0.45f) else LocalAnnalsColors.current.cardBorder),
-        modifier = Modifier.fillMaxWidth().animateContentSize(),
-    ) {
-        Column {
-            Row(
-                Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp).testTag("vault_section_${s.name}"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                    Icon(vaultIcon(s.icon), null, tint = color, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(s.name, style = MaterialTheme.typography.titleMedium)
-                    Text(if (expanded) "${s.fields.size} field${if (s.fields.size == 1) "" else "s"}" else s.fields.take(3).joinToString(" · ") { it.label }.ifEmpty { "No fields yet" },
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Sub-group options", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text("Add field") }, leadingIcon = { Icon(Icons.Outlined.Add, null) }, onClick = { menu = false; onAddField() })
-                        DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; onRename() })
-                        DropdownMenuItem(text = { Text("Move up") }, leadingIcon = { Icon(Icons.Outlined.KeyboardArrowUp, null) }, onClick = { menu = false; onMove(-1) })
-                        DropdownMenuItem(text = { Text("Move down") }, leadingIcon = { Icon(Icons.Outlined.KeyboardArrowDown, null) }, onClick = { menu = false; onMove(1) })
-                        HorizontalDivider()
-                        DropdownMenuItem(text = { Text("Delete sub-group", color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
-                    }
-                }
-                Icon(Icons.Outlined.ExpandMore, if (expanded) "Collapse" else "Expand", modifier = Modifier.rotate(rot).padding(end = 8.dp))
-            }
-            AnimatedVisibility(expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                Column(Modifier.padding(bottom = 6.dp)) {
-                    HorizontalDivider(color = LocalAnnalsColors.current.cardBorder)
-                    s.fields.forEachIndexed { i, f ->
-                        VaultFieldRow(f, f.id in revealed, onReveal = { onReveal(f) }, onCopy = { onCopy(f) }, onEdit = { onEditField(f) },
-                            onMoveUp = if (i > 0) ({ onMoveField(f, -1) }) else null, onMoveDown = if (i < s.fields.lastIndex) ({ onMoveField(f, 1) }) else null)
-                        if (i < s.fields.lastIndex) HorizontalDivider(Modifier.padding(start = 14.dp), color = LocalAnnalsColors.current.cardBorder.copy(alpha = 0.6f))
-                    }
-                    TextButton(onClick = onAddField, modifier = Modifier.padding(start = 6.dp)) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Add field") }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun VaultFieldRow(f: VaultField, revealed: Boolean, onReveal: () -> Unit, onCopy: () -> Unit, onEdit: () -> Unit, onMoveUp: (() -> Unit)?, onMoveDown: (() -> Unit)?) {
-    var menu by remember { mutableStateOf(false) }
-    val masked = VaultFormat.maskedByDefault(f.kind)
-    Box {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).combinedClickable(onClick = onEdit, onLongClick = { menu = true }).padding(start = 14.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Column 1: field name
-            Text(f.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.42f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            // Column 2: value
-            val shown = VaultFormat.display(f.kind, f.value, revealed || !masked)
-            if (f.value.isEmpty()) Text("Add", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f), modifier = Modifier.weight(0.58f))
-            else Text(
-                shown, modifier = Modifier.weight(0.58f).testTag("vault_value_${f.label}"),
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontFamily = if (f.kind.secret || f.kind == FieldKind.CARD || f.kind == FieldKind.NUMBER) FontFamily.Monospace else MaterialTheme.typography.bodyLarge.fontFamily,
-                    letterSpacing = if (f.kind.secret && !revealed) MaterialTheme.typography.bodyLarge.letterSpacing else MaterialTheme.typography.bodyLarge.letterSpacing,
-                ),
-                fontWeight = FontWeight.Medium, maxLines = if (f.kind == FieldKind.NOTE) 6 else 2, overflow = TextOverflow.Ellipsis,
-            )
-            if (masked && f.value.isNotEmpty()) IconButton(onClick = onReveal, modifier = Modifier.size(40.dp)) {
-                Icon(if (revealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (revealed) "Hide" else "Show", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else Spacer(Modifier.width(40.dp))
-            IconButton(onClick = onCopy, enabled = f.value.isNotEmpty(), modifier = Modifier.size(40.dp).testTag("vault_copy_${f.label}")) {
-                Icon(Icons.Outlined.ContentCopy, "Copy ${f.label}", modifier = Modifier.size(19.dp))
-            }
-        }
-        DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem(text = { Text("Edit") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; onEdit() })
-            onMoveUp?.let { DropdownMenuItem(text = { Text("Move up") }, leadingIcon = { Icon(Icons.Outlined.KeyboardArrowUp, null) }, onClick = { menu = false; it() }) }
-            onMoveDown?.let { DropdownMenuItem(text = { Text("Move down") }, leadingIcon = { Icon(Icons.Outlined.KeyboardArrowDown, null) }, onClick = { menu = false; it() }) }
-        }
-    }
-}
-
 // ================================================================================== dialogs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun VaultFieldDialog(f: VaultField?, onDismiss: () -> Unit, onDelete: (() -> Unit)?, onSave: (String, String, FieldKind) -> Unit) {
+internal fun VaultFieldDialog(f: VaultField?, onDismiss: () -> Unit, onDelete: (() -> Unit)?, initialKind: FieldKind = FieldKind.TEXT, onSave: (String, String, FieldKind) -> Unit) {
     var label by remember { mutableStateOf(f?.label ?: "") }
     var value by remember { mutableStateOf(f?.value ?: "") }
-    var kind by remember { mutableStateOf(f?.kind ?: FieldKind.TEXT) }
+    var kind by remember { mutableStateOf(f?.kind ?: initialKind) }
+    val isCheck = kind == FieldKind.CHECK || kind == FieldKind.CHECKED
     var kindTouched by remember { mutableStateOf(f != null) }
     var show by remember { mutableStateOf(f == null || !(f.kind.secret)) }
     var kindOpen by remember { mutableStateOf(false) }
@@ -749,16 +327,17 @@ private fun VaultFieldDialog(f: VaultField?, onDismiss: () -> Unit, onDelete: ((
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (f == null) "Add field" else "Edit field") },
+        title = { Text(when { isCheck -> if (f == null) "Add checklist item" else "Edit checklist item"; f == null -> "Add detail"; else -> "Edit detail" }) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(
+                if (!isCheck) OutlinedTextField(
                     label, { label = it; if (!kindTouched) kind = FieldKind.guess(it) },
-                    label = { Text("Field name") }, placeholder = { Text("e.g. Account number") }, singleLine = true, shape = MaterialTheme.shapes.medium,
+                    label = { Text("Field name (optional)") }, placeholder = { Text("e.g. Account number") }, singleLine = true, shape = MaterialTheme.shapes.medium,
+                    supportingText = { Text("Leave empty for a plain line of text.") },
                     modifier = Modifier.fillMaxWidth().testTag("vault_field_label"),
                 )
-                Spacer(Modifier.height(10.dp))
-                ExposedDropdownMenuBox(kindOpen, { kindOpen = it }) {
+                if (!isCheck) Spacer(Modifier.height(6.dp))
+                if (!isCheck) ExposedDropdownMenuBox(kindOpen, { kindOpen = it }) {
                     OutlinedTextField(
                         kind.label, {}, readOnly = true, label = { Text("Type") }, singleLine = true, shape = MaterialTheme.shapes.medium,
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(kindOpen) },
@@ -766,13 +345,13 @@ private fun VaultFieldDialog(f: VaultField?, onDismiss: () -> Unit, onDelete: ((
                         modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
                     )
                     ExposedDropdownMenu(kindOpen, { kindOpen = false }) {
-                        FieldKind.entries.forEach { k -> DropdownMenuItem(text = { Text(k.label) }, onClick = { kind = k; kindTouched = true; kindOpen = false; if (k.secret) show = false }) }
+                        FieldKind.entries.filter { it.pickable }.forEach { k -> DropdownMenuItem(text = { Text(k.label) }, onClick = { kind = k; kindTouched = true; kindOpen = false; if (k.secret) show = false }) }
                     }
                 }
                 Spacer(Modifier.height(4.dp))
                 OutlinedTextField(
                     value, { v -> value = if (kind == FieldKind.CARD) v.filter { it.isDigit() || it == ' ' }.take(23) else v },
-                    label = { Text("Value") }, shape = MaterialTheme.shapes.medium,
+                    label = { Text(if (isCheck) "Item" else if (label.isBlank()) "Text" else "Value") }, shape = MaterialTheme.shapes.medium,
                     singleLine = kind != FieldKind.NOTE, minLines = if (kind == FieldKind.NOTE) 3 else 1,
                     visualTransformation = if (kind.secret && !show) PasswordVisualTransformation() else VisualTransformation.None,
                     keyboardOptions = KeyboardOptions(keyboardType = when (kind) {
@@ -793,15 +372,15 @@ private fun VaultFieldDialog(f: VaultField?, onDismiss: () -> Unit, onDelete: ((
                     Text(lbl, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
                 }
                 if (onDelete != null) TextButton(onClick = { confirmDelete = true }, modifier = Modifier.padding(top = 8.dp)) {
-                    Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(6.dp)); Text("Delete this detail", color = MaterialTheme.colorScheme.error)
+                    Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(6.dp)); Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(label, value.trim().let { if (kind == FieldKind.CARD) it.filter { c -> c.isDigit() } else it }, kind) }, enabled = label.isNotBlank(), modifier = Modifier.testTag("vault_field_save")) { Text("Save") } },
+        confirmButton = { TextButton(onClick = { onSave(label, value.trim().let { if (kind == FieldKind.CARD) it.filter { c -> c.isDigit() } else it }, kind) }, enabled = label.isNotBlank() || value.isNotBlank(), modifier = Modifier.testTag("vault_field_save")) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
     if (generator) PasswordGeneratorDialog(onDismiss = { generator = false }) { value = it; show = true; generator = false }
-    if (confirmDelete && onDelete != null) ConfirmDialog("Delete “$label”?", "This detail is removed from the Vault.", "Delete", onConfirm = { confirmDelete = false; onDelete() }, onDismiss = { confirmDelete = false }, destructive = true)
+    if (confirmDelete && onDelete != null) ConfirmDialog("Delete this ${if (isCheck) "item" else "detail"}?", "It is removed from the note.", "Delete", onConfirm = { confirmDelete = false; onDelete() }, onDismiss = { confirmDelete = false }, destructive = true)
 }
 
 @Composable
@@ -851,13 +430,13 @@ private fun GenSwitch(label: String, v: Boolean, on: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun VaultSectionDialog(existing: VaultSection?, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+internal fun VaultSectionDialog(existing: VaultSection?, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(existing?.name ?: "") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Add sub-group" else "Rename sub-group") },
+        title = { Text(if (existing == null) "Add heading" else "Rename heading") },
         text = {
-            OutlinedTextField(name, { name = it }, label = { Text("Sub-group name") }, placeholder = { Text("e.g. Debit card") }, singleLine = true,
+            OutlinedTextField(name, { name = it }, label = { Text("Heading") }, placeholder = { Text("e.g. Current account") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("vault_section_name"), shape = MaterialTheme.shapes.medium)
         },
         confirmButton = { TextButton(onClick = { onSave(name) }, enabled = name.isNotBlank(), modifier = Modifier.testTag("vault_section_save")) { Text(if (existing == null) "Add" else "Save") } },
@@ -865,40 +444,3 @@ private fun VaultSectionDialog(existing: VaultSection?, onDismiss: () -> Unit, o
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun VaultGroupEditDialog(name0: String, icon0: String, color0: Long, note0: String, onDismiss: () -> Unit, onSave: (String, String, Long, String) -> Unit) {
-    var name by remember { mutableStateOf(name0) }
-    var icon by remember { mutableStateOf(icon0) }
-    var color by remember { mutableStateOf(color0) }
-    var note by remember { mutableStateOf(note0) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Edit group") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
-                OutlinedTextField(note, { note = it }, label = { Text("Note (optional, not secret)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), shape = MaterialTheme.shapes.medium, maxLines = 3)
-                Text("Icon", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    VaultIcons.forEach { (k, v) ->
-                        val sel = k == icon
-                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (sel) color.asColor().copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh).clickable { icon = k }, contentAlignment = Alignment.Center) {
-                            Icon(v, k, tint = if (sel) color.asColor() else MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                Text("Colour", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    VaultColors.forEach { col ->
-                        Box(Modifier.size(32.dp).clip(CircleShape).background(col.asColor()).clickable { color = col }, contentAlignment = Alignment.Center) {
-                            if (col == color) Box(Modifier.size(12.dp).clip(CircleShape).background(Color.White))
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(name, icon, color, note) }, enabled = name.isNotBlank()) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}

@@ -16,7 +16,7 @@ import org.junit.runner.RunWith
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
-/** Vault on a real device: three levels, per-value encryption at rest, search rules, backup round trip. */
+/** Notes (formerly the Vault) on a real device: three levels, per-value encryption at rest, search rules, backup round trip. */
 @RunWith(AndroidJUnit4::class)
 class VaultFlowsTest {
     private val app = ApplicationProvider.getApplicationContext<AnnalsApp>()
@@ -57,7 +57,7 @@ class VaultFlowsTest {
         assertNull(c.vault.reveal(pinId))
         c.vault.deleteGroup(copy)
         assertNull(c.vault.detail(copy))
-        assertTrue(c.vault.observeGroups().first().any { it.id == gid && it.sectionNames!!.contains("Net banking") })
+        assertTrue(c.vault.observeNotes().first().any { n -> n.id == gid && n.sections.any { it.name == "Net banking" } })
 
         // Clean-up removes blank fields and empty sub-groups, never filled-in values.
         c.vault.saveField(savingsId, null, "Branch", "", FieldKind.TEXT)
@@ -68,6 +68,46 @@ class VaultFlowsTest {
         assertEquals(listOf("Savings account"), after.sections.map { it.name })
         assertEquals("0099887766", after.sections.first().fields.single().value)
         c.vault.deleteGroup(gid)
+    }
+
+    @Test fun keepStyleNotes() = runBlocking {
+        val id = c.vault.createNote("Shopping", "pick up after work", paper = "sand", labels = listOf("Home"))
+        assertFalse("note text is encrypted", c.db.vault().group(id)!!.bodyEnc.contains("pick up"))
+        assertEquals("pick up after work", c.vault.detail(id)!!.body)
+        val top = c.vault.topSection(id)
+        assertEquals("one top section per note", top, c.vault.topSection(id))
+        val milk = c.vault.saveField(top, null, "", "Milk", FieldKind.CHECK)
+        c.vault.toggleCheck(milk)
+        assertEquals(FieldKind.CHECKED, c.vault.reveal(milk)!!.kind)
+        val head = c.vault.addSection(id, "Current account")
+        c.vault.setExpanded(head, true)
+        val d = c.vault.detail(id)!!
+        assertEquals(listOf("Current account"), d.headings.map { it.name })
+        assertTrue(d.headings.single().expanded)
+        assertEquals(top, d.top!!.id)
+
+        val card = c.vault.observeNotes().first().first { it.id == id }
+        assertTrue(c.vault.matches(card, "shopping"))
+        assertTrue(c.vault.matches(card, "milk"))
+        assertTrue(c.vault.matches(card, "home"))
+        c.vault.setLocked(id, true)
+        val locked = c.vault.observeNotes().first().first { it.id == id }
+        assertTrue("locked notes show no content in the grid", locked.body.isEmpty() && locked.sections.isEmpty())
+        assertFalse(c.vault.matches(locked, "milk"))
+        assertTrue("title still searchable", c.vault.matches(locked, "shopping"))
+
+        c.vault.setPinned(id, true)
+        c.vault.setArchived(id, true)
+        assertFalse("archiving unpins", c.db.vault().group(id)!!.isFavorite)
+        c.vault.trash(id)
+        c.vault.purgeTrash()
+        assertNotNull("trash keeps notes for 7 days", c.vault.detail(id))
+        c.vault.untrash(id)
+        assertNull(c.db.vault().group(id)!!.trashedAt)
+        val copy = c.vault.duplicateGroup(id)!!
+        assertEquals("pick up after work", c.vault.detail(copy)!!.body)
+        c.vault.deleteGroup(copy)
+        c.vault.deleteGroup(id)
     }
 
     @Test fun vaultSurvivesBackupAndRestore() = runBlocking {

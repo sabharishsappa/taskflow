@@ -181,7 +181,10 @@ data class DayCount(val eventDate: Long, val count: Int)
 
 // ---------------------------------------------------------------------------------- Vault
 
-/** Top level of the Vault, e.g. "ABC Bank". Names are searchable; values never are. */
+/**
+ * A note (table name kept from the Vault it replaced). Title and labels are plain; the body and every
+ * detail value are encrypted with the separate vault key. Locked notes need the PIN or biometrics to open.
+ */
 @Entity(tableName = "vault_groups", indices = [Index("name")])
 data class VaultGroupEntity(
     @PrimaryKey val id: String,
@@ -194,7 +197,19 @@ data class VaultGroupEntity(
     val createdAt: Long,
     val modifiedAt: Long,
     val accessedAt: Long? = null,
-)
+    /** Encrypted note text. Older Vault groups may still have plain text in [note] instead. */
+    @ColumnInfo(defaultValue = "") val bodyEnc: String = "",
+    /** Background colour key, see ui NotePapers. */
+    @ColumnInfo(defaultValue = "default") val paper: String = "default",
+    @ColumnInfo(defaultValue = "0") val isArchived: Boolean = false,
+    val trashedAt: Long? = null,
+    @ColumnInfo(defaultValue = "0") val isLocked: Boolean = false,
+    /** Label names separated by U+001F. */
+    @ColumnInfo(defaultValue = "") val labels: String = "",
+    val reminderId: String? = null,
+) {
+    val labelList: List<String> get() = labels.split('\u001F').filter { it.isNotBlank() }
+}
 
 /** Second level, e.g. "Debit card" or "Savings account". */
 @Entity(
@@ -208,6 +223,7 @@ data class VaultSectionEntity(
     val name: String,
     val icon: String = "other",
     val sortOrder: Int = 0,
+    @ColumnInfo(defaultValue = "0") val isExpanded: Boolean = false,
 )
 
 /**

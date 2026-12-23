@@ -12,7 +12,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         BlobEntity::class, AttachmentEntity::class, ReminderEntity::class, EntryFts::class,
         VaultGroupEntity::class, VaultSectionEntity::class, VaultFieldEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AnnalsDatabase : RoomDatabase() {
@@ -26,6 +26,22 @@ abstract class AnnalsDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "annals.db"
+
+        /** v4 turns Vault groups into Keep-style notes. Existing groups become locked notes. */
+        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE vault_groups ADD COLUMN `bodyEnc` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE vault_groups ADD COLUMN `paper` TEXT NOT NULL DEFAULT 'default'")
+                db.execSQL("ALTER TABLE vault_groups ADD COLUMN `isArchived` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE vault_groups ADD COLUMN `trashedAt` INTEGER")
+                db.execSQL("ALTER TABLE vault_groups ADD COLUMN `isLocked` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE vault_groups ADD COLUMN `labels` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE vault_groups ADD COLUMN `reminderId` TEXT")
+                db.execSQL("ALTER TABLE vault_sections ADD COLUMN `isExpanded` INTEGER NOT NULL DEFAULT 0")
+                // Everything saved in the Vault keeps its protection.
+                db.execSQL("UPDATE vault_groups SET isLocked = 1")
+            }
+        }
 
         /** v3 adds the Vault (groups → sub-groups → fields). */
         val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
@@ -48,7 +64,7 @@ abstract class AnnalsDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS: Array<androidx.room.migration.Migration> get() = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        val MIGRATIONS: Array<androidx.room.migration.Migration> get() = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
         /**
          * Opens the SQLCipher-encrypted database. [passphrase] is a random 256-bit key that is itself

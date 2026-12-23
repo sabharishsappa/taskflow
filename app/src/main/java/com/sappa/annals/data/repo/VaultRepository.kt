@@ -15,8 +15,20 @@ import java.util.UUID
 
 /** A decrypted field. Lives only in memory while the Vault is unlocked. */
 data class VaultField(val id: String, val sectionId: String, val label: String, val value: String, val kind: FieldKind, val sortOrder: Int)
-data class VaultSection(val id: String, val name: String, val icon: String, val sortOrder: Int, val fields: List<VaultField>)
-data class VaultGroupDetail(val group: VaultGroupEntity, val sections: List<VaultSection>)
+data class VaultSection(val id: String, val name: String, val icon: String, val sortOrder: Int, val fields: List<VaultField>, val expanded: Boolean = false) {
+    /** A section with no name holds the note's own checklist items and images, shown without a heading. */
+    val isTop: Boolean get() = name.isEmpty()
+}
+data class VaultGroupDetail(val group: VaultGroupEntity, val sections: List<VaultSection>, val body: String = "") {
+    val headings: List<VaultSection> get() = sections.filter { !it.isTop }
+    val top: VaultSection? get() = sections.firstOrNull { it.isTop }
+}
+
+/** A note as shown in the grid. Locked notes carry no content until opened. */
+data class NoteCard(val group: VaultGroupEntity, val body: String, val sections: List<VaultSection>) {
+    val id get() = group.id
+    val locked get() = group.isLocked
+}
 
 /**
  * The Vault: groups (e.g. "ABC Bank") → sub-groups ("Debit card") → labelled values.
@@ -25,7 +37,7 @@ data class VaultGroupDetail(val group: VaultGroupEntity, val sections: List<Vaul
  * Names and labels stay searchable; values are never indexed, never searched, never exported
  * to PDF/CSV/Excel, and only leave the device inside password-encrypted backups.
  */
-class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultCipher) {
+class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultCipher, private val store: com.sappa.annals.data.files.AttachmentStore? = null) {
     private val dao = db.vault()
 
     fun observeGroups(): Flow<List<VaultGroupSummary>> = dao.observeGroups()
@@ -39,9 +51,115 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
     private fun build(g: VaultGroupEntity, sections: List<VaultSectionEntity>, fields: List<VaultFieldEntity>): VaultGroupDetail {
         val byS = fields.groupBy { it.sectionId }
         return VaultGroupDetail(g, sections.map { s ->
-            VaultSection(s.id, s.name, s.icon, s.sortOrder, byS[s.id].orEmpty().sortedWith(compareBy({ it.sortOrder }, { it.label })).map { decrypt(it) })
-        })
+            VaultSection(s.id, s.name, s.icon, s.sortOrder, byS[s.id].orEmpty().sortedWith(compareBy({ it.sortOrder }, { it.label })).map { decrypt(it) }, s.isExpanded)
+        }, bodyOf(g))
     }
+
+    fun bodyOf(g: VaultGroupEntity): String =
+        if (g.bodyEnc.isNotEmpty()) runCatching { cipher.decrypt("body:" + g.id, g.bodyEnc) }.getOrDefault("") else g.note
+
+    // ------------------------------------------------------------------ notes
+
+    /** Every note, decrypted for the grid. Locked notes only show their title. */
+    fun observeNotes(): Flow<List<NoteCard>> = combine(dao.observeAllGroups(), dao.observeAllSections(), dao.observeAllFields()) { gs, ss, fs ->
+        val fByS = fs.groupBy { it.sectionId }
+        val sByG = ss.groupBy { it.groupId }
+        gs.map { g ->
+            if (g.isLocked) NoteCard(g, "", emptyList())
+            else NoteCard(g, bodyOf(g), sByG[g.id].orEmpty().map { sec -> VaultSection(sec.id, sec.name, sec.icon, sec.sortOrder, fByS[sec.id].orEmpty().map { decrypt(it) }, sec.isExpanded) })
+        }
+    }
+
+    /** Keep-style search: title and labels always; text, headings and details of unlocked notes. Secret values never. */
+    fun matches(n: NoteCard, query: String): Boolean {
+        val terms = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (terms.isEmpty()) return true
+        val hay = buildString {
+            append(n.group.name).append(' ').append(n.group.labelList.joinToString(" "))
+            if (!n.locked) {
+                append(' ').append(n.body)
+                n.sections.forEach { s -> append(' ').append(s.name); s.fields.forEach { f -> append(' ').append(if (f.kind == FieldKind.IMAGE) "" else f.label); if (!f.kind.secret && f.kind != FieldKind.IMAGE) append(' ').append(f.value) } }
+            }
+        }.lowercase()
+        return terms.all { it in hay }
+    }
+
+    suspend fun createNote(title: String = "", body: String = "", paper: String = "default", locked: Boolean = false, labels: List<String> = emptyList()): String {
+        val now = System.currentTimeMillis()
+        val id = newId()
+        dao.upsertGroup(VaultGroupEntity(id, title.trim(), "note", 0xFF455A64, "", false, now, now, now,
+            bodyEnc = if (body.isEmpty()) "" else cipher.encrypt("body:$id", body), paper = paper, isLocked = locked, labels = labels.joinToString("\u001F")))
+        return id
+    }
+
+    private suspend fun edit(id: String, bump: Boolean = true, f: (VaultGroupEntity) -> VaultGroupEntity) {
+        val g = dao.group(id) ?: return
+        val n = f(g)
+        dao.upsertGroup(if (bump) n.copy(modifiedAt = System.currentTimeMillis()) else n)
+    }
+
+    suspend fun setTitle(id: String, title: String) = edit(id) { it.copy(name = title) }
+    suspend fun setBody(id: String, body: String) = edit(id) { it.copy(bodyEnc = if (body.isEmpty()) "" else cipher.encrypt("body:$id", body), note = "") }
+    suspend fun setPaper(id: String, paper: String) = edit(id) { it.copy(paper = paper) }
+    suspend fun setPinned(id: String, v: Boolean) = edit(id, bump = false) { it.copy(isFavorite = v, isArchived = if (v) false else it.isArchived) }
+    suspend fun setArchived(id: String, v: Boolean) = edit(id, bump = false) { it.copy(isArchived = v, isFavorite = if (v) false else it.isFavorite) }
+    suspend fun setLocked(id: String, v: Boolean) = edit(id, bump = false) { it.copy(isLocked = v) }
+    suspend fun setLabels(id: String, labels: List<String>) = edit(id) { it.copy(labels = labels.map { l -> l.trim() }.filter { l -> l.isNotEmpty() }.distinct().joinToString("\u001F")) }
+    suspend fun setReminderId(id: String, rid: String?) = edit(id, bump = false) { it.copy(reminderId = rid) }
+    suspend fun trash(id: String) = edit(id, bump = false) { it.copy(trashedAt = System.currentTimeMillis(), isFavorite = false) }
+    suspend fun untrash(id: String) = edit(id, bump = false) { it.copy(trashedAt = null) }
+
+    /** Keep empties the trash after 7 days; so do we. */
+    suspend fun purgeTrash(days: Int = 7) {
+        dao.trashedBefore(System.currentTimeMillis() - days * 86_400_000L).forEach { deleteGroup(it) }
+    }
+
+    suspend fun allLabels(): List<String> = dao.allGroups().flatMap { it.labelList }.distinct().sortedBy { it.lowercase() }
+
+    suspend fun setExpanded(sectionId: String, v: Boolean) { dao.section(sectionId)?.let { dao.upsertSection(it.copy(isExpanded = v)) } }
+
+    /** The unnamed section that holds a note's own checklist and images. */
+    suspend fun topSection(groupId: String): String {
+        dao.sections(groupId).firstOrNull { it.name.isEmpty() }?.let { return it.id }
+        val sid = newId()
+        dao.upsertSection(VaultSectionEntity(sid, groupId, "", "folder", -1, true))
+        return sid
+    }
+
+    suspend fun toggleCheck(fieldId: String) {
+        val f = dao.field(fieldId) ?: return
+        val k = when (FieldKind.of(f.kind)) { FieldKind.CHECK -> FieldKind.CHECKED; FieldKind.CHECKED -> FieldKind.CHECK; else -> return }
+        dao.upsertField(f.copy(kind = k.name, modifiedAt = System.currentTimeMillis()))
+        dao.bump(f.groupId, System.currentTimeMillis())
+    }
+
+    /** Adds an image (stored encrypted like journal attachments) to a note or one of its headings. */
+    suspend fun addImage(groupId: String, sectionId: String?, input: java.io.InputStream, name: String, mime: String): String {
+        val st = store ?: error("No file store")
+        val imported = st.store(input, name, mime)
+        db.attachments().upsertBlob(com.sappa.annals.data.db.BlobEntity(imported.hash, imported.size, imported.mime, st.hasThumb(imported.hash), System.currentTimeMillis()))
+        val sid = sectionId ?: topSection(groupId)
+        // The hash goes in the label column (not secret, needed for file clean-up); the value holds the mime type.
+        return saveField(sid, null, imported.hash, imported.mime, FieldKind.IMAGE)
+    }
+
+    /** Plain-text version of a note for the Android share sheet. */
+    fun shareText(d: VaultGroupDetail): String = buildString {
+        if (d.group.name.isNotBlank()) appendLine(d.group.name)
+        if (d.body.isNotBlank()) { appendLine(); appendLine(d.body) }
+        d.sections.forEach { s ->
+            appendLine()
+            if (!s.isTop) appendLine(s.name)
+            s.fields.forEach { f ->
+                when (f.kind) {
+                    FieldKind.IMAGE -> {}
+                    FieldKind.CHECK -> appendLine("☐ " + f.value)
+                    FieldKind.CHECKED -> appendLine("☑ " + f.value)
+                    else -> appendLine(if (f.label.isBlank()) f.value else "${f.label}: ${f.value}")
+                }
+            }
+        }
+    }.trim()
 
     private fun decrypt(f: VaultFieldEntity) = VaultField(
         f.id, f.sectionId, f.label,
@@ -149,7 +267,7 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
         val existing = id?.let { dao.field(it) }
         val fid = existing?.id ?: newId()
         val order = existing?.sortOrder ?: ((dao.fields(s.groupId).filter { it.sectionId == sectionId }.maxOfOrNull { it.sortOrder } ?: -1) + 1)
-        dao.upsertField(VaultFieldEntity(fid, sectionId, s.groupId, label.trim().ifEmpty { "Field" }, cipher.encrypt(fid, value), kind.name, order, now))
+        dao.upsertField(VaultFieldEntity(fid, sectionId, s.groupId, label.trim(), cipher.encrypt(fid, value), kind.name, order, now))
         dao.bump(s.groupId, now)
         fid
     }
@@ -174,7 +292,9 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
         val g = dao.group(id) ?: return@withTransaction null
         val now = System.currentTimeMillis()
         val nid = newId()
-        dao.upsertGroup(g.copy(id = nid, name = g.name + " (copy)", isFavorite = false, createdAt = now, modifiedAt = now, accessedAt = now))
+        val body = bodyOf(g)
+        dao.upsertGroup(g.copy(id = nid, name = if (g.name.isBlank()) "" else g.name + " (copy)", isFavorite = false, createdAt = now, modifiedAt = now, accessedAt = now,
+            bodyEnc = if (body.isEmpty()) "" else cipher.encrypt("body:$nid", body), note = "", reminderId = null, trashedAt = null))
         val fields = dao.fields(id).groupBy { it.sectionId }
         for (s in dao.sections(id)) {
             val sid = newId()
@@ -196,14 +316,18 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
         dao.allGroups().forEach { g ->
             out += JSONObject().put("t", "vg").put("id", g.id).put("name", g.name).put("icon", g.icon).put("color", g.color).put("note", g.note)
                 .put("fav", g.isFavorite).put("c", g.createdAt).put("m", g.modifiedAt)
+                .put("body", bodyOf(g)).put("paper", g.paper).put("arch", g.isArchived).put("trash", g.trashedAt ?: JSONObject.NULL)
+                .put("lock", g.isLocked).put("labels", g.labels)
         }
-        dao.allSections().forEach { s -> out += JSONObject().put("t", "vs").put("id", s.id).put("g", s.groupId).put("name", s.name).put("icon", s.icon).put("o", s.sortOrder) }
+        dao.allSections().forEach { s -> out += JSONObject().put("t", "vs").put("id", s.id).put("g", s.groupId).put("name", s.name).put("icon", s.icon).put("o", s.sortOrder).put("x", s.isExpanded) }
         dao.allFields().forEach { f ->
             out += JSONObject().put("t", "vf").put("id", f.id).put("s", f.sectionId).put("g", f.groupId).put("label", f.label)
                 .put("v", runCatching { cipher.decrypt(f.id, f.valueEnc) }.getOrDefault("")).put("k", f.kind).put("o", f.sortOrder).put("m", f.modifiedAt)
         }
         return out
     }
+
+    suspend fun imageHashes(): Set<String> = dao.imageHashes().toSet()
 
     class Incoming { val groups = ArrayList<JSONObject>(); val sections = ArrayList<JSONObject>(); val fields = ArrayList<JSONObject>() }
 
@@ -222,11 +346,16 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
             val local = dao.group(id)
             if (local != null && local.modifiedAt >= g.optLong("m")) continue
             if (local != null) deleteGroup(id)
-            dao.upsertGroup(VaultGroupEntity(id, g.getString("name"), g.optString("icon", "folder"), g.optLong("color", 0xFF455A64), g.optString("note"),
-                g.optBoolean("fav"), g.optLong("c"), g.optLong("m"), null))
+            val body = g.optString("body", g.optString("note"))
+            dao.upsertGroup(VaultGroupEntity(id, g.getString("name"), g.optString("icon", "folder"), g.optLong("color", 0xFF455A64), "",
+                g.optBoolean("fav"), g.optLong("c"), g.optLong("m"), null,
+                bodyEnc = if (body.isEmpty()) "" else cipher.encrypt("body:$id", body), paper = g.optString("paper", "default"),
+                isArchived = g.optBoolean("arch"), trashedAt = if (g.isNull("trash") || !g.has("trash")) null else g.optLong("trash"),
+                // Backups from the Vault era have no "lock" flag: keep them locked.
+                isLocked = if (g.has("lock")) g.getBoolean("lock") else true, labels = g.optString("labels")))
             for (s in sectionsByG[id].orEmpty()) {
                 val sid = s.getString("id")
-                dao.upsertSection(VaultSectionEntity(sid, id, s.getString("name"), s.optString("icon", "folder"), s.optInt("o")))
+                dao.upsertSection(VaultSectionEntity(sid, id, s.getString("name"), s.optString("icon", "folder"), s.optInt("o"), s.optBoolean("x")))
                 for (f in fieldsByS[sid].orEmpty()) {
                     val fid = f.getString("id")
                     dao.upsertField(VaultFieldEntity(fid, sid, id, f.getString("label"), cipher.encrypt(fid, f.optString("v")), f.optString("k", "TEXT"), f.optInt("o"), f.optLong("m")))

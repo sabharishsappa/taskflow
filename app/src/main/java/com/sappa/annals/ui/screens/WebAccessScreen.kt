@@ -145,16 +145,16 @@ private fun OnPanel(s: WebAccess.State.On, showFp: Boolean, toggleFp: () -> Unit
                 Icon(Icons.Outlined.Key, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Allow Vault in the browser", style = MaterialTheme.typography.titleSmall)
+                    Text("Allow locked notes in the browser", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        if (!s.vaultAllowed) "Off. Passwords and card details stay on the phone."
+                        if (!s.vaultAllowed) "Off. Locked notes stay on the phone; ordinary notes are available."
                         else "Browsers must also enter your app PIN. Re-locks after 5 idle minutes." + if (s.vaultSessions > 0) " ${s.vaultSessions} unlocked now." else "",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 androidx.compose.material3.Switch(s.vaultAllowed, { WebAccess.setVaultAllowed(it) })
             }
-            if (s.vaultSessions > 0) TextButton(onClick = { WebAccess.lockWebVault() }) { Text("Lock Vault in browsers") }
+            if (s.vaultSessions > 0) TextButton(onClick = { WebAccess.lockWebVault() }) { Text("Close locked notes in browsers") }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onStop) { Text("Turn off") }

@@ -55,36 +55,47 @@ class WebAccessTest {
         cookie = call("/api/pair", "POST", """{"code":"$code"}""").headers["Set-Cookie"]!!.first().substringBefore(';')
     }
 
-    @Test fun vaultNeedsSwitchAndPinAndHidesSecrets() {
+    @Test fun notesOpenAfterPairingLockedNotesNeedSwitchAndPin() {
         val lock = app.container.lock
         val hadPin = lock.hasCredential()
         if (!hadPin) lock.setCredential("246810".toCharArray(), true)
         try {
             assertTrue(WebAccess.startServer(app))
             pair()
-            assertEquals("off by default", 403, call("/api/vault/groups").code)
-            WebAccess.setVaultAllowed(true)
-            assertEquals("needs its own unlock", 412, call("/api/vault/groups").code)
+            // An ordinary note works straight after pairing, like Keep.
+            val nid = JSONObject(call("/api/vault/groups", "POST", """{"name":"HDFC","body":"Home branch"}""").body).getString("id")
+            val hid = JSONObject(call("/api/vault/groups/$nid/sections", "POST", """{"name":"Current account"}""").body).getString("id")
+            val accId = JSONObject(call("/api/vault/sections/$hid/fields", "POST", """{"label":"Account number","value":"5020001234"}""").body).getString("id")
+            val note = JSONObject(call("/api/vault/groups/$nid").body)
+            assertEquals("Home branch", note.getString("body"))
+            assertTrue("new headings start open", note.getJSONArray("sections").getJSONObject(0).getBoolean("expanded"))
+            assertEquals(200, call("/api/vault/sections/$hid/expand", "POST", """{"open":false}""").code)
+            assertFalse(JSONObject(call("/api/vault/groups/$nid").body).getJSONArray("sections").getJSONObject(0).getBoolean("expanded"))
+            val itemId = JSONObject(call("/api/vault/groups/$nid/items", "POST", """{"value":"Collect cheque book"}""").body).getString("id")
+            assertEquals(200, call("/api/vault/fields/$itemId/toggle", "POST").code)
+            assertEquals("CHECKED", JSONObject(call("/api/vault/groups/$nid").body).getJSONObject("top").getJSONArray("fields").getJSONObject(0).getString("kind"))
+            assertTrue(call("/api/vault/groups").body.contains("HDFC"))
+
             if (!hadPin) {
+                val cvvSec = JSONObject(call("/api/vault/groups/$nid/sections", "POST", """{"name":"Debit card"}""").body).getString("id")
+                val cvvId = JSONObject(call("/api/vault/sections/$cvvSec/fields", "POST", """{"label":"CVV","value":"908","kind":"SECRET"}""").body).getString("id")
+                assertFalse("secret not in the note", call("/api/vault/groups/$nid").body.contains("\"908\""))
+                assertFalse("secret not in the grid", call("/api/vault/groups").body.contains("908"))
+                assertEquals(200, call("/api/vault/groups/$nid", "POST", """{"locked":true}""").code)
+                assertEquals("locked notes are off by default", 403, call("/api/vault/groups/$nid").code)
+                assertFalse("grid hides locked content", call("/api/vault/groups").body.contains("5020001234"))
+                WebAccess.setVaultAllowed(true)
+                assertEquals("needs the PIN", 412, call("/api/vault/fields/$accId/reveal", "POST").code)
                 assertEquals("wrong PIN", 400, call("/api/vault/unlock", "POST", """{"pin":"000000"}""").code)
                 assertEquals(200, call("/api/vault/unlock", "POST", """{"pin":"246810"}""").code)
-                val gid = JSONObject(call("/api/vault/groups", "POST", """{"name":"Platypus Bank","icon":"bank"}""").body).getString("id")
-                assertEquals("starts empty", 0, JSONObject(call("/api/vault/groups/$gid").body).getJSONArray("sections").length())
-                val sectionId = JSONObject(call("/api/vault/groups/$gid/sections", "POST", """{"name":"Debit card"}""").body).getString("id")
-                val cvvId = JSONObject(call("/api/vault/sections/$sectionId/fields", "POST", """{"label":"CVV","value":""}""").body).getString("id")
-                assertEquals(200, call("/api/vault/sections/$sectionId/fields", "POST", """{"id":"$cvvId","label":"CVV","value":"908","kind":"SECRET"}""").code)
-                val listed = call("/api/vault/groups/$gid").body
-                assertFalse("secret not in listing", listed.contains("\"908\""))
                 assertEquals("908", JSONObject(call("/api/vault/fields/$cvvId/reveal", "POST").body).getString("value"))
                 // Renaming without sending a value keeps the stored secret.
-                call("/api/vault/sections/$sectionId/fields", "POST", """{"id":"$cvvId","label":"CVV code"}""")
+                call("/api/vault/sections/$cvvSec/fields", "POST", """{"id":"$cvvId","label":"CVV code"}""")
                 assertEquals("908", JSONObject(call("/api/vault/fields/$cvvId/reveal", "POST").body).getString("value"))
-                assertTrue(JSONObject(call("/api/vault/groups?q=platypus").body).getJSONArray("groups").length() == 1)
-                assertEquals(0, JSONObject(call("/api/vault/groups?q=908").body).getJSONArray("groups").length())
                 assertEquals(200, call("/api/vault/lock", "POST").code)
                 assertEquals("locked again", 412, call("/api/vault/fields/$cvvId/reveal", "POST").code)
-                kotlinx.coroutines.runBlocking { app.container.vault.deleteGroup(gid) }
             }
+            kotlinx.coroutines.runBlocking { app.container.vault.deleteGroup(nid) }
         } finally {
             WebAccess.setVaultAllowed(false)
             if (!hadPin) lock.clearCredential()

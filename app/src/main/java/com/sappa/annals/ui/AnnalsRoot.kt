@@ -13,13 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timeline
@@ -91,7 +91,7 @@ private val tabs = listOf(
     Tab("timeline", "Timeline", Icons.Outlined.Timeline, Icons.Filled.Timeline),
     Tab("calendar", "Calendar", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
     Tab("tags", "Tags", Icons.Outlined.Sell, Icons.Filled.Sell),
-    Tab("vault", "Vault", Icons.Outlined.Key, Icons.Filled.Key),
+    Tab("notes", "Notes", Icons.Outlined.Lightbulb, Icons.Filled.Lightbulb),
     Tab("settings", "Settings", Icons.Outlined.Settings, Icons.Filled.Settings),
 )
 
@@ -142,7 +142,9 @@ fun AnnalsRoot(activity: MainActivity, container: AppContainer) {
                 }
                 route.startsWith("reminder-open/") -> {
                     val r = container.repo.reminders.get(route.removePrefix("reminder-open/"))
-                    if (r != null) {
+                    val noteId = r?.let { com.sappa.annals.ui.screens.noteIdOfReminder(it) }
+                    if (noteId != null) { nav.tab("notes"); nav.go("note/$noteId") }
+                    else if (r != null) {
                         if (r.entryId != null && container.repo.entries.get(r.entryId) != null) nav.entry(r.entryId)
                         else {
                             // Create a journal entry directly from the reminder.
@@ -153,12 +155,13 @@ fun AnnalsRoot(activity: MainActivity, container: AppContainer) {
                     }
                 }
                 route == "home" -> nav.tab("timeline")
-                route == "vault-demo" && com.sappa.annals.BuildConfig.DEBUG -> {
-                    // Used by automated screenshots only: seeds made-up Vault data and opens it unlocked.
-                    val id = com.sappa.annals.data.repo.SampleData.insertVault(container.vault)
+                route == "notes-demo" && com.sappa.annals.BuildConfig.DEBUG -> {
+                    // Used by automated screenshots only: seeds made-up notes and opens one unlocked.
+                    val id = com.sappa.annals.data.repo.SampleData.insertNotes(container.vault)
                     container.vaultSession.unlock()
-                    nav.tab("vault"); nav.go("vault/$id?new=1")
+                    nav.tab("notes"); nav.go("note/$id")
                 }
+                route == "vault" -> nav.tab("notes")
                 route in tabs.map { it.route } -> nav.tab(route)
                 route == "editor" -> vm.newDraft { nav.editor(it) }
                 else -> runCatching { nav.go(route) }
@@ -201,11 +204,11 @@ fun AnnalsRoot(activity: MainActivity, container: AppContainer) {
                         composable("tags") { TagsScreen(vm) }
                         composable("calendar") { CalendarScreen(vm) }
                         composable("settings") { SettingsScreen(vm) }
-                        composable("vault") { com.sappa.annals.ui.screens.VaultScreen() }
+                        composable("notes") { com.sappa.annals.ui.screens.NotesScreen() }
                         composable(
-                            "vault/{id}?new={new}",
+                            "note/{id}?new={new}",
                             arguments = listOf(navArgument("id") { type = NavType.StringType }, navArgument("new") { type = NavType.StringType; defaultValue = "" }),
-                        ) { com.sappa.annals.ui.screens.VaultGroupScreen(it.arguments?.getString("id") ?: "", it.arguments?.getString("new") == "1") }
+                        ) { com.sappa.annals.ui.screens.NoteScreen(it.arguments?.getString("id") ?: "", it.arguments?.getString("new") ?: "") }
                         composable("entry/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) {
                             EntryDetailScreen(vm, it.arguments?.getString("id") ?: "")
                         }

@@ -78,7 +78,7 @@ class BackupManager(
         val atts = repo.attachments.all()
         val reminders = repo.reminders.all()
         val vaultRecords = vault?.backupRecords().orEmpty()
-        val usedHashes = atts.map { it.blobHash }.toSet()
+        val usedHashes = atts.map { it.blobHash }.toSet() + vault?.imageHashes().orEmpty()
         val blobs = repo.attachments.allBlobs().filter { it.hash in usedHashes && repo.store.exists(it.hash) }
         val totalBytes = blobs.sumOf { it.size }.coerceAtLeast(1)
         val summary = Summary(now, BuildConfig.VERSION_NAME, entries.size, tags.size, cats.size, atts.size, blobs.size, blobs.sumOf { it.size }, reminders.size)

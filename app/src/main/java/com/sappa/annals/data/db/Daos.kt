@@ -160,7 +160,7 @@ interface AttachmentDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertBlobsIgnore(b: List<BlobEntity>)
     @Query("SELECT * FROM blobs WHERE hash = :hash") suspend fun blob(hash: String): BlobEntity?
     @Query("SELECT * FROM blobs") suspend fun allBlobs(): List<BlobEntity>
-    @Query("SELECT * FROM blobs WHERE hash NOT IN (SELECT blobHash FROM attachments)") suspend fun orphanBlobs(): List<BlobEntity>
+    @Query("SELECT * FROM blobs WHERE hash NOT IN (SELECT blobHash FROM attachments) AND hash NOT IN (SELECT label FROM vault_fields WHERE kind = 'IMAGE')") suspend fun orphanBlobs(): List<BlobEntity>
     @Query("DELETE FROM blobs WHERE hash = :hash") suspend fun deleteBlob(hash: String)
     @Query("SELECT COALESCE(SUM(size), 0) FROM blobs") fun observeStoredBytes(): Flow<Long>
     @Query("SELECT COALESCE(SUM(size), 0) FROM attachments") fun observeLogicalBytes(): Flow<Long>
@@ -212,6 +212,12 @@ interface VaultDao {
     @Query("SELECT * FROM vault_fields WHERE id = :id") suspend fun field(id: String): VaultFieldEntity?
     @Query("SELECT * FROM vault_fields") suspend fun allFields(): List<VaultFieldEntity>
     @Query("SELECT COUNT(*) FROM vault_groups") fun observeCount(): Flow<Int>
+    @Query("SELECT * FROM vault_groups") fun observeAllGroups(): Flow<List<VaultGroupEntity>>
+    @Query("SELECT * FROM vault_sections ORDER BY sortOrder, name") fun observeAllSections(): Flow<List<VaultSectionEntity>>
+    @Query("SELECT * FROM vault_fields ORDER BY sortOrder") fun observeAllFields(): Flow<List<VaultFieldEntity>>
+    /** Image fields keep their blob hash in the label column so file clean-up can see it. */
+    @Query("SELECT label FROM vault_fields WHERE kind = 'IMAGE'") suspend fun imageHashes(): List<String>
+    @Query("SELECT id FROM vault_groups WHERE trashedAt IS NOT NULL AND trashedAt < :before") suspend fun trashedBefore(before: Long): List<String>
 
     /** Groups whose name, note, sub-group names or field labels match. Values are never searched. */
     @Query(

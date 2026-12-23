@@ -13,14 +13,18 @@ class VaultSession {
     @Volatile private var lastActivity = 0L
 
     fun unlock() { lastActivity = System.currentTimeMillis(); _unlocked.value = true }
-    fun lock() { _unlocked.value = false }
+    fun lock() { if (keepOnce) { keepOnce = false; return }; _unlocked.value = false }
+    @Volatile private var keepOnce = false
+    /** Leaving the app for the image picker or share sheet doesn't close locked notes. */
+    fun keepUnlockedOnce() { keepOnce = true }
+    fun lockNow() { keepOnce = false; _unlocked.value = false }
     fun touch() { if (_unlocked.value) lastActivity = System.currentTimeMillis() }
 
     /** Returns remaining ms before auto-lock, locking if expired. */
     fun check(now: Long = System.currentTimeMillis()): Long {
         if (!_unlocked.value) return 0
         val left = TIMEOUT_MS - (now - lastActivity)
-        if (left <= 0) lock()
+        if (left <= 0) _unlocked.value = false
         return left.coerceAtLeast(0)
     }
 

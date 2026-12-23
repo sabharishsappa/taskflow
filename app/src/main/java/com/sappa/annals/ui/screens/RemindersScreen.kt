@@ -135,7 +135,7 @@ fun RemindersScreen(vm: MainViewModel, linkEntryId: String) {
                 items(list, key = { it.id }) { r ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) {
-                            ReminderRow(r, settings.use24h) { r.entryId?.let { nav.entry(it) } ?: run { editing = r } }
+                            ReminderRow(r, settings.use24h) { noteIdOfReminder(r)?.let { nav.go("note/$it") } ?: r.entryId?.let { nav.entry(it) } ?: run { editing = r } }
                         }
                         var m by remember(r.id) { mutableStateOf(false) }
                         Box {

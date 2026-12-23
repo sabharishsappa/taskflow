@@ -10,7 +10,13 @@ enum class FieldKind(val label: String, val secret: Boolean) {
     EMAIL("Email", false),
     PHONE("Phone", false),
     DATE("Date / expiry", false),
-    NOTE("Note", false);
+    NOTE("Note", false),
+    CHECK("Checklist item", false),
+    CHECKED("Checklist item (done)", false),
+    IMAGE("Image", false);
+
+    /** Kinds offered in the field editor. */
+    val pickable: Boolean get() = this != CHECKED && this != IMAGE
 
     companion object {
         fun of(s: String?): FieldKind = entries.firstOrNull { it.name == s } ?: TEXT
@@ -24,6 +30,7 @@ enum class FieldKind(val label: String, val secret: Boolean) {
         fun guess(label: String): FieldKind {
             val l = label.lowercase()
             return when {
+                l.isBlank() -> TEXT
                 secretWords.containsMatchIn(l) -> SECRET
                 "card number" in l || l == "card no" || l == "card no." -> CARD
                 "expiry" in l || "valid thru" in l || "valid till" in l || "date" in l || "dob" in l -> DATE

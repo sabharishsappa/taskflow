@@ -88,7 +88,7 @@ class ReminderScheduler(private val context: Context) {
             Intent(context, ReminderReceiver::class.java).setAction(act).putExtra(EXTRA_ID, r.id),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val text = listOfNotNull(r.note.takeIf { it.isNotBlank() }, entryTitle?.let { "Linked to: $it" }).joinToString("\n")
+        val text = if (r.note.startsWith("annals-note:")) "Note" else listOfNotNull(r.note.takeIf { it.isNotBlank() }, entryTitle?.let { "Linked to: $it" }).joinToString("\n")
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_annals)
             .setContentTitle(r.title)

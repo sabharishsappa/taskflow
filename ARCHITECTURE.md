@@ -107,30 +107,36 @@ Bottom navigation: **Home, Timeline, Tags, Calendar, Settings**.
 * Auto-stop after 5 to 60 idle minutes, from the notification, or from the app.
 * The browser UI (`assets/web`) mirrors the app: timeline grouped by year and month with a day rail and category icons, On this day, upcoming reminders, year jump, filters, tag history, full editor with formatting bar, attachments upload/download, copy entry, yearly reminders, dark mode and keyboard shortcuts (/ search, N new, Esc close).
 
-## Vault (passwords and private details)
+## Notes (Keep style, formerly the Vault)
 
-Three levels: **group** (e.g. "ABC Bank") → **sub-group** ("Debit card", "Net banking") → **field** (label + value).
-Tables `vault_groups`, `vault_sections`, `vault_fields` (DB v3, `MIGRATION_2_3`).
+Since 1.4 the Vault is a **Notes** tab that works like Google Keep. A note has a title, free text, its own checklist
+items and images, and any number of **headings** (e.g. "Current account" inside a note titled "HDFC") with details
+under them. Tapping a heading opens or closes it, and that state is saved (`vault_sections.isExpanded`).
+Tables stay `vault_groups` (note) → `vault_sections` (heading; the unnamed section holds the note's own lines) →
+`vault_fields` (detail: optional label + value; kinds add `CHECK`, `CHECKED`, `IMAGE`). DB v4, `MIGRATION_3_4`.
 
-- **Second layer of encryption.** Each value is AES-256-GCM encrypted with its own Keystore-wrapped `vault_key`
-  (`core/vault/VaultCipher`), with the field id as associated data, on top of SQLCipher.
-- **Separate unlock.** The Vault tab needs the app PIN/password or biometrics even when the app is already open,
-  locks after 3 idle minutes and whenever the app leaves the screen (`core/security/VaultSession`).
-- **Field types** (text, password/PIN, number, card number, website, email, phone, date, note). Labels like
+- **Keep features**: grid or list, pinned and others, 12 paper colours with light and dark shades, labels, reminders
+  (a `ReminderEntity` whose note is `annals-note:<id>`, opened from the notification), archive, trash (emptied after
+  7 days), make a copy, send via the share sheet, search across title, labels, text, headings and details,
+  checklists that chain the next item, images (stored encrypted like journal attachments, counted as used blobs).
+- **Encryption**: the note text (AAD `body:<id>`) and every value are AES-256-GCM encrypted with the Keystore-wrapped
+  `vault_key` (`core/vault/VaultCipher`) on top of SQLCipher.
+- **Locked notes**: any note can be locked (needs an app PIN). Every note carried over from the 1.3 Vault is locked by
+  the migration. A locked note shows only its title in the grid, is left out of content search, and opening it needs
+  the app PIN/password or biometrics (`core/security/VaultSession`: 3 idle minutes, locks when the app leaves the
+  screen). Ordinary notes open straight away.
+- **Detail types** (text, password/PIN, number, card number, website, email, phone, date, note). Labels like
   password, PIN, CVV, MPIN, OTP are marked secret automatically. Secrets and card numbers are masked until revealed,
-  and revealed values hide again after 20 s.
-- **Copy** puts the value on the clipboard marked sensitive (hidden from Android 13+ previews) and clears it after 30 s.
-- **Search** covers group, sub-group and field names, never values. The Vault is not part of journal search,
-  PDF/CSV/Excel/ZIP exports or notifications. It **is** included in encrypted `.annals` backups (record types
-  `vg`/`vs`/`vf`) and re-encrypted with the target device's key on restore.
-- **No predefined layouts.** A new group starts empty; the person names their own sub-groups and fields
-  (the app goes straight from new group → first sub-group → first field). "Clean up" removes blank fields and
-  empty sub-groups (left over from the 1.3.0 templates) and never touches a field that has a value.
-  Password generator with strength meter.
-- **Web**: off every time web access starts; the user turns on "Allow Vault in the browser". The browser then needs
-  the app PIN (checked on the phone, 5 tries then a 5-minute lockout, also counts toward the app lockout), and the
-  web Vault re-locks after 5 idle minutes. Listings never include secret values or card numbers; each one is fetched
-  with `POST /api/vault/fields/{id}/reveal` only when shown or copied. Saving a field without a value keeps the stored one.
+  revealed values hide again after 20 s, copies are marked sensitive and cleared after 30 s. Secret values are never
+  searched and never shown in the grid.
+- **Clean up** removes blank lines and headings left empty, never anything with a value.
+- **Backups**: included in encrypted `.annals` backups (`vg`/`vs`/`vf` with body, paper, labels, archive, trash, lock,
+  expanded); a backup from 1.3 restores as locked notes.
+- **Web**: ordinary notes work in the paired browser like Keep (card grid, colours, labels, pin, archive, trash, copy,
+  headings that open and close, checklists, details with copy). Locked notes need "Allow locked notes in the browser"
+  (off every time web access starts) plus the app PIN (checked on the phone, 5 tries then a 5-minute lockout), and
+  close again after 5 idle minutes. Secret values are fetched one at a time with
+  `POST /api/vault/fields/{id}/reveal`; saving a detail without a value keeps the stored one.
 
 ## On this day
 
