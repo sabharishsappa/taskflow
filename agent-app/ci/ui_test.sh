@@ -67,26 +67,9 @@ adb shell am start -n $HOME_ACT --es page speech; shot 06_speech 3
 adb shell input swipe 540 1900 540 300 300; sleep 1; tap_text "Run the check"; shot 07_speech_check 20
 adb logcat -d | grep "self test" -A3 | tee -a "$R"
 
-# 3. Typed commands.
-home; adb shell input keyevent KEYCODE_ASSIST; sleep 2; note "ASSIST KEY -> $(top)"; shot 10_sheet 0.5; adb shell input keyevent BACK
-home; typed 11_settings "go to settings"
-home; typed 12_wifi "open wifi settings"
-home; typed 13_site "open cricbuzz website in chrome"; shot 13b_site_open 4
-home; typed 14_ai_mode "open google ai model"; shot 14b_ai_open 4
-home; typed 15_app "open clock"
-home; typed 16_place "open calendar new event"; shot 16b_place_open 2
-home; typed 17_youtube "play butta bomma on youtube"; shot 17b_youtube_open 5
-home; typed 18_unknown "why is the sky blue"; adb shell input keyevent BACK
-home; typed 19_phonepe "open phonepe scanner"; adb shell input keyevent BACK
-home; typed 20_two_ravis "call ravi"; adb shell input keyevent BACK
-home; typed 21_call "call amma"; note "before confirming, calls: $(adb shell dumpsys telecom | grep -c 'state: \(DIALING\|ACTIVE\|CONNECTING\)\|DIALING')"
-tap_text "Call"; sleep 4; note "after confirming -> $(top)"; shot 22_calling 0.5; adb shell input keyevent KEYCODE_ENDCALL; sleep 2
-home; typed 23_sms "send a message to amma saying I will be late"; note "before confirming, sent: $(adb shell content query --uri content://sms/sent --projection address:body)"
-tap_text "Send"; sleep 4; shot 24_sms_sent 0.1; note "after confirming, sent: $(adb shell content query --uri content://sms/sent --projection address:body)"
-home; typed 25_whatsapp "whatsapp amma good morning"; adb shell input keyevent BACK
-home; typed 26_timer "set a timer for ten minutes"
-
 # 4. Spoken commands into the open sheet.
+pactl list short sources; pactl list source-outputs | head -20
+sheet 1; pactl list source-outputs | tee -a "$R" | head -20; adb shell input keyevent BACK
 home; sheet 3; speak open_settings; shot 30_spoken 1; sleep 4; note "SPOKEN \"open settings\" -> $(top)"
 home; sheet 3; speak call; sleep 4; shot 31_spoken_call 0.1; speak yes; sleep 5; note "SPOKEN \"call Martin\", \"yes\" -> $(top)"; shot 32_spoken_yes 0.1; adb shell input keyevent KEYCODE_ENDCALL; sleep 2
 
@@ -107,6 +90,25 @@ home; sleep 4; speak wake; sleep 3; speak open_site; sleep 6; note "WAKE + \"ope
 home; sleep 4; adb shell input keyevent SLEEP; sleep 3; speak wake; sleep 3; note "screen off + phrase -> wakefulness $(adb shell dumpsys power | grep -m1 mWakefulness=)"
 adb shell input keyevent WAKEUP; adb shell input keyevent MENU; sleep 5
 adb shell cmd statusbar expand-notifications; shot 45_notification 2; adb shell cmd statusbar collapse
+# 3. Typed commands.
+home; adb shell input keyevent KEYCODE_ASSIST; sleep 2; note "ASSIST KEY -> $(top)"; shot 10_sheet 0.5; adb shell input keyevent BACK
+home; typed 11_settings "go to settings"
+home; typed 12_wifi "open wifi settings"
+home; typed 13_site "open cricbuzz website in chrome"; shot 13b_site_open 4
+home; typed 14_ai_mode "open google ai model"; shot 14b_ai_open 4
+home; typed 15_app "open clock"
+home; typed 16_place "open calendar new event"; shot 16b_place_open 2
+home; typed 17_youtube "play butta bomma on youtube"; shot 17b_youtube_open 5
+home; typed 18_unknown "why is the sky blue"; adb shell input keyevent BACK
+home; typed 19_phonepe "open phonepe scanner"; adb shell input keyevent BACK
+home; typed 20_two_ravis "call ravi"; adb shell input keyevent BACK
+home; typed 21_call "call amma"; note "before confirming, calls: $(adb shell dumpsys telecom | grep -c 'state: \(DIALING\|ACTIVE\|CONNECTING\)\|DIALING')"
+tap_text "Call"; sleep 4; note "after confirming -> $(top)"; shot 22_calling 0.5; adb shell input keyevent KEYCODE_ENDCALL; sleep 2
+home; typed 23_sms "send a message to amma saying I will be late"; note "before confirming, sent: $(adb shell content query --uri content://sms/sent --projection address:body)"
+tap_text "Send"; sleep 4; shot 24_sms_sent 0.1; note "after confirming, sent: $(adb shell content query --uri content://sms/sent --projection address:body)"
+home; typed 25_whatsapp "whatsapp amma good morning"; adb shell input keyevent BACK
+home; typed 26_timer "set a timer for ten minutes"
+
 adb shell am start -n $HOME_ACT --es page log; shot 50_log 2
 
 note "how the app's processes ended:"; adb shell dumpsys activity exit-info $PKG | grep -E "timestamp|reason|description" | tee -a "$R"

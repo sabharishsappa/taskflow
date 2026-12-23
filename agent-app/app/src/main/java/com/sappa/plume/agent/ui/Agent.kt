@@ -1,6 +1,7 @@
 package com.sappa.plume.agent.ui
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +56,7 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
     private val contacts = scope.async(Dispatchers.IO) { runCatching { Contacts.load(context) }.getOrDefault(emptyList()) }
     private val appList = scope.async(Dispatchers.IO) { apps.all }
     private var said = ""
+    private var shownAt = 0L
     /** What to do with the next sentence instead of treating it as a new command. */
     private var answer: ((String) -> Unit)? = null
 
@@ -212,6 +214,7 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
 
     private fun confirm(kind: Kind, name: String, numbers: List<String>, text: String?, number: String = numbers.first()) {
         draft = text.orEmpty()
+        shownAt = SystemClock.elapsedRealtime()
         val others = numbers.filter { it != number }.map { n -> Option(n, "Use this number instead") { confirm(kind, name, numbers, draft, n) } }
         state = State.Confirm(kind, name, number, text, others, kind == Kind.CALL || actions.canSendSms())
         if (Store.voiceConfirm) listenForYes()
@@ -235,6 +238,8 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
 
     fun go() {
         val c = state as? State.Confirm ?: return
+        // A tap or key press meant for the previous screen must not place a call.
+        if (SystemClock.elapsedRealtime() - shownAt < 600) return
         stop()
         when (c.kind) {
             Kind.CALL -> report(actions.call(c.name, c.number))

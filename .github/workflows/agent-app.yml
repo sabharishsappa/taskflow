@@ -111,7 +111,11 @@ jobs:
           pactl load-module module-null-sink sink_name=mic
           pactl set-default-sink out
           pactl set-default-source mic.monitor
-          pactl info
+          # The emulator couldn't join the default socket, so offer it a plain local one.
+          pactl load-module module-native-protocol-tcp auth-ip-acl=127.0.0.1 auth-anonymous=1
+          echo "PULSE_SERVER=tcp:127.0.0.1" >> "$GITHUB_ENV"
+          echo "QEMU_AUDIO_DRV=pa" >> "$GITHUB_ENV"
+          PULSE_SERVER=tcp:127.0.0.1 pactl info
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:

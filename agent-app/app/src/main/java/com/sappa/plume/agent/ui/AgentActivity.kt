@@ -17,7 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -40,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,10 +105,10 @@ class AgentTileService : TileService() {
 
 @Composable
 private fun Sheet(agent: Agent, typing: Boolean, onType: () -> Unit, onSpeak: () -> Unit) {
-    val quiet = remember { MutableInteractionSource() }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).clickable(quiet, null) { agent.cancel() }, contentAlignment = Alignment.BottomCenter) {
+    // Plain taps, not clickable(): a clickable background takes keyboard focus, and Enter would then close the sheet.
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).pointerInput(Unit) { detectTapGestures { agent.cancel() } }, contentAlignment = Alignment.BottomCenter) {
         Surface(
-            Modifier.fillMaxWidth().widthIn(max = 560.dp).imePadding().clickable(quiet, null) {},
+            Modifier.fillMaxWidth().widthIn(max = 560.dp).imePadding().pointerInput(Unit) { detectTapGestures { } },
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 12.dp,
         ) {
             Column(Modifier.navigationBarsPadding().padding(horizontal = 22.dp, vertical = 18.dp).heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
@@ -153,7 +155,8 @@ private fun Listening(agent: Agent, s: State.Listening, onType: () -> Unit) {
 private fun Typing(agent: Agent, onSpeak: () -> Unit) {
     var text by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
-    val go = { if (text.isNotBlank()) agent.submit(text.trim()) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val go = { if (text.isNotBlank()) { keyboard?.hide(); agent.submit(text.trim()) } }
     LaunchedEffect(Unit) { focus.requestFocus() }
     OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus), placeholder = { Text("Type a command") }, singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { go() }), shape = RoundedCornerShape(16.dp))
