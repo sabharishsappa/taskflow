@@ -199,3 +199,5 @@ button.vchip{cursor:pointer;font-size:13px;padding:4px 12px}button.vchip.on{bord
 html[data-theme=dark] .vault .badge{filter:brightness(1.7) saturate(.9)}
 @media (prefers-color-scheme:dark){html:not([data-theme=light]) .vault .badge{filter:brightness(1.7) saturate(.9)}}
 @media (max-width:900px){.vtitles{flex:1 1 180px}.vtitles h1{font-size:26px}.vacts{width:100%}}
+.vclean{background:var(--accentC);border-radius:14px;padding:12px 14px;margin-bottom:10px;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.vclean button{margin-top:6px}

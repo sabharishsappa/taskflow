@@ -68,14 +68,10 @@ class WebAccessTest {
             if (!hadPin) {
                 assertEquals("wrong PIN", 400, call("/api/vault/unlock", "POST", """{"pin":"000000"}""").code)
                 assertEquals(200, call("/api/vault/unlock", "POST", """{"pin":"246810"}""").code)
-                val gid = JSONObject(call("/api/vault/groups", "POST", """{"template":"bank","name":"Platypus Bank"}""").body).getString("id")
-                val g = JSONObject(call("/api/vault/groups/$gid").body)
-                val sections = g.getJSONArray("sections")
-                var cvvId = ""; var sectionId = ""
-                for (i in 0 until sections.length()) {
-                    val s = sections.getJSONObject(i); val f = s.getJSONArray("fields")
-                    for (j in 0 until f.length()) if (f.getJSONObject(j).getString("label") == "CVV") { cvvId = f.getJSONObject(j).getString("id"); sectionId = s.getString("id") }
-                }
+                val gid = JSONObject(call("/api/vault/groups", "POST", """{"name":"Platypus Bank","icon":"bank"}""").body).getString("id")
+                assertEquals("starts empty", 0, JSONObject(call("/api/vault/groups/$gid").body).getJSONArray("sections").length())
+                val sectionId = JSONObject(call("/api/vault/groups/$gid/sections", "POST", """{"name":"Debit card"}""").body).getString("id")
+                val cvvId = JSONObject(call("/api/vault/sections/$sectionId/fields", "POST", """{"label":"CVV","value":""}""").body).getString("id")
                 assertEquals(200, call("/api/vault/sections/$sectionId/fields", "POST", """{"id":"$cvvId","label":"CVV","value":"908","kind":"SECRET"}""").code)
                 val listed = call("/api/vault/groups/$gid").body
                 assertFalse("secret not in listing", listed.contains("\"908\""))

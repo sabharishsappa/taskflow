@@ -4,7 +4,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sappa.annals.backup.BackupManager
 import com.sappa.annals.core.vault.FieldKind
-import com.sappa.annals.core.vault.VaultTemplates
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -24,14 +23,14 @@ class VaultFlowsTest {
     private val c get() = app.container
 
     @Test fun groupsSectionsFieldsEncryptedAndSearchable() = runBlocking {
-        val bank = VaultTemplates.all.first { it.key == "bank" }
-        val gid = c.vault.createGroup("Quokka Bank", bank)
-        val d = c.vault.detail(gid)!!
-        assertEquals(bank.sections.map { it.name }, d.sections.map { it.name })
-        val debit = d.sections.first { it.name == "Debit card" }
-        val cvv = debit.fields.first { it.label == "CVV" }
-        assertEquals(FieldKind.SECRET, cvv.kind)
-        c.vault.saveField(debit.id, cvv.id, "CVV", "739", FieldKind.SECRET)
+        val gid = c.vault.createGroup("Quokka Bank", "bank")
+        assertTrue("new groups start empty", c.vault.detail(gid)!!.sections.isEmpty())
+        val savingsId = c.vault.addSection(gid, "Savings account")
+        c.vault.saveField(savingsId, null, "Account number", "0099887766", FieldKind.NUMBER)
+        c.vault.addSection(gid, "Net banking")
+        val debitId = c.vault.addSection(gid, "Debit card")
+        c.vault.saveField(debitId, null, "CVV", "739", FieldKind.SECRET)
+        val debit = c.vault.detail(gid)!!.sections.first { it.name == "Debit card" }
         val pinId = c.vault.saveField(debit.id, null, "Card PIN", "zebra-secret-9142", FieldKind.SECRET)
 
         // Stored value is ciphertext, not the secret.
@@ -59,14 +58,22 @@ class VaultFlowsTest {
         c.vault.deleteGroup(copy)
         assertNull(c.vault.detail(copy))
         assertTrue(c.vault.observeGroups().first().any { it.id == gid && it.sectionNames!!.contains("Net banking") })
+
+        // Clean-up removes blank fields and empty sub-groups, never filled-in values.
+        c.vault.saveField(savingsId, null, "Branch", "", FieldKind.TEXT)
+        assertEquals(1, c.vault.countEmpty(gid))
+        val (nf, ns) = c.vault.removeEmpty(gid)
+        assertEquals(1, nf); assertEquals(1, ns) // "Branch" and the empty "Net banking"
+        val after = c.vault.detail(gid)!!
+        assertEquals(listOf("Savings account"), after.sections.map { it.name })
+        assertEquals("0099887766", after.sections.first().fields.single().value)
         c.vault.deleteGroup(gid)
     }
 
     @Test fun vaultSurvivesBackupAndRestore() = runBlocking {
-        val gid = c.vault.createGroup("Wombat Wi-Fi", VaultTemplates.all.first { it.key == "wifi" })
-        val net = c.vault.detail(gid)!!.sections.first()
-        val pw = net.fields.first { it.label == "Password" }
-        c.vault.saveField(net.id, pw.id, "Password", "lemur-pass-5521", FieldKind.SECRET)
+        val gid = c.vault.createGroup("Wombat Wi-Fi", "wifi")
+        val netId = c.vault.addSection(gid, "Network")
+        c.vault.saveField(netId, null, "Password", "lemur-pass-5521", FieldKind.SECRET)
 
         val bpw = "vault backup pw".toCharArray()
         val out = ByteArrayOutputStream()

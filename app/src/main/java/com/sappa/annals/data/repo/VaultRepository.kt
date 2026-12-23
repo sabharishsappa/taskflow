@@ -3,7 +3,6 @@ package com.sappa.annals.data.repo
 import androidx.room.withTransaction
 import com.sappa.annals.core.vault.FieldKind
 import com.sappa.annals.core.vault.VaultCipher
-import com.sappa.annals.core.vault.VaultTemplates
 import com.sappa.annals.data.db.AnnalsDatabase
 import com.sappa.annals.data.db.VaultFieldEntity
 import com.sappa.annals.data.db.VaultGroupEntity
@@ -63,24 +62,12 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
 
     // ------------------------------------------------------------------ edits
 
-    suspend fun createGroup(name: String, template: VaultTemplates.Template, note: String = ""): String {
+    /** A new group always starts empty; the person adds their own sub-groups and fields. */
+    suspend fun createGroup(name: String, icon: String = "folder", color: Long = 0xFF1F4E79, note: String = ""): String {
         val now = System.currentTimeMillis()
         val id = newId()
-        db.withTransaction {
-            dao.upsertGroup(VaultGroupEntity(id, name.trim().ifEmpty { template.title }, template.icon, template.color, note, false, now, now, now))
-            template.sections.forEachIndexed { i, s -> insertSection(id, s, i, now) }
-        }
+        dao.upsertGroup(VaultGroupEntity(id, name.trim().ifEmpty { "Untitled" }, icon, color, note, false, now, now, now))
         return id
-    }
-
-    private suspend fun insertSection(groupId: String, s: VaultTemplates.Section, order: Int, now: Long): String {
-        val sid = newId()
-        dao.upsertSection(VaultSectionEntity(sid, groupId, s.name, s.icon, order))
-        s.fields.forEachIndexed { j, f ->
-            val fid = newId()
-            dao.upsertField(VaultFieldEntity(fid, sid, groupId, f.label, cipher.encrypt(fid, ""), f.kind.name, j, now))
-        }
-        return sid
     }
 
     suspend fun updateGroup(id: String, name: String, icon: String, color: Long, note: String) {
@@ -99,12 +86,38 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
         dao.deleteGroup(id)
     }
 
-    suspend fun addSection(groupId: String, name: String, preset: VaultTemplates.Section? = null): String = db.withTransaction {
+    suspend fun addSection(groupId: String, name: String, icon: String = "folder"): String = db.withTransaction {
         val now = System.currentTimeMillis()
         val order = (dao.sections(groupId).maxOfOrNull { it.sortOrder } ?: -1) + 1
-        val sid = insertSection(groupId, (preset ?: VaultTemplates.Section(name, "folder", emptyList())).copy(name = name.trim().ifEmpty { preset?.name ?: "Details" }), order, now)
+        val sid = newId()
+        dao.upsertSection(VaultSectionEntity(sid, groupId, name.trim().ifEmpty { "Details" }, icon, order))
         dao.bump(groupId, now)
         sid
+    }
+
+    /**
+     * Removes blank fields, then sub-groups left with no fields. Anything with a value is kept.
+     * [groupId] null tidies the whole Vault. Returns (fields removed, sub-groups removed).
+     */
+    suspend fun removeEmpty(groupId: String? = null): Pair<Int, Int> = db.withTransaction {
+        val groups = groupId?.let { listOf(it) } ?: dao.allGroups().map { it.id }
+        var nf = 0; var ns = 0
+        for (g in groups) {
+            val fields = dao.fields(g)
+            val blank = fields.filter { runCatching { cipher.decrypt(it.id, it.valueEnc) }.getOrDefault("x").isEmpty() }
+            blank.forEach { dao.deleteField(it.id) }
+            nf += blank.size
+            val left = (fields - blank.toSet()).map { it.sectionId }.toSet()
+            dao.sections(g).filter { it.id !in left }.forEach { dao.deleteSection(it.id); ns++ }
+            if (blank.isNotEmpty()) dao.bump(g, System.currentTimeMillis())
+        }
+        nf to ns
+    }
+
+    /** How many blank fields the Vault (or one group) holds, to offer a clean-up. */
+    suspend fun countEmpty(groupId: String? = null): Int {
+        val fields = groupId?.let { dao.fields(it) } ?: dao.allFields()
+        return fields.count { runCatching { cipher.decrypt(it.id, it.valueEnc) }.getOrDefault("x").isEmpty() }
     }
 
     suspend fun renameSection(id: String, name: String) {

@@ -123,8 +123,10 @@ Tables `vault_groups`, `vault_sections`, `vault_fields` (DB v3, `MIGRATION_2_3`)
 - **Search** covers group, sub-group and field names, never values. The Vault is not part of journal search,
   PDF/CSV/Excel/ZIP exports or notifications. It **is** included in encrypted `.annals` backups (record types
   `vg`/`vs`/`vf`) and re-encrypted with the target device's key on restore.
-- **Templates**: Bank (savings, net banking, debit card, credit card, mobile banking), Card, Website login, Email,
-  Wi-Fi, Insurance, Government ID, Blank. Password generator with strength meter.
+- **No predefined layouts.** A new group starts empty; the person names their own sub-groups and fields
+  (the app goes straight from new group → first sub-group → first field). "Clean up" removes blank fields and
+  empty sub-groups (left over from the 1.3.0 templates) and never touches a field that has a value.
+  Password generator with strength meter.
 - **Web**: off every time web access starts; the user turns on "Allow Vault in the browser". The browser then needs
   the app PIN (checked on the phone, 5 tries then a 5-minute lockout, also counts toward the app lockout), and the
   web Vault re-locks after 5 idle minutes. Listings never include secret values or card numbers; each one is fetched

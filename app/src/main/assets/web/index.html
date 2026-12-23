@@ -98,6 +98,7 @@
         <div class="searchbox"><svg viewBox="0 0 24 24" class="ico"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
           <input id="vq" type="search" placeholder="Search banks, cards, logins…" autocomplete="off"></div>
         <div class="vlisthead"><span id="vCount" class="muted small"></span><button id="vNew" class="primary small">＋ New group</button></div>
+        <div id="vClean" class="vclean hidden"><b id="vCleanTitle"></b><div class="muted small">Remove every field with no value, and sub-groups left empty. Anything you filled in stays.</div><button id="vCleanBtn" class="small">Clean up</button></div>
         <div id="vGroups"></div>
       </aside>
       <main id="vDetail" class="vdetail"></main>
@@ -107,20 +108,18 @@
 
 <dialog id="vgDialog" class="vdialog">
   <form id="vgForm" method="dialog">
-    <h2>New Vault group</h2>
-    <p class="muted small">Pick a starting layout. You can rename, add or remove anything later.</p>
-    <div id="vgTemplates" class="vtemplates"></div>
-    <label>Name <input id="vgName" placeholder="e.g. ABC Bank" maxlength="120"></label>
-    <p id="vgIncludes" class="muted small"></p>
+    <h2>New group</h2>
+    <label>Group name <input id="vgName" placeholder="e.g. ABC Bank" maxlength="120" required></label>
+    <label>Icon (optional)</label><div id="vgIcons" class="vicons"></div>
+    <p class="muted small">It starts empty. Next you add your own sub-groups, field names and values.</p>
     <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary">Create</button></div>
   </form>
 </dialog>
 
 <dialog id="vfDialog" class="vdialog">
   <form id="vfForm" method="dialog">
-    <h2 id="vfTitle">Add detail</h2>
-    <label>Field name <input id="vfLabel" list="vfLabels" required maxlength="80" autocomplete="off"></label>
-    <datalist id="vfLabels"></datalist>
+    <h2 id="vfTitle">Add field</h2>
+    <label>Field name <input id="vfLabel" required maxlength="80" autocomplete="off" placeholder="e.g. Account number"></label>
     <label>Type <select id="vfKind"></select></label>
     <label>Value</label>
     <div class="vvalue">
@@ -136,8 +135,7 @@
 <dialog id="vsDialog" class="vdialog">
   <form id="vsForm" method="dialog">
     <h2 id="vsTitle">Add sub-group</h2>
-    <label>Name <input id="vsName" required maxlength="80" placeholder="e.g. Debit card"></label>
-    <div id="vsPresetsWrap"><label>Or start from</label><div id="vsPresets" class="vchips"></div></div>
+    <label>Sub-group name <input id="vsName" required maxlength="80" placeholder="e.g. Debit card"></label>
     <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary">Save</button></div>
   </form>
 </dialog>

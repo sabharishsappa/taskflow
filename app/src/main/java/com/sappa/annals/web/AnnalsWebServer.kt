@@ -154,11 +154,14 @@ class AnnalsWebServer(private val app: AnnalsApp, port: Int) : NanoHTTPD(port) {
         if (!WebAccess.vaultUnlocked(token)) throw HttpError(Response.Status.PRECONDITION_FAILED, "Vault locked")
 
         return when {
-            parts.size == 2 && parts[1] == "templates" -> ok(JSONObject().put("templates", JSONArray().apply {
-                com.sappa.annals.core.vault.VaultTemplates.all.forEach { t -> put(JSONObject().put("key", t.key).put("title", t.title).put("icon", t.icon).put("hint", t.hint).put("color", color(t.color))) }
-            }).put("sections", JSONArray().apply { com.sappa.annals.core.vault.VaultTemplates.sectionPresets.forEach { put(it.name) } })
-                .put("labels", JSONArray(com.sappa.annals.core.vault.VaultTemplates.labelSuggestions))
+            parts.size == 2 && parts[1] == "templates" -> ok(JSONObject()
                 .put("kinds", JSONArray().apply { com.sappa.annals.core.vault.FieldKind.entries.forEach { k -> put(JSONObject().put("key", k.name).put("label", k.label)) } }))
+            parts.size == 2 && parts[1] == "cleanup" && post -> {
+                val gid = jsonBody(s).optString("group").ifBlank { null }
+                val (nf, ns) = v.removeEmpty(gid)
+                ok(JSONObject().put("fields", nf).put("sections", ns))
+            }
+            parts.size == 2 && parts[1] == "empty" -> ok(JSONObject().put("count", v.countEmpty()))
             parts.size == 2 && parts[1] == "groups" && !post -> {
                 val q = s.parameters["q"]?.firstOrNull().orEmpty()
                 val hits = if (q.isBlank()) null else v.search(q)
@@ -171,8 +174,7 @@ class AnnalsWebServer(private val app: AnnalsApp, port: Int) : NanoHTTPD(port) {
             }
             parts.size == 2 && parts[1] == "groups" && post -> {
                 val b = jsonBody(s)
-                val t = com.sappa.annals.core.vault.VaultTemplates.all.firstOrNull { it.key == b.optString("template") } ?: com.sappa.annals.core.vault.VaultTemplates.all.last()
-                ok(JSONObject().put("id", v.createGroup(b.optString("name"), t, b.optString("note"))))
+                ok(JSONObject().put("id", v.createGroup(b.optString("name"), b.optString("icon", "folder").ifBlank { "folder" }, note = b.optString("note"))))
             }
             parts.size == 3 && parts[1] == "groups" && !post -> {
                 val d = v.detail(parts[2]) ?: throw HttpError(Response.Status.NOT_FOUND, "Not found")
@@ -190,8 +192,7 @@ class AnnalsWebServer(private val app: AnnalsApp, port: Int) : NanoHTTPD(port) {
             parts.size == 4 && parts[1] == "groups" && parts[3] == "copy" && post -> ok(JSONObject().put("id", v.duplicateGroup(parts[2]) ?: throw HttpError(Response.Status.NOT_FOUND, "Not found")))
             parts.size == 4 && parts[1] == "groups" && parts[3] == "sections" && post -> {
                 val b = jsonBody(s)
-                val preset = com.sappa.annals.core.vault.VaultTemplates.sectionPresets.firstOrNull { it.name == b.optString("preset") }
-                ok(JSONObject().put("id", v.addSection(parts[2], b.optString("name").ifBlank { preset?.name ?: "Details" }, preset)))
+                ok(JSONObject().put("id", v.addSection(parts[2], b.optString("name"))))
             }
             parts.size == 3 && parts[1] == "sections" && post -> { v.renameSection(parts[2], jsonBody(s).optString("name")); ok() }
             parts.size == 4 && parts[1] == "sections" && parts[3] == "delete" && post -> { v.deleteSection(parts[2]); ok() }

@@ -95,14 +95,22 @@
   // ---------------------------------------------------------------- list
   async function loadGroups() {
     const r = await vapi('/groups' + (V.q ? '?q=' + encodeURIComponent(V.q) : ''));
-    V.groups = r.groups; renderGroups();
+    V.groups = r.groups; renderGroups(); checkBlank();
   }
+  async function checkBlank() {
+    try { const n = (await vapi('/empty')).count; $('#vClean').classList.toggle('hidden', !n); $('#vCleanTitle').textContent = n + ' blank field' + (n === 1 ? '' : 's') + ' in your Vault'; } catch (e) {}
+  }
+  async function cleanup(group) {
+    const r = await vapi('/cleanup', { method: 'POST', json: group ? { group } : {} });
+    toast('Removed ' + r.fields + ' blank fields and ' + r.sections + ' empty sub-groups'); refresh();
+  }
+  $('#vCleanBtn').addEventListener('click', () => cleanup(null));
   function renderGroups() {
     const box = $('#vGroups'); box.textContent = '';
     $('#vCount').textContent = V.q ? V.groups.length + ' match' + (V.groups.length === 1 ? '' : 'es') : V.groups.length + ' group' + (V.groups.length === 1 ? '' : 's');
     if (!V.groups.length) {
       const e = el('div', 'vempty'); e.append(el('b', null, V.q ? 'Nothing matches “' + V.q + '”' : 'Your Vault is empty'),
-        el('div', 'muted small', V.q ? 'Search looks at group, sub-group and field names. Values are never searched.' : 'Add a bank, card or login to get started.'));
+        el('div', 'muted small', V.q ? 'Search looks at group, sub-group and field names. Values are never searched.' : 'Create a group such as ABC Bank, then add your own sub-groups and fields.'));
       box.append(e); return;
     }
     V.groups.forEach(g => {
@@ -162,7 +170,8 @@
     const head = el('div', 'vhead');
     const titles = el('div', 'vtitles'); titles.append(el('h1', null, d.name));
     const nFields = d.sections.reduce((a, s) => a + s.fields.length, 0);
-    titles.append(el('div', 'muted small', d.sections.length + ' sub-groups · ' + nFields + ' details · updated ' + new Date(d.modified).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })));
+    const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+    titles.append(el('div', 'muted small', pl(d.sections.length, 'sub-group') + ' · ' + pl(nFields, 'field') + ' · updated ' + new Date(d.modified).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })));
     const acts = el('div', 'vacts');
     const fav = el('button', 'ghost small' + (d.favorite ? ' on' : ''), d.favorite ? '★ Favourite' : '☆ Favourite');
     fav.addEventListener('click', async () => { await vapi('/groups/' + d.id, { method: 'POST', json: { favorite: !d.favorite } }); refresh(); });
@@ -172,6 +181,7 @@
     acts.append(fav, exp, menuButton([
       ['Edit name, icon & note', () => openGroupEdit(d)],
       ['Add sub-group', () => openSection(null)],
+      ['Remove blank fields', () => cleanup(d.id)],
       ['Duplicate group', async () => { const r = await vapi('/groups/' + d.id + '/copy', { method: 'POST' }); V.selected = null; await loadGroups(); openGroup(r.id); toast('Copy created'); }],
       ['Delete group', async () => { if (!confirm('Delete “' + d.name + '” and everything in it?')) return; await vapi('/groups/' + d.id + '/delete', { method: 'POST' }); V.selected = null; V.detail = null; refresh(); toast('Deleted'); }, 'danger'],
     ]));
@@ -180,7 +190,7 @@
     if (d.note) box.append(el('p', 'vnote', d.note));
 
     if (!d.sections.length) {
-      const e = el('div', 'vempty'); e.append(el('b', null, 'No sub-groups yet'), el('div', 'muted small', 'Add one such as Savings account, Debit card or Net banking.'));
+      const e = el('div', 'vempty'); e.append(el('b', null, 'No sub-groups yet'), el('div', 'muted small', 'Add your own, for example Savings account or Debit card.'));
       const b = el('button', 'primary small', '＋ Add sub-group'); b.addEventListener('click', () => openSection(null)); e.append(b); box.append(e);
     }
     d.sections.forEach((s, si) => box.append(sectionCard(d, s, si)));
@@ -193,10 +203,10 @@
     if (open) card.style.borderColor = tint(d.color, .5);
     const h = el('div', 'vsechead'); h.tabIndex = 0; h.setAttribute('role', 'button'); h.setAttribute('aria-expanded', String(open));
     const ib = el('div', 'badge small'); ib.style.background = tint(d.color, .12); ib.style.color = d.color; ib.append(icon(s.icon || 'folder'));
-    const t = el('div', 'vsect'); t.append(el('div', 'vsecname', s.name), el('div', 'muted small', open ? s.fields.length + ' details' : (s.fields.slice(0, 4).map(f => f.label).join(' · ') || 'No details yet')));
+    const t = el('div', 'vsect'); t.append(el('div', 'vsecname', s.name), el('div', 'muted small', open ? s.fields.length + (s.fields.length === 1 ? ' field' : ' fields') : (s.fields.slice(0, 4).map(f => f.label).join(' · ') || 'No fields yet')));
     const tools = el('div', 'vsectools');
     tools.append(menuButton([
-      ['Add detail', () => openField(s, null)],
+      ['Add field', () => openField(s, null)],
       ['Rename', () => openSection(s)],
       si > 0 ? ['Move up', async () => { await vapi('/sections/' + s.id + '/move', { method: 'POST', json: { delta: -1 } }); refresh(); }] : null,
       si < d.sections.length - 1 ? ['Move down', async () => { await vapi('/sections/' + s.id + '/move', { method: 'POST', json: { delta: 1 } }); refresh(); }] : null,
@@ -211,7 +221,7 @@
       const table = el('div', 'vtable');
       s.fields.forEach((f, fi) => table.append(fieldRow(s, f, fi)));
       card.append(table);
-      const add = el('button', 'link vaddfield', '＋ Add detail'); add.addEventListener('click', () => openField(s, null)); card.append(add);
+      const add = el('button', 'link vaddfield', '＋ Add field'); add.addEventListener('click', () => openField(s, null)); card.append(add);
     }
     return card;
   }
@@ -275,32 +285,30 @@
   let tplCache = null;
   async function templates() { if (!tplCache) tplCache = await vapi('/templates'); return tplCache; }
 
-  $('#vNew').addEventListener('click', async () => {
-    const t = await templates(); const box = $('#vgTemplates'); box.textContent = '';
-    V.tpl = t.templates[0].key;
-    const draw = () => box.querySelectorAll('.vtpl').forEach(n => { const on = n.dataset.key === V.tpl; n.classList.toggle('on', on); n.style.borderColor = on ? n.dataset.color : ''; });
-    t.templates.forEach(tp => {
-      const b = el('button', 'vtpl'); b.type = 'button'; b.dataset.key = tp.key; b.dataset.color = tp.color;
-      const txt = el('div'); txt.append(el('b', null, tp.title), el('div', 'muted small', tp.hint));
-      b.append(groupBadge(tp, 'small'), txt);
-      b.addEventListener('click', () => { V.tpl = tp.key; draw(); $('#vgName').placeholder = tp.key === 'bank' ? 'e.g. ABC Bank' : tp.key === 'login' ? 'e.g. Netflix' : tp.key === 'wifi' ? 'e.g. Home Wi-Fi' : tp.title; $('#vgName').focus(); });
-      box.append(b);
-    });
-    draw(); $('#vgName').value = ''; $('#vgDialog').showModal(); $('#vgName').focus();
+  let newIcon = 'folder';
+  function iconPicker(box, current, onPick) {
+    box.textContent = '';
+    VICONS.forEach(k => { const b = el('button', 'vicon' + (k === current ? ' on' : '')); b.type = 'button'; b.title = k; b.append(icon(k));
+      b.addEventListener('click', () => { onPick(k); box.querySelectorAll('.vicon').forEach(n => n.classList.toggle('on', n === b)); }); box.append(b); });
+  }
+  $('#vNew').addEventListener('click', () => {
+    newIcon = 'folder'; iconPicker($('#vgIcons'), newIcon, k => { newIcon = k; });
+    $('#vgName').value = ''; $('#vgDialog').showModal(); $('#vgName').focus();
   });
   $('#vgForm').addEventListener('submit', async ev => {
     ev.preventDefault();
-    try { const r = await vapi('/groups', { method: 'POST', json: { template: V.tpl, name: $('#vgName').value } }); $('#vgDialog').close(); V.selected = null; await loadGroups(); await openGroup(r.id); if (V.detail && V.detail.sections[0]) { V.open.add(V.detail.sections[0].id); renderDetail(); } }
-    catch (e) { toast(e.message); }
+    try {
+      const r = await vapi('/groups', { method: 'POST', json: { name: $('#vgName').value, icon: newIcon } });
+      $('#vgDialog').close(); V.selected = null; await loadGroups(); await openGroup(r.id); openSection(null);
+    } catch (e) { toast(e.message); }
   });
 
   let fieldCtx = null;
   async function openField(s, f) {
     const t = await templates();
     fieldCtx = { section: s, field: f };
-    $('#vfTitle').textContent = f ? 'Edit detail' : 'Add detail · ' + s.name;
+    $('#vfTitle').textContent = f ? 'Edit field' : 'Add field · ' + s.name;
     const kinds = $('#vfKind'); if (!kinds.length) t.kinds.forEach(k => kinds.add(new Option(k.label, k.key)));
-    const dl = $('#vfLabels'); if (!dl.children.length) t.labels.forEach(l => dl.append(new Option(l)));
     $('#vfLabel').value = f ? f.label : ''; kinds.value = f ? f.kind : 'TEXT';
     const v = $('#vfValue'); v.value = ''; v.placeholder = '';
     if (f && !f.empty) {
@@ -352,34 +360,29 @@
   }
 
   let sectionCtx = null;
-  async function openSection(s) {
-    sectionCtx = s; const t = await templates();
+  function openSection(s) {
+    sectionCtx = s;
     $('#vsTitle').textContent = s ? 'Rename sub-group' : 'Add sub-group';
-    $('#vsName').value = s ? s.name : ''; $('#vsPresetsWrap').classList.toggle('hidden', !!s);
-    const box = $('#vsPresets'); box.textContent = ''; box.dataset.preset = '';
-    t.sections.forEach(name => {
-      const c = el('button', 'vchip', name); c.type = 'button';
-      c.addEventListener('click', () => { box.querySelectorAll('.vchip').forEach(n => n.classList.remove('on')); c.classList.add('on'); box.dataset.preset = name; $('#vsName').value = name; });
-      box.append(c);
-    });
+    $('#vsName').value = s ? s.name : '';
     $('#vsDialog').showModal(); $('#vsName').focus();
   }
-  $('#vsName').addEventListener('input', () => { const box = $('#vsPresets'); if (box.dataset.preset !== $('#vsName').value) { box.dataset.preset = ''; box.querySelectorAll('.vchip').forEach(n => n.classList.remove('on')); } });
   $('#vsForm').addEventListener('submit', async ev => {
     ev.preventDefault();
     try {
-      if (sectionCtx) await vapi('/sections/' + sectionCtx.id, { method: 'POST', json: { name: $('#vsName').value } });
-      else { const r = await vapi('/groups/' + V.selected + '/sections', { method: 'POST', json: { name: $('#vsName').value, preset: $('#vsPresets').dataset.preset } }); V.open.add(r.id); }
-      $('#vsDialog').close(); refresh();
+      if (sectionCtx) { await vapi('/sections/' + sectionCtx.id, { method: 'POST', json: { name: $('#vsName').value } }); $('#vsDialog').close(); refresh(); }
+      else {
+        const r = await vapi('/groups/' + V.selected + '/sections', { method: 'POST', json: { name: $('#vsName').value } });
+        V.open.add(r.id); $('#vsDialog').close(); await refresh();
+        // Straight on to the first field of the new sub-group.
+        const sec = V.detail && V.detail.sections.find(x => x.id === r.id); if (sec) openField(sec, null);
+      }
     } catch (e) { toast(e.message); }
   });
 
   let editIcon = null;
   function openGroupEdit(d) {
     $('#veName').value = d.name; $('#veNote').value = d.note || ''; editIcon = d.icon;
-    const box = $('#veIcons'); box.textContent = '';
-    VICONS.forEach(k => { const b = el('button', 'vicon' + (k === editIcon ? ' on' : '')); b.type = 'button'; b.title = k; b.append(icon(k));
-      b.addEventListener('click', () => { editIcon = k; box.querySelectorAll('.vicon').forEach(n => n.classList.toggle('on', n === b)); }); box.append(b); });
+    iconPicker($('#veIcons'), editIcon, k => { editIcon = k; });
     $('#veDialog').showModal();
   }
   $('#veForm').addEventListener('submit', async ev => {

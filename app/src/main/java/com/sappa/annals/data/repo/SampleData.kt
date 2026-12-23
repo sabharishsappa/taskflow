@@ -73,21 +73,22 @@ object SampleData {
 
     /** Demo Vault content for screenshots in debug builds. Every value is made up. */
     suspend fun insertVault(vault: VaultRepository): String {
-        val T = com.sappa.annals.core.vault.VaultTemplates
         val existing = vault.observeGroups().first().firstOrNull { it.name == "ABC Bank" }
         if (existing != null) return existing.id
-        val id = vault.createGroup("ABC Bank", T.all.first { it.key == "bank" }, "Sample data · home branch MG Road")
-        val values = mapOf(
-            "Account holder" to "Sample Name", "Account number" to "001234567890", "IFSC code" to "ABCB0001234", "Branch" to "MG Road", "Customer ID" to "88812345",
-            "User ID" to "sample.user", "Login password" to "Demo#Pass42", "Transaction password" to "Txn\$9876", "Website" to "https://example.com",
-            "Name on card" to "SAMPLE NAME", "Card number" to "4111111111111111", "Expiry (MM/YY)" to "08/29", "CVV" to "123", "ATM PIN" to "4321",
-            "Registered mobile" to "+91 90000 00000", "MPIN" to "1111", "UPI ID" to "sample@abc", "UPI PIN" to "2222",
-        )
-        vault.detail(id)!!.sections.forEach { s -> s.fields.forEach { f -> values[f.label]?.let { v -> vault.saveField(s.id, f.id, f.label, if (s.name == "Credit card" && f.label == "Card number") "5555555555554444" else v, f.kind) } } }
-        val wifi = vault.createGroup("Home Wi-Fi", T.all.first { it.key == "wifi" })
-        vault.detail(wifi)!!.sections.first().fields.forEach { f -> when (f.label) { "Network name (SSID)" -> "HomeNet-5G"; "Password" -> "correct-horse-battery"; "Security" -> "WPA3"; else -> null }?.let { vault.saveField(f.sectionId, f.id, f.label, it, f.kind) } }
-        vault.createGroup("Email account", T.all.first { it.key == "email" })
-        vault.createGroup("Health insurance", T.all.first { it.key == "insurance" }, "Renews every March")
+        suspend fun group(name: String, icon: String, color: Long, note: String, vararg sections: Pair<String, List<Pair<String, String>>>): String {
+            val g = vault.createGroup(name, icon, color, note)
+            for ((sname, fields) in sections) {
+                val sid = vault.addSection(g, sname)
+                fields.forEach { (l, v) -> vault.saveField(sid, null, l, v, com.sappa.annals.core.vault.FieldKind.guess(l)) }
+            }
+            return g
+        }
+        val id = group("ABC Bank", "bank", 0xFF1F4E79, "Sample data",
+            "Savings account" to listOf("Account number" to "001234567890", "IFSC code" to "ABCB0001234", "Customer ID" to "88812345"),
+            "Net banking" to listOf("User ID" to "sample.user", "Login password" to "Demo#Pass42"),
+            "Debit card" to listOf("Card number" to "4111111111111111", "Expiry" to "08/29", "CVV" to "123", "ATM PIN" to "4321"))
+        group("Home Wi-Fi", "wifi", 0xFF0277BD, "", "Network" to listOf("Name" to "HomeNet-5G", "Password" to "correct-horse-battery"))
+        group("Health insurance", "shield", 0xFF2E7D32, "Renews every March", "Policy" to listOf("Policy number" to "HP-99887766"))
         vault.setFavorite(id, true)
         return id
     }

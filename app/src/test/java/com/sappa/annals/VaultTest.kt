@@ -4,7 +4,6 @@ import com.sappa.annals.core.vault.FieldKind
 import com.sappa.annals.core.vault.PasswordGenerator
 import com.sappa.annals.core.vault.VaultCipher
 import com.sappa.annals.core.vault.VaultFormat
-import com.sappa.annals.core.vault.VaultTemplates
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -58,14 +57,5 @@ class VaultTest {
         }
         assertTrue(PasswordGenerator.generate(PasswordGenerator.Options(6, digitsOnly = true)).all { it.isDigit() })
         assertTrue(PasswordGenerator.entropyBits("aB3\$aB3\$aB3\$aB3\$") > 90)
-    }
-
-    @Test fun templatesMarkSecrets() {
-        val bank = VaultTemplates.all.first { it.key == "bank" }
-        assertTrue(bank.sections.any { it.name == "Debit card" } && bank.sections.any { it.name == "Credit card" } && bank.sections.any { it.name == "Savings account" })
-        val debit = bank.sections.first { it.name == "Debit card" }
-        assertEquals(FieldKind.SECRET, debit.fields.first { it.label == "CVV" }.kind)
-        assertEquals(FieldKind.CARD, debit.fields.first { it.label == "Card number" }.kind)
-        assertEquals(FieldKind.SECRET, bank.sections.first { it.name == "Net banking" }.fields.first { it.label == "Login password" }.kind)
     }
 }
