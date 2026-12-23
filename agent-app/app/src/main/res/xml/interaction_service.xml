@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:recognitionService="com.sappa.plume.agent.assistant.OfflineRecognitionService"
+    android:sessionService="com.sappa.plume.agent.assistant.AgentSessionService"
+    android:settingsActivity="com.sappa.plume.agent.ui.HomeActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="false" />

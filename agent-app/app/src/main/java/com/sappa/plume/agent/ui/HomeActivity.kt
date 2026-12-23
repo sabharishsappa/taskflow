@@ -1,0 +1,371 @@
+package com.sappa.plume.agent.ui
+
+import android.Manifest
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.drawable.Icon as AndroidIcon
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.text.format.DateUtils
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.sappa.plume.agent.R
+import com.sappa.plume.agent.act.Actions
+import com.sappa.plume.agent.act.Apps
+import com.sappa.plume.agent.assistant.AgentInteractionService
+import com.sappa.plume.agent.assistant.WakeService
+import com.sappa.plume.agent.core.App
+import com.sappa.plume.agent.core.Place
+import com.sappa.plume.agent.core.Target
+import com.sappa.plume.agent.core.Text as Words
+import com.sappa.plume.agent.core.WakeWords
+import com.sappa.plume.agent.data.Store
+import com.sappa.plume.agent.speech.Engines
+import com.sappa.plume.agent.speech.SelfTest
+import com.sappa.plume.agent.speech.WakeDetector
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Setup, settings, "my words", places inside apps and the command log. */
+class HomeActivity : ComponentActivity() {
+    enum class Page(val title: String) { HOME("Plume Agent"), WAKE("Wake phrase"), SPEECH("Speech"), WORDS("My words"), PLACES("Places inside apps"), LOG("Command log"), HELP("What you can say") }
+
+    /** Goes up whenever permissions or the assistant setting may have changed. */
+    private var fresh by mutableIntStateOf(0)
+    private var page by mutableStateOf(Page.HOME)
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        fresh++
+        WakeService.sync(this)
+        // Android shows nothing after a second refusal, so take the user to the switch itself.
+        if (r.isNotEmpty() && r.values.none { it } && r.keys.none { shouldShowRequestPermissionRationale(it) }) appInfo()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        open(intent)
+        setContent { AgentTheme { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Pages() } } }
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); open(intent) }
+    private fun open(i: Intent) { i.getStringExtra("page")?.let { p -> Page.entries.firstOrNull { it.name.equals(p, true) }?.let { page = it } } }
+    override fun onResume() { super.onResume(); fresh++; WakeService.sync(this) }
+
+    private fun has(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+    private fun appInfo() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+
+    private fun chooseAssistant() {
+        // Android has no pop-up for this one: the user picks it on a settings page.
+        val tries = listOf(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS), Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS), Intent(Settings.ACTION_SETTINGS))
+        for (i in tries) if (runCatching { startActivity(i) }.isSuccess) return
+    }
+
+    private fun addTile() {
+        if (Build.VERSION.SDK_INT >= 33) getSystemService(StatusBarManager::class.java).requestAddTileService(ComponentName(this, AgentTileService::class.java), getString(R.string.tile_label),
+            AndroidIcon.createWithResource(this, R.drawable.ic_mic), mainExecutor) {}
+    }
+
+    @Composable
+    private fun Pages() {
+        BackHandler(page != Page.HOME) { page = Page.HOME }
+        Column(Modifier.statusBarsPadding().imePadding()) {
+            Row(Modifier.fillMaxWidth().padding(start = if (page == Page.HOME) 20.dp else 6.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (page != Page.HOME) IconButton({ page = Page.HOME }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                Text(page.title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            }
+            val pad = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 48.dp)
+            key(page) {
+                val places = if (page == Page.PLACES) rememberPlaces() else null
+                var query by remember { mutableStateOf("") }
+                LazyColumn(contentPadding = pad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    when (page) {
+                        Page.HOME -> home()
+                        Page.WAKE -> item { WakePage() }
+                        Page.SPEECH -> item { SpeechPage() }
+                        Page.WORDS -> item { WordsPage() }
+                        Page.PLACES -> places(places, query) { query = it }
+                        Page.LOG -> log()
+                        Page.HELP -> help()
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Home ----
+
+    private fun LazyListScope.home() {
+        item {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(BrandGradient).padding(22.dp)) {
+                Text("Ask for anything", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("\"Open PhonePe scanner\", \"open Cricbuzz website in Chrome\", \"call Amma\"", color = Color.White.copy(alpha = 0.9f), modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+                Button({ startActivity(AgentActivity.intent(this@HomeActivity)) }, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF2E37A4)), contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp)) {
+                    Icon(Icons.Rounded.Mic, null); Spacer(Modifier.width(8.dp)); Text("Speak", fontSize = 16.sp)
+                }
+            }
+        }
+        item {
+            fresh
+            Card("Set up") {
+                Step("Microphone", "To hear your commands", has(Manifest.permission.RECORD_AUDIO)) { ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }
+                Step("Contacts", "To find who you name. They stay on the phone", has(Manifest.permission.READ_CONTACTS)) { ask.launch(arrayOf(Manifest.permission.READ_CONTACTS)) }
+                Step("Phone calls", "Always asks you before calling", has(Manifest.permission.CALL_PHONE)) { ask.launch(arrayOf(Manifest.permission.CALL_PHONE)) }
+                Step("SMS (optional)", "Always asks before sending. If this is greyed out: phone Settings, Apps, Plume Agent, three dots, Allow restricted settings", has(Manifest.permission.SEND_SMS)) { ask.launch(arrayOf(Manifest.permission.SEND_SMS)) }
+                Step("Default digital assistant", "Needed for the wake phrase and for places inside apps. Replaces Gemini or Google Assistant on the power button; you can switch back any time",
+                    AgentInteractionService.isAssistant(this@HomeActivity)) { chooseAssistant() }
+            }
+        }
+        item {
+            Card("Options") {
+                Link(if (Store.wakeOn) "Wake phrase: \"${Store.wakePhrase}\"" else "Wake phrase: off", WakeService.status ?: "Start by voice, without touching the phone") { page = Page.WAKE }
+                Link("Speech", when (Store.speech) { Store.Speech.AUTO -> "Automatic"; Store.Speech.PHONE -> "Phone's own, on-device only"; Store.Speech.BUILT_IN -> "Built-in" }) { page = Page.SPEECH }
+                Link("My words", "Teach it your own names and phrases") { page = Page.WORDS }
+                Link("Places inside apps", "See what each app lets Plume open directly") { page = Page.PLACES }
+                Link("Command log", "What was heard and done") { page = Page.LOG }
+                Link("What you can say", "English and Telugu examples") { page = Page.HELP }
+                if (Build.VERSION.SDK_INT >= 33) Link("Add the Quick Settings tile", "Tap it from any app to speak") { addTile() }
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("Answer cards by voice", fontWeight = FontWeight.Medium); Small("Say \"yes\" or \"cancel\" when it asks before a call or SMS") }
+                    Switch(Store.voiceConfirm, { Store.updateVoiceConfirm(it) })
+                }
+            }
+        }
+        item {
+            Card("Private by design") {
+                Small("This app has no internet permission, so it can't send your voice, contacts or commands anywhere. It can't see other apps' screens or tap inside them, so amounts and PINs in payment apps are always yours to enter. Websites and apps it opens use the internet as usual.")
+            }
+        }
+    }
+
+    // ---- Wake phrase ----
+
+    @Composable
+    private fun WakePage() = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        fresh
+        val mic = has(Manifest.permission.RECORD_AUDIO)
+        val assistant = AgentInteractionService.isAssistant(this@HomeActivity)
+        Card("Start by voice") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("Listen for \"${Store.wakePhrase}\"", fontWeight = FontWeight.Medium); Small(WakeService.status ?: "Off") }
+                Switch(Store.wakeOn && mic && assistant, { on ->
+                    Store.updateWakeOn(on)
+                    if (on && !mic) ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) else if (on && !assistant) chooseAssistant()
+                    if (on && Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) ask.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO))
+                    WakeService.sync(this@HomeActivity)
+                })
+            }
+            if (!assistant) Small("First set Plume Agent as the default digital assistant. Android only lets that app start by voice.")
+        }
+        var text by remember { mutableStateOf(Store.wakePhrase) }
+        var note by remember { mutableStateOf("") }
+        Card("Your phrase") {
+            OutlinedTextField(text, { text = it; note = "" }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp))
+            Small("Use two or three English words that you don't say by chance.")
+            if (note.isNotEmpty()) Text(note, color = MaterialTheme.colorScheme.primary)
+            Button({
+                note = WakeWords.problem(text) ?: if (WakeDetector.line(this@HomeActivity, text) == null) "Use English letters only" else {
+                    Store.updateWakePhrase(text.trim()); WakeService.sync(this@HomeActivity); "Saved. Try saying it"
+                }
+            }, enabled = text.isNotBlank() && text.trim() != Store.wakePhrase) { Text("Save") }
+        }
+        Card("Battery and privacy") {
+            Small("The microphone is on while the screen is on and unlocked, so Android shows its green microphone dot. It is off when the screen is off or locked, in battery saver, during calls and while another app records.")
+            Small("A tiny detector checks the sound for this one phrase and forgets it. The full recogniser starts only after the phrase.")
+        }
+    }
+
+    // ---- Speech ----
+
+    @Composable
+    private fun SpeechPage() = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val scope = rememberCoroutineScope()
+        var support by remember { mutableStateOf<Engines.PhoneSupport?>(null) }
+        LaunchedEffect(fresh, Store.language) { support = Engines.phoneSupport(this@HomeActivity) }
+        val s = support
+        val has = s?.let { Engines.installedFor(Store.language, it) }
+        Card("Recogniser") {
+            Pick("Automatic", "Phone's own on-device one when it has your language, otherwise the built-in one", Store.speech == Store.Speech.AUTO) { Store.updateSpeech(Store.Speech.AUTO) }
+            Pick("Phone's own, on-device only", when {
+                s == null -> "Checking"
+                !s.available -> "This phone doesn't offer one"
+                has != null -> "Ready" + if (s.installed != null) " for ${Agent.languageName(has)}" else ""
+                else -> "${Agent.languageName(Store.language)} isn't downloaded for offline use yet"
+            }, Store.speech == Store.Speech.PHONE) { Store.updateSpeech(Store.Speech.PHONE) }
+            Pick("Built-in", "English only. Comes with the app", Store.speech == Store.Speech.BUILT_IN) { Store.updateSpeech(Store.Speech.BUILT_IN) }
+            Small("The phone's ordinary online recogniser is never used, because it can send your voice to Google.")
+        }
+        Card("Language for the phone's own recogniser") {
+            for (tag in listOf("en-IN", "en-US", "te-IN", "hi-IN")) Pick(Agent.languageName(tag), "", Store.language == tag) { Store.updateLanguage(tag) }
+            if (s != null && s.available && has == null && Build.VERSION.SDK_INT >= 33) {
+                OutlinedButton({ Engines.download(this@HomeActivity, Store.language) }) { Text("Ask the phone to download it") }
+                Small("Your phone's speech service does the download, not this app.")
+            }
+        }
+        var result by remember { mutableStateOf<String?>(null) }
+        var busy by remember { mutableStateOf(false) }
+        Card("Check on this phone") {
+            Small("Plays a short recording into both built-in models and times them.")
+            Button({
+                busy = true
+                scope.launch {
+                    result = withContext(Dispatchers.Default) {
+                        try {
+                            val r = SelfTest.run(this@HomeActivity)
+                            "Wake phrase: ${if (r.wake) "heard" else "missed"}, uses about ${r.wakeLoad}% of one processor core while there is sound\n" +
+                                "Heard: \"${r.text}\"\nReady in ${r.loadMs} ms, then ${r.decodeMs} ms for ${"%.1f".format(r.audioMs / 1000.0)} seconds of speech"
+                        } catch (e: Throwable) { "Failed: ${e.message}" }
+                    }
+                    android.util.Log.i("PlumeAgent", "self test: $result")
+                    busy = false
+                }
+            }, enabled = !busy) { Text(if (busy) "Checking" else "Run the check") }
+            result?.let { Text(it) }
+        }
+    }
+
+    // ---- My words ----
+
+    @Composable
+    private fun WordsPage() = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        var phrase by remember { mutableStateOf("") }
+        var meaning by remember { mutableStateOf("") }
+        Card("Teach a phrase") {
+            OutlinedTextField(phrase, { phrase = it }, Modifier.fillMaxWidth(), label = { Text("When I say") }, singleLine = true, shape = RoundedCornerShape(16.dp))
+            OutlinedTextField(meaning, { meaning = it }, Modifier.fillMaxWidth(), label = { Text("I mean") }, singleLine = true, shape = RoundedCornerShape(16.dp))
+            Small("I mean can be a name (\"mom\" is \"Amma\"), a whole command (\"pay\" is \"open PhonePe scanner\") or a link starting with https://")
+            Button({ Store.updateWords(Store.words.filter { Words.norm(it.phrase) != Words.norm(phrase) } + Store.MyWord(phrase.trim(), meaning.trim())); phrase = ""; meaning = "" },
+                enabled = phrase.isNotBlank() && meaning.isNotBlank()) { Text("Add") }
+        }
+        if (Store.words.isNotEmpty()) Card("Your phrases") {
+            Store.words.forEach { w ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(w.phrase, fontWeight = FontWeight.Medium); Small(w.meaning) }
+                    IconButton({ Store.updateWords(Store.words - w) }) { Icon(Icons.Rounded.Delete, "Delete ${w.phrase}") }
+                }
+            }
+        }
+    }
+
+    // ---- Places inside apps ----
+
+    @Composable
+    private fun rememberPlaces(): List<Pair<App, List<Place>>>? = produceState<List<Pair<App, List<Place>>>?>(null, fresh) {
+        value = withContext(Dispatchers.IO) { val a = Apps(this@HomeActivity); a.all.map { it to a.places(it) } }
+    }.value
+
+    private fun LazyListScope.places(all: List<Pair<App, List<Place>>>?, query: String, onQuery: (String) -> Unit) {
+        item {
+            Small("Say \"open\", the app, then the place: \"open PhonePe scanner\". Tap a place to try it. Apps that aren't listed only open at their start screen.")
+            if (!AgentInteractionService.isAssistant(this@HomeActivity)) Text("Set Plume Agent as the default digital assistant to see all of them.", color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+            OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text("Find an app") }, singleLine = true, shape = RoundedCornerShape(16.dp))
+        }
+        if (all == null) { item { LinearProgressIndicator(Modifier.fillMaxWidth()) }; return }
+        items(all.filter { (a, p) -> (p.isNotEmpty() || query.isNotBlank()) && Words.norm(query) in Words.norm(a.label) }) { (app, list) ->
+            Card(app.label) {
+                if (list.isEmpty()) Small("Offers no direct way in, so only its start screen can be opened")
+                list.forEach { p ->
+                    Link(p.label, when (p.how) { Place.How.SCREEN -> "Screen that looks like a scanner. Not checked"; else -> "" }) {
+                        val r = Actions(this@HomeActivity, Apps(this@HomeActivity)).open(Target.OpenPlace(p))
+                        android.widget.Toast.makeText(this@HomeActivity, r.text, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Log and help ----
+
+    private fun LazyListScope.log() {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Small("Kept only on this phone. The last 200 commands.") }
+                TextButton({ Store.clearLog() }, enabled = Store.log.isNotEmpty()) { Text("Clear") }
+            }
+        }
+        items(Store.log) { e ->
+            Card(null) {
+                Text("\"${e.said}\"", fontWeight = FontWeight.Medium)
+                Text(e.result, color = if (e.understood) MaterialTheme.colorScheme.onSurfaceVariant else Bad)
+                Small(DateUtils.getRelativeTimeSpanString(e.time).toString())
+            }
+        }
+    }
+
+    private fun LazyListScope.help() {
+        for ((title, lines) in HELP) item { Card(title) { lines.forEach { Text("\"$it\"") } } }
+    }
+
+    companion object {
+        private val HELP = listOf(
+            "Open anything" to listOf("Open PhonePe scanner", "Open Cricbuzz website in Chrome", "Open Google AI mode", "Go to settings", "Open Wi-Fi settings", "Open eenadu dot net", "Swiggy open cheyyi"),
+            "Call" to listOf("Call Amma", "Call Ravi Kumar", "Ravi ki call cheyyi", "రవికి కాల్ చెయ్యి"),
+            "SMS (asks before sending)" to listOf("Send a message to Ravi saying I will be late", "Ravi ki vastunna ani message pampu"),
+            "WhatsApp (you press Send)" to listOf("WhatsApp Suresh are you coming today", "Send a WhatsApp message to Amma saying I reached home"),
+            "YouTube and search" to listOf("Play Butta Bomma on YouTube", "Search Amazon for running shoes", "Search for weather in Hyderabad"),
+            "Small jobs" to listOf("Set a timer for ten minutes", "Set an alarm for 6:30 am", "Turn on the flashlight", "Navigate to Hyderabad airport"),
+        )
+    }
+}
+
+@Composable
+private fun Card(title: String?, content: @Composable ColumnScope.() -> Unit) = Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface) {
+    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (title != null) Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        content()
+    }
+}
+
+@Composable
+private fun Small(text: String) = Text(text, fontSize = 14.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun Step(title: String, why: String, done: Boolean, onClick: () -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f).padding(end = 10.dp)) { Text(title, fontWeight = FontWeight.Medium); if (!done) Small(why) }
+    if (done) Icon(Icons.Rounded.CheckCircle, "Done", tint = Good) else FilledTonalButton(onClick) { Text("Allow") }
+}
+
+@Composable
+private fun Link(title: String, detail: String, onClick: () -> Unit) = Surface(onClick, Modifier.fillMaxWidth(), color = Color.Transparent) {
+    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(title, fontWeight = FontWeight.Medium); if (detail.isNotEmpty()) Small(detail) }
+        Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Pick(title: String, detail: String, on: Boolean, onClick: () -> Unit) = Surface(onClick, Modifier.fillMaxWidth(), color = Color.Transparent) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(on, onClick)
+        Column(Modifier.padding(vertical = 4.dp)) { Text(title, fontWeight = FontWeight.Medium); if (detail.isNotEmpty()) Small(detail) }
+    }
+}
