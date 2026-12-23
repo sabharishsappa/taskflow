@@ -274,7 +274,7 @@ fun SecurityScreen(vm: MainViewModel) {
         c.lock.setCredential(secret.toCharArray(), numeric); hasCred = true; setPin = false
         vm.launch { c.settings.setLockEnabled(true) }
     }, onDismiss = { setPin = false })
-    if (confirmOff) ConfirmDialog("Turn off app lock?", "Anyone with access to this phone will be able to open Annals. Your data stays encrypted on the device.", "Turn off",
+    if (confirmOff) ConfirmDialog("Turn off app lock?", "Anyone with access to this phone will be able to open Annals. Your data stays encrypted on the device. The Vault will ask you to set a new PIN next time.", "Turn off",
         onConfirm = { c.lock.clearCredential(); hasCred = false; vm.launch { c.settings.setLockEnabled(false); c.settings.setBiometric(false) } }, onDismiss = { confirmOff = false }, destructive = true)
 }
 
@@ -291,7 +291,7 @@ private fun SecurityPoint(icon: ImageVector, title: String, text: String) {
 }
 
 @Composable
-private fun PinSetupDialog(onDone: (String, Boolean) -> Unit, onDismiss: () -> Unit) {
+internal fun PinSetupDialog(onDone: (String, Boolean) -> Unit, onDismiss: () -> Unit) {
     var numeric by remember { mutableStateOf(true) }
     var a by remember { mutableStateOf("") }
     var b by remember { mutableStateOf("") }

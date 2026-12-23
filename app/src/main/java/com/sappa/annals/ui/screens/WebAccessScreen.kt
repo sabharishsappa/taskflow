@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.WifiOff
@@ -138,6 +139,22 @@ private fun OnPanel(s: WebAccess.State.On, showFp: Boolean, toggleFp: () -> Unit
                 Text("Your browser's certificate details should show this SHA-256 fingerprint:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SelectionContainer { Text(s.fingerprint, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
             }
+            Spacer(Modifier.height(8.dp))
+            androidx.compose.material3.HorizontalDivider(color = LocalAnnalsColors.current.cardBorder)
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Key, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Allow Vault in the browser", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (!s.vaultAllowed) "Off. Passwords and card details stay on the phone."
+                        else "Browsers must also enter your app PIN. Re-locks after 5 idle minutes." + if (s.vaultSessions > 0) " ${s.vaultSessions} unlocked now." else "",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                androidx.compose.material3.Switch(s.vaultAllowed, { WebAccess.setVaultAllowed(it) })
+            }
+            if (s.vaultSessions > 0) TextButton(onClick = { WebAccess.lockWebVault() }) { Text("Lock Vault in browsers") }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onStop) { Text("Turn off") }

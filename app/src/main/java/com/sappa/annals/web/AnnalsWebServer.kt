@@ -46,7 +46,7 @@ class AnnalsWebServer(private val app: AnnalsApp, port: Int) : NanoHTTPD(port) {
     private fun route(s: IHTTPSession, uri: String, ip: String): Response {
         // Static single-page app.
         if (s.method == Method.GET && !uri.startsWith("/api/")) {
-            val name = when (uri) { "/", "/index.html" -> "index.html"; "/app.js" -> "app.js"; "/app.css" -> "app.css"; "/icon.svg" -> "icon.svg"; "/fonts/lora.ttf" -> "lora.ttf"; "/fonts/inter.ttf" -> "inter.ttf"; else -> null }
+            val name = when (uri) { "/", "/index.html" -> "index.html"; "/app.js" -> "app.js"; "/vault.js" -> "vault.js"; "/app.css" -> "app.css"; "/icon.svg" -> "icon.svg"; "/fonts/lora.ttf" -> "lora.ttf"; "/fonts/inter.ttf" -> "inter.ttf"; else -> null }
                 ?: return text(Response.Status.NOT_FOUND, "Not found")
             val mime = when { name.endsWith(".ttf") -> "font/ttf"; name.endsWith(".js") -> "text/javascript"; name.endsWith(".css") -> "text/css"; name.endsWith(".svg") -> "image/svg+xml"; else -> "text/html" }
             val bytes = app.assets.open("web/$name").use { it.readBytes() }
@@ -118,14 +118,127 @@ class AnnalsWebServer(private val app: AnnalsApp, port: Int) : NanoHTTPD(port) {
                     repo.removeAttachment(parts[1])
                     json(Response.Status.OK, JSONObject().put("ok", true))
                 }
+                parts[0] == "vault" -> vault(s, parts, token!!)
                 else -> throw HttpError(Response.Status.NOT_FOUND, "Unknown request")
             }
         }
     }
 
+    // ------------------------------------------------------------------ Vault
+
+    /**
+     * Vault API. Needs Vault-on-web switched on in the app for this run, plus a separate unlock with
+     * the app PIN that expires after 5 idle minutes. Secret values and card numbers are never sent in
+     * listings; each one is fetched on its own through /reveal when the user asks to see or copy it.
+     */
+    private suspend fun vault(s: IHTTPSession, parts: List<String>, token: String): Response {
+        val v = c.vault
+        val post = s.method == Method.POST
+        fun ok(o: JSONObject = JSONObject().put("ok", true)) = json(Response.Status.OK, o)
+        if (parts.size == 2 && parts[1] == "status") {
+            return ok(JSONObject().put("allowed", WebAccess.vaultAllowed).put("hasPin", c.lock.hasCredential())
+                .put("numeric", c.lock.credentialIsNumeric()).put("unlocked", WebAccess.vaultUnlocked(token)).put("remaining", WebAccess.vaultRemainingMs(token)))
+        }
+        if (parts.size == 2 && parts[1] == "unlock" && post) {
+            val pin = jsonBody(s).optString("pin")
+            return when (val r = WebAccess.unlockVault(app, token, pin)) {
+                WebAccess.VaultUnlock.Ok -> ok(JSONObject().put("ok", true).put("remaining", WebAccess.VAULT_IDLE_MS))
+                WebAccess.VaultUnlock.Wrong -> throw HttpError(Response.Status.BAD_REQUEST, "Wrong PIN or password.")
+                WebAccess.VaultUnlock.NoPin -> throw HttpError(Response.Status.CONFLICT, "Set an app lock PIN on the phone first (Settings → Security).")
+                WebAccess.VaultUnlock.NotAllowed -> throw HttpError(Response.Status.FORBIDDEN, "Vault on the web is turned off in the app.")
+                is WebAccess.VaultUnlock.LockedOut -> throw HttpError(Response.Status.TOO_MANY_REQUESTS, "Too many tries. Try again in ${r.seconds} s.")
+            }
+        }
+        if (parts.size == 2 && parts[1] == "lock" && post) { WebAccess.endVault(token); return ok() }
+        if (!WebAccess.vaultAllowed) throw HttpError(Response.Status.FORBIDDEN, "Vault on the web is turned off in the app.")
+        if (!WebAccess.vaultUnlocked(token)) throw HttpError(Response.Status.PRECONDITION_FAILED, "Vault locked")
+
+        return when {
+            parts.size == 2 && parts[1] == "templates" -> ok(JSONObject().put("templates", JSONArray().apply {
+                com.sappa.annals.core.vault.VaultTemplates.all.forEach { t -> put(JSONObject().put("key", t.key).put("title", t.title).put("icon", t.icon).put("hint", t.hint).put("color", color(t.color))) }
+            }).put("sections", JSONArray().apply { com.sappa.annals.core.vault.VaultTemplates.sectionPresets.forEach { put(it.name) } })
+                .put("labels", JSONArray(com.sappa.annals.core.vault.VaultTemplates.labelSuggestions))
+                .put("kinds", JSONArray().apply { com.sappa.annals.core.vault.FieldKind.entries.forEach { k -> put(JSONObject().put("key", k.name).put("label", k.label)) } }))
+            parts.size == 2 && parts[1] == "groups" && !post -> {
+                val q = s.parameters["q"]?.firstOrNull().orEmpty()
+                val hits = if (q.isBlank()) null else v.search(q)
+                val arr = JSONArray()
+                v.observeGroups().first().filter { hits == null || it.id in hits }.forEach { g ->
+                    arr.put(JSONObject().put("id", g.id).put("name", g.name).put("icon", g.icon).put("color", color(g.color)).put("note", g.note)
+                        .put("favorite", g.isFavorite).put("sections", JSONArray(g.sections)).put("fields", g.fieldCount).put("modified", g.modifiedAt))
+                }
+                ok(JSONObject().put("groups", arr))
+            }
+            parts.size == 2 && parts[1] == "groups" && post -> {
+                val b = jsonBody(s)
+                val t = com.sappa.annals.core.vault.VaultTemplates.all.firstOrNull { it.key == b.optString("template") } ?: com.sappa.annals.core.vault.VaultTemplates.all.last()
+                ok(JSONObject().put("id", v.createGroup(b.optString("name"), t, b.optString("note"))))
+            }
+            parts.size == 3 && parts[1] == "groups" && !post -> {
+                val d = v.detail(parts[2]) ?: throw HttpError(Response.Status.NOT_FOUND, "Not found")
+                v.touch(d.group.id)
+                ok(groupJson(d))
+            }
+            parts.size == 3 && parts[1] == "groups" && post -> {
+                val g = c.db.vault().group(parts[2]) ?: throw HttpError(Response.Status.NOT_FOUND, "Not found")
+                val b = jsonBody(s)
+                v.updateGroup(g.id, b.optString("name", g.name), b.optString("icon", g.icon), g.color, b.optString("note", g.note))
+                if (b.has("favorite")) v.setFavorite(g.id, b.getBoolean("favorite"))
+                ok()
+            }
+            parts.size == 4 && parts[1] == "groups" && parts[3] == "delete" && post -> { v.deleteGroup(parts[2]); ok() }
+            parts.size == 4 && parts[1] == "groups" && parts[3] == "copy" && post -> ok(JSONObject().put("id", v.duplicateGroup(parts[2]) ?: throw HttpError(Response.Status.NOT_FOUND, "Not found")))
+            parts.size == 4 && parts[1] == "groups" && parts[3] == "sections" && post -> {
+                val b = jsonBody(s)
+                val preset = com.sappa.annals.core.vault.VaultTemplates.sectionPresets.firstOrNull { it.name == b.optString("preset") }
+                ok(JSONObject().put("id", v.addSection(parts[2], b.optString("name").ifBlank { preset?.name ?: "Details" }, preset)))
+            }
+            parts.size == 3 && parts[1] == "sections" && post -> { v.renameSection(parts[2], jsonBody(s).optString("name")); ok() }
+            parts.size == 4 && parts[1] == "sections" && parts[3] == "delete" && post -> { v.deleteSection(parts[2]); ok() }
+            parts.size == 4 && parts[1] == "sections" && parts[3] == "move" && post -> { v.moveSection(parts[2], jsonBody(s).optInt("delta")); ok() }
+            parts.size == 4 && parts[1] == "sections" && parts[3] == "fields" && post -> {
+                val b = jsonBody(s)
+                val id = b.optString("id").ifBlank { null }
+                val existing = id?.let { v.reveal(it) }
+                val label = b.optString("label", existing?.label ?: "Field")
+                val kind = if (b.has("kind")) com.sappa.annals.core.vault.FieldKind.of(b.getString("kind")) else existing?.kind ?: com.sappa.annals.core.vault.FieldKind.guess(label)
+                // A missing "value" keeps the stored one, so the browser never needs the secret to rename a field.
+                val value = if (b.has("value")) b.getString("value") else existing?.value.orEmpty()
+                ok(JSONObject().put("id", v.saveField(parts[2], id, label, value, kind)))
+            }
+            parts.size == 4 && parts[1] == "fields" && parts[3] == "reveal" && post -> {
+                val f = v.reveal(parts[2]) ?: throw HttpError(Response.Status.NOT_FOUND, "Not found")
+                ok(JSONObject().put("value", f.value).put("copy", com.sappa.annals.core.vault.VaultFormat.copyText(f.kind, f.value)))
+            }
+            parts.size == 4 && parts[1] == "fields" && parts[3] == "delete" && post -> { v.deleteField(parts[2]); ok() }
+            parts.size == 4 && parts[1] == "fields" && parts[3] == "move" && post -> { v.moveField(parts[2], jsonBody(s).optInt("delta")); ok() }
+            else -> throw HttpError(Response.Status.NOT_FOUND, "Unknown request")
+        }
+    }
+
+    private fun groupJson(d: com.sappa.annals.data.repo.VaultGroupDetail): JSONObject {
+        val g = d.group
+        return JSONObject().put("id", g.id).put("name", g.name).put("icon", g.icon).put("color", color(g.color)).put("note", g.note)
+            .put("favorite", g.isFavorite).put("modified", g.modifiedAt).put("created", g.createdAt)
+            .put("sections", JSONArray().apply {
+                d.sections.forEach { sec ->
+                    put(JSONObject().put("id", sec.id).put("name", sec.name).put("icon", sec.icon).put("fields", JSONArray().apply {
+                        sec.fields.forEach { f ->
+                            val masked = com.sappa.annals.core.vault.VaultFormat.maskedByDefault(f.kind)
+                            val o = JSONObject().put("id", f.id).put("label", f.label).put("kind", f.kind.name).put("masked", masked).put("empty", f.value.isEmpty())
+                            if (masked) o.put("preview", com.sappa.annals.core.vault.VaultFormat.display(f.kind, f.value, revealed = false)) else o.put("value", f.value)
+                            put(o)
+                        }
+                    }))
+                }
+            })
+    }
+
     // ------------------------------------------------------------------ handlers
 
-    private suspend fun meta(): JSONObject {
+    private suspend fun meta(): JSONObject = metaBase().put("vault", JSONObject().put("allowed", WebAccess.vaultAllowed))
+
+    private suspend fun metaBase(): JSONObject {
         val cats = JSONArray().apply { repo.categories.all().forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("icon", it.icon).put("color", color(it.color))) } }
         val counts = repo.tags.withCounts().first().associate { it.id to it.entryCount }
         val tags = JSONArray().apply {

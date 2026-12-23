@@ -66,6 +66,8 @@ class DeviceKeys(context: Context) {
 
     fun databaseKey(): ByteArray = dataKey("db_key")
     fun fileKey(): ByteArray = dataKey("file_key")
+    /** Separate key for Vault values, so secrets get a second layer on top of SQLCipher. */
+    fun vaultKey(): ByteArray = dataKey("vault_key")
 
     // ---- Backup master password (wrapped, never plain text) ----
     fun hasBackupPassword(): Boolean = prefs.contains("backup_pw")

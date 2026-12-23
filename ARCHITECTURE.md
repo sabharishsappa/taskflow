@@ -107,6 +107,29 @@ Bottom navigation: **Home, Timeline, Tags, Calendar, Settings**.
 * Auto-stop after 5 to 60 idle minutes, from the notification, or from the app.
 * The browser UI (`assets/web`) mirrors the app: timeline grouped by year and month with a day rail and category icons, On this day, upcoming reminders, year jump, filters, tag history, full editor with formatting bar, attachments upload/download, copy entry, yearly reminders, dark mode and keyboard shortcuts (/ search, N new, Esc close).
 
+## Vault (passwords and private details)
+
+Three levels: **group** (e.g. "ABC Bank") → **sub-group** ("Debit card", "Net banking") → **field** (label + value).
+Tables `vault_groups`, `vault_sections`, `vault_fields` (DB v3, `MIGRATION_2_3`).
+
+- **Second layer of encryption.** Each value is AES-256-GCM encrypted with its own Keystore-wrapped `vault_key`
+  (`core/vault/VaultCipher`), with the field id as associated data, on top of SQLCipher.
+- **Separate unlock.** The Vault tab needs the app PIN/password or biometrics even when the app is already open,
+  locks after 3 idle minutes and whenever the app leaves the screen (`core/security/VaultSession`).
+- **Field types** (text, password/PIN, number, card number, website, email, phone, date, note). Labels like
+  password, PIN, CVV, MPIN, OTP are marked secret automatically. Secrets and card numbers are masked until revealed,
+  and revealed values hide again after 20 s.
+- **Copy** puts the value on the clipboard marked sensitive (hidden from Android 13+ previews) and clears it after 30 s.
+- **Search** covers group, sub-group and field names, never values. The Vault is not part of journal search,
+  PDF/CSV/Excel/ZIP exports or notifications. It **is** included in encrypted `.annals` backups (record types
+  `vg`/`vs`/`vf`) and re-encrypted with the target device's key on restore.
+- **Templates**: Bank (savings, net banking, debit card, credit card, mobile banking), Card, Website login, Email,
+  Wi-Fi, Insurance, Government ID, Blank. Password generator with strength meter.
+- **Web**: off every time web access starts; the user turns on "Allow Vault in the browser". The browser then needs
+  the app PIN (checked on the phone, 5 tries then a 5-minute lockout, also counts toward the app lockout), and the
+  web Vault re-locks after 5 idle minutes. Listings never include secret values or card numbers; each one is fetched
+  with `POST /api/vault/fields/{id}/reveal` only when shown or copied. Saving a field without a value keeps the stored one.
+
 ## On this day
 
 `EntryQuery.onThisDay` finds finished entries with the same month and day in earlier years (29 Feb shows on 28 Feb in other years). The timeline shows them as a strip, a dedicated screen lets you step through days, and `MemoriesWorker` posts one private-by-default notification per day at a chosen time. "Remind me every year" on any entry creates a yearly reminder on its anniversary.

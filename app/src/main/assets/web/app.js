@@ -101,6 +101,7 @@ async function loadMeta() {
     sel.value = keep;
   }
   renderTags(); renderYears(); renderReminders();
+  if (window.VaultUI) window.VaultUI.onMeta(state.meta);
   const dl = $('#tagOptions'); dl.textContent = '';
   state.meta.tags.forEach(t => dl.appendChild(new Option(t.name)));
   loadMemories();
@@ -411,6 +412,7 @@ $('#editForm').addEventListener('submit', async ev => {
 
 // Keyboard shortcuts: / search, N new entry, Esc closes the entry panel.
 document.addEventListener('keydown', ev => {
+  if (document.body.classList.contains('invault')) return; // vault.js handles its own keys
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || $('#editor').open;
   if (ev.key === '/' && !typing) { ev.preventDefault(); $('#q').focus(); }
   else if ((ev.key === 'n' || ev.key === 'N') && !typing && !ev.ctrlKey && !ev.metaKey) { ev.preventDefault(); openEditor(null); }

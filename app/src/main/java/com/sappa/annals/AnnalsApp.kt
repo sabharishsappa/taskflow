@@ -48,8 +48,10 @@ class AppContainer(app: AnnalsApp) {
     val store = AttachmentStore(app, keys.fileKey())
     val repo = JournalRepository(db, store)
     val reminders = ReminderScheduler(app)
-    val backup = BackupManager(repo, settings)
+    val vault = com.sappa.annals.data.repo.VaultRepository(db, com.sappa.annals.core.vault.VaultCipher(keys.vaultKey()))
+    val backup = BackupManager(repo, settings, vault)
     val backupScheduler = BackupScheduler(app)
     val exporter = Exporter(app, repo)
     val lock = AppLock(app)
+    val vaultSession = com.sappa.annals.core.security.VaultSession()
 }

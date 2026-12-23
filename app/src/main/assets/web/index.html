@@ -24,13 +24,14 @@
 <div id="app" class="hidden">
   <header class="top">
     <div class="brand"><img src="/icon.svg" alt=""><span>Annals</span></div>
-    <div class="searchbox"><svg viewBox="0 0 24 24" class="ico"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+    <nav class="views hidden" id="views"><button id="vwJournal" class="on">Journal</button><button id="vwVault">Vault</button></nav>
+    <div class="searchbox journalonly"><svg viewBox="0 0 24 24" class="ico"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
       <input id="q" type="search" placeholder="Search entries, tags, documents, dates…  ( / )" autocomplete="off"></div>
-    <button id="newBtn" class="primary" title="New entry (N)">＋ New entry</button>
+    <button id="newBtn" class="primary journalonly" title="New entry (N)">＋ New entry</button>
     <button id="themeBtn" class="iconbtn" title="Light / dark"><svg viewBox="0 0 24 24" class="ico"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
     <button id="logoutBtn" class="ghost" title="Disconnect this browser">Disconnect</button>
   </header>
-  <div class="layout nodetail">
+  <div id="journalView" class="layout nodetail">
     <aside class="side">
       <section id="memBox" class="card memories hidden">
         <h3 class="gold"><span>✦ On this day</span><span id="memDate" class="muted"></span></h3>
@@ -72,7 +73,84 @@
     </main>
     <section id="detail" class="detail card hidden"></section>
   </div>
+
+  <div id="vaultView" class="vault hidden">
+    <div id="vLock" class="vlock card">
+      <div class="vshield"><svg viewBox="0 0 24 24" class="ico"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9.5 12.5l2 2 3.5-4"/></svg></div>
+      <h1>Vault</h1>
+      <p class="muted">Passwords, cards and private details. Enter your Annals <b>app PIN</b> to open it here.</p>
+      <form id="vUnlockForm" class="vunlock">
+        <input id="vPin" type="password" autocomplete="off" placeholder="App PIN or password" required>
+        <button class="primary" type="submit">Unlock</button>
+      </form>
+      <p id="vErr" class="error"></p>
+      <p class="muted small">Locks again after 5 minutes without use. Values are fetched one at a time only when you show or copy them.</p>
+    </div>
+    <div id="vOff" class="vlock card hidden">
+      <div class="vshield"><svg viewBox="0 0 24 24" class="ico"><path d="M6 11V8a6 6 0 0 1 12 0v3M5 11h14v10H5z"/></svg></div>
+      <h1>Vault is off for browsers</h1>
+      <p class="muted">On the phone, open <b>Settings → Web access</b> and turn on <b>Allow Vault in the browser</b>.</p>
+      <button id="vRetry" class="ghost">Check again</button>
+    </div>
+    <div id="vOpen" class="vgrid hidden">
+      <aside class="vlist">
+        <div class="vstatus"><span class="vdot"></span><span id="vTimer">Unlocked</span><span class="spacer"></span><button id="vLockBtn" class="ghost small">Lock</button></div>
+        <div class="searchbox"><svg viewBox="0 0 24 24" class="ico"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+          <input id="vq" type="search" placeholder="Search banks, cards, logins…" autocomplete="off"></div>
+        <div class="vlisthead"><span id="vCount" class="muted small"></span><button id="vNew" class="primary small">＋ New group</button></div>
+        <div id="vGroups"></div>
+      </aside>
+      <main id="vDetail" class="vdetail"></main>
+    </div>
+  </div>
 </div>
+
+<dialog id="vgDialog" class="vdialog">
+  <form id="vgForm" method="dialog">
+    <h2>New Vault group</h2>
+    <p class="muted small">Pick a starting layout. You can rename, add or remove anything later.</p>
+    <div id="vgTemplates" class="vtemplates"></div>
+    <label>Name <input id="vgName" placeholder="e.g. ABC Bank" maxlength="120"></label>
+    <p id="vgIncludes" class="muted small"></p>
+    <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary">Create</button></div>
+  </form>
+</dialog>
+
+<dialog id="vfDialog" class="vdialog">
+  <form id="vfForm" method="dialog">
+    <h2 id="vfTitle">Add detail</h2>
+    <label>Field name <input id="vfLabel" list="vfLabels" required maxlength="80" autocomplete="off"></label>
+    <datalist id="vfLabels"></datalist>
+    <label>Type <select id="vfKind"></select></label>
+    <label>Value</label>
+    <div class="vvalue">
+      <input id="vfValue" autocomplete="off" spellcheck="false">
+      <button type="button" id="vfShow" class="iconbtn" title="Show / hide"></button>
+      <button type="button" id="vfGen" class="ghost small" title="Generate a strong password">Generate</button>
+    </div>
+    <p id="vfHint" class="muted small"></p>
+    <div class="actions"><button type="button" id="vfDelete" class="ghost danger">Delete</button><span class="spacer"></span><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="vsDialog" class="vdialog">
+  <form id="vsForm" method="dialog">
+    <h2 id="vsTitle">Add sub-group</h2>
+    <label>Name <input id="vsName" required maxlength="80" placeholder="e.g. Debit card"></label>
+    <div id="vsPresetsWrap"><label>Or start from</label><div id="vsPresets" class="vchips"></div></div>
+    <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="veDialog" class="vdialog">
+  <form id="veForm" method="dialog">
+    <h2>Edit group</h2>
+    <label>Name <input id="veName" required maxlength="120"></label>
+    <label>Note (not secret) <textarea id="veNote" rows="2"></textarea></label>
+    <label>Icon</label><div id="veIcons" class="vicons"></div>
+    <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary">Save</button></div>
+  </form>
+</dialog>
 
 <dialog id="editor">
   <form id="editForm" method="dialog">
@@ -111,5 +189,6 @@
 
 <div id="toast" class="toast hidden"></div>
 <script src="/app.js"></script>
+<script src="/vault.js"></script>
 </body>
 </html>

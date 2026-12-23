@@ -59,6 +59,7 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         (application as AnnalsApp).container.lock.onBackground()
+        (application as AnnalsApp).container.vaultSession.lock()
     }
 
     private fun handleIntent(intent: Intent?) {

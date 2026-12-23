@@ -41,6 +41,8 @@ object WebAccess {
             val sessions: Int,
             val idleMinutes: Int,
             val lastActivity: Long,
+            val vaultAllowed: Boolean = false,
+            val vaultSessions: Int = 0,
         ) : State
     }
 
@@ -54,6 +56,16 @@ object WebAccess {
     private val sessions = ConcurrentHashMap<String, Long>()
     private val failures = ConcurrentHashMap<String, Int>()
     private val lockedUntil = ConcurrentHashMap<String, Long>()
+
+    /** Browser sessions that have unlocked the Vault with the app PIN → last Vault activity. */
+    private val vaultSessions = ConcurrentHashMap<String, Long>()
+    @Volatile private var vaultFails = 0
+    @Volatile private var vaultLockedUntil = 0L
+
+    /** Vault on the web is off every time web access starts; the user turns it on per session. */
+    @Volatile var vaultAllowed = false
+        private set
+    const val VAULT_IDLE_MS = 5 * 60_000L
 
     @Volatile private var code = ""
     @Volatile private var lastActivity = 0L
@@ -89,7 +101,7 @@ object WebAccess {
             s.makeSecure(tls.serverSocketFactory, null)
             s.start(fi.iki.elonen.NanoHTTPD.SOCKET_READ_TIMEOUT, true)
             server = s
-            sessions.clear(); failures.clear(); lockedUntil.clear()
+            sessions.clear(); failures.clear(); lockedUntil.clear(); vaultSessions.clear(); vaultAllowed = false; vaultFails = 0
             rotateCode()
             lastActivity = System.currentTimeMillis()
             fingerprint = tls.fingerprint
@@ -121,6 +133,8 @@ object WebAccess {
         runCatching { server?.stop() }
         server = null
         sessions.clear()
+        vaultSessions.clear()
+        vaultAllowed = false
         code = ""
         if (_state.value is State.On) _state.value = State.Off
     }
@@ -131,6 +145,7 @@ object WebAccess {
             urls = localAddresses().map { "https://${it.hostAddress}:$PORT" },
             code = code, fingerprint = fingerprint, sessions = sessions.size,
             idleMinutes = idleMinutes, lastActivity = lastActivity,
+            vaultAllowed = vaultAllowed, vaultSessions = vaultSessions.size,
         )
     }
 
@@ -187,13 +202,71 @@ object WebAccess {
     }
 
     internal fun endSession(token: String?) {
-        if (token != null) sessions.remove(token)
+        if (token != null) { sessions.remove(token); vaultSessions.remove(token) }
         publish()
     }
 
     fun disconnectAll() {
         sessions.clear()
+        vaultSessions.clear()
         publish()
+    }
+
+    // ------------------------------------------------------------------ Vault on the web
+
+    fun setVaultAllowed(allowed: Boolean) {
+        vaultAllowed = allowed
+        if (!allowed) vaultSessions.clear()
+        publish()
+    }
+
+    fun lockWebVault() { vaultSessions.clear(); publish() }
+    internal fun endVault(token: String) { vaultSessions.remove(token); publish() }
+
+    /** True while this browser session has the Vault unlocked; refreshes its idle timer. */
+    internal fun vaultUnlocked(token: String?): Boolean {
+        if (!vaultAllowed || token == null) return false
+        val last = vaultSessions[token] ?: return false
+        val now = System.currentTimeMillis()
+        if (now - last > VAULT_IDLE_MS) { vaultSessions.remove(token); publish(); return false }
+        vaultSessions[token] = now
+        return true
+    }
+
+    internal fun vaultRemainingMs(token: String?): Long =
+        token?.let { vaultSessions[it] }?.let { (VAULT_IDLE_MS - (System.currentTimeMillis() - it)).coerceAtLeast(0) } ?: 0
+
+    sealed interface VaultUnlock {
+        data object Ok : VaultUnlock
+        data object Wrong : VaultUnlock
+        data object NoPin : VaultUnlock
+        data object NotAllowed : VaultUnlock
+        data class LockedOut(val seconds: Long) : VaultUnlock
+    }
+
+    /**
+     * Checks the app PIN/password on the phone. 5 wrong tries lock the web Vault for 5 minutes and
+     * also count toward the app's own lockout.
+     */
+    @Synchronized
+    internal fun unlockVault(app: AnnalsApp, token: String, pin: String): VaultUnlock {
+        if (!vaultAllowed) return VaultUnlock.NotAllowed
+        val lock = app.container.lock
+        if (!lock.hasCredential()) return VaultUnlock.NoPin
+        val now = System.currentTimeMillis()
+        if (vaultLockedUntil > now) return VaultUnlock.LockedOut((vaultLockedUntil - now) / 1000 + 1)
+        lock.lockoutRemaining().takeIf { it > 0 }?.let { return VaultUnlock.LockedOut(it / 1000 + 1) }
+        val chars = pin.toCharArray()
+        val ok = try { lock.verify(chars) } finally { chars.fill('\u0000') }
+        if (!ok) {
+            vaultFails++
+            if (vaultFails >= 5) { vaultFails = 0; vaultLockedUntil = now + 5 * 60_000; vaultSessions.clear(); publish(); return VaultUnlock.LockedOut(300) }
+            return VaultUnlock.Wrong
+        }
+        vaultFails = 0
+        vaultSessions[token] = now
+        publish()
+        return VaultUnlock.Ok
     }
 
     private fun localAddresses(): List<InetAddress> = runCatching {

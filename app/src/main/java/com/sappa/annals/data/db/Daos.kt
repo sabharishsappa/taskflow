@@ -189,3 +189,48 @@ interface SearchDao {
     suspend fun insert(entryId: String, title: String, body: String, tags: String, category: String, attachments: String, extra: String)
     @Query("SELECT COUNT(*) FROM entry_fts") suspend fun count(): Int
 }
+
+@Dao
+interface VaultDao {
+    @Query(
+        """SELECT g.id, g.name, g.icon, g.color, g.note, g.isFavorite, g.modifiedAt, g.accessedAt,
+        (SELECT group_concat(name, char(31)) FROM (SELECT s.name FROM vault_sections s WHERE s.groupId = g.id ORDER BY s.sortOrder, s.name)) AS sectionNames,
+        (SELECT COUNT(*) FROM vault_fields f WHERE f.groupId = g.id) AS fieldCount
+        FROM vault_groups g ORDER BY g.isFavorite DESC, g.name COLLATE NOCASE""",
+    )
+    fun observeGroups(): Flow<List<VaultGroupSummary>>
+
+    @Query("SELECT * FROM vault_groups WHERE id = :id") fun observeGroup(id: String): Flow<VaultGroupEntity?>
+    @Query("SELECT * FROM vault_groups WHERE id = :id") suspend fun group(id: String): VaultGroupEntity?
+    @Query("SELECT * FROM vault_groups") suspend fun allGroups(): List<VaultGroupEntity>
+    @Query("SELECT * FROM vault_sections WHERE groupId = :groupId ORDER BY sortOrder, name") fun observeSections(groupId: String): Flow<List<VaultSectionEntity>>
+    @Query("SELECT * FROM vault_sections WHERE groupId = :groupId ORDER BY sortOrder, name") suspend fun sections(groupId: String): List<VaultSectionEntity>
+    @Query("SELECT * FROM vault_sections WHERE id = :id") suspend fun section(id: String): VaultSectionEntity?
+    @Query("SELECT * FROM vault_sections") suspend fun allSections(): List<VaultSectionEntity>
+    @Query("SELECT * FROM vault_fields WHERE groupId = :groupId ORDER BY sortOrder, label") fun observeFields(groupId: String): Flow<List<VaultFieldEntity>>
+    @Query("SELECT * FROM vault_fields WHERE groupId = :groupId ORDER BY sortOrder, label") suspend fun fields(groupId: String): List<VaultFieldEntity>
+    @Query("SELECT * FROM vault_fields WHERE id = :id") suspend fun field(id: String): VaultFieldEntity?
+    @Query("SELECT * FROM vault_fields") suspend fun allFields(): List<VaultFieldEntity>
+    @Query("SELECT COUNT(*) FROM vault_groups") fun observeCount(): Flow<Int>
+
+    /** Groups whose name, note, sub-group names or field labels match. Values are never searched. */
+    @Query(
+        """SELECT DISTINCT g.id FROM vault_groups g
+        LEFT JOIN vault_sections s ON s.groupId = g.id
+        LEFT JOIN vault_fields f ON f.groupId = g.id
+        WHERE g.name LIKE :q ESCAPE '\' OR g.note LIKE :q ESCAPE '\' OR s.name LIKE :q ESCAPE '\' OR f.label LIKE :q ESCAPE '\'""",
+    )
+    suspend fun searchIds(q: String): List<String>
+
+    @Upsert suspend fun upsertGroup(g: VaultGroupEntity)
+    @Upsert suspend fun upsertSection(s: VaultSectionEntity)
+    @Upsert suspend fun upsertField(f: VaultFieldEntity)
+    @Upsert suspend fun upsertSections(s: List<VaultSectionEntity>)
+    @Upsert suspend fun upsertFields(f: List<VaultFieldEntity>)
+    @Query("DELETE FROM vault_groups WHERE id = :id") suspend fun deleteGroup(id: String)
+    @Query("DELETE FROM vault_sections WHERE id = :id") suspend fun deleteSection(id: String)
+    @Query("DELETE FROM vault_fields WHERE id = :id") suspend fun deleteField(id: String)
+    @Query("UPDATE vault_groups SET accessedAt = :t WHERE id = :id") suspend fun touch(id: String, t: Long)
+    @Query("UPDATE vault_groups SET modifiedAt = :t WHERE id = :id") suspend fun bump(id: String, t: Long)
+    @Query("DELETE FROM vault_groups") suspend fun clearAll()
+}

@@ -2,6 +2,7 @@ package com.sappa.annals.backup
 
 import androidx.room.withTransaction
 import com.sappa.annals.BuildConfig
+import com.sappa.annals.data.repo.VaultRepository
 import com.sappa.annals.core.crypto.BackupHeader
 import com.sappa.annals.core.crypto.BackupKeys
 import com.sappa.annals.core.crypto.IntegrityException
@@ -45,6 +46,7 @@ import java.util.zip.ZipOutputStream
 class BackupManager(
     private val repo: JournalRepository,
     private val settings: SettingsRepository,
+    private val vault: VaultRepository? = null,
 ) {
     data class Summary(
         val createdAt: Long,
@@ -75,6 +77,7 @@ class BackupManager(
         val cats = repo.categories.all()
         val atts = repo.attachments.all()
         val reminders = repo.reminders.all()
+        val vaultRecords = vault?.backupRecords().orEmpty()
         val usedHashes = atts.map { it.blobHash }.toSet()
         val blobs = repo.attachments.allBlobs().filter { it.hash in usedHashes && repo.store.exists(it.hash) }
         val totalBytes = blobs.sumOf { it.size }.coerceAtLeast(1)
@@ -98,6 +101,7 @@ class BackupManager(
             blobs.forEach { line(Codec.blob(it)) }
             atts.forEach { line(Codec.attachment(it)) }
             reminders.forEach { line(Codec.reminder(it)) }
+            vaultRecords.forEach { line(it) }
             line(JSONObject().put("t", "prefs").put("v", JSONObject(settings.exportPortable() as Map<*, *>)))
             w.flush()
             zip.closeEntry()
@@ -208,7 +212,7 @@ class BackupManager(
         // Pass 2: store files (content-addressed, so this never overwrites anything) and read records.
         val cats = ArrayList<CategoryEntity>(); val tags = ArrayList<TagEntity>(); val entries = ArrayList<EntryEntity>()
         val refs = ArrayList<EntryTagRef>(); val blobs = ArrayList<BlobEntity>(); val atts = ArrayList<AttachmentEntity>()
-        val rems = ArrayList<ReminderEntity>(); var prefs: Map<String, String> = emptyMap()
+        val rems = ArrayList<ReminderEntity>(); val vaultIn = VaultRepository.Incoming(); var prefs: Map<String, String> = emptyMap()
         val blobMime = HashMap<String, String>()
         var files = 0
         readPayload(open, password) { zip ->
@@ -229,6 +233,9 @@ class BackupManager(
                                 "blob" -> Codec.blob(o).also { blobs += it; blobMime[it.hash] = it.mime }
                                 "att" -> atts += Codec.attachment(o)
                                 "rem" -> rems += Codec.reminder(o)
+                                "vg" -> vaultIn.groups += o
+                                "vs" -> vaultIn.sections += o
+                                "vf" -> vaultIn.fields += o
                                 "prefs" -> prefs = o.getJSONObject("v").let { p -> p.keys().asSequence().associateWith { p.getString(it) } }
                             }
                         }
@@ -293,6 +300,7 @@ class BackupManager(
                 }
                 repo.reminders.insertIgnore(rems.filter { r -> r.entryId == null || repo.entries.get(r.entryId) != null })
             }
+            vault?.restore(vaultIn, replace = mode == Mode.REPLACE)
         }
         progress(0.95f)
         repo.reindexAll()

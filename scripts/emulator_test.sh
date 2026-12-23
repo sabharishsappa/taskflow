@@ -55,6 +55,9 @@ go about; shot 23-about 4
 go memories; shot 23a-memories 5
 go webaccess; shot 23b-webaccess-off 4
 adb shell input tap 540 600; shot 23c-webaccess-on 6
+go vault; shot 23d-vault-locked 5
+go vault-demo; shot 23e-vault-group 7
+adb shell input keyevent 4; shot 23f-vault-list 4
 adb shell cmd uimode night yes; sleep 4
 go calendar; shot 24-calendar-dark 6
 go timeline; shot 25-timeline-dark 5

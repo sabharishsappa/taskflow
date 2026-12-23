@@ -178,3 +178,70 @@ data class TagWithCount(
 data class CountRow(val key: String?, val count: Int)
 data class YearCount(val year: Int, val count: Int)
 data class DayCount(val eventDate: Long, val count: Int)
+
+// ---------------------------------------------------------------------------------- Vault
+
+/** Top level of the Vault, e.g. "ABC Bank". Names are searchable; values never are. */
+@Entity(tableName = "vault_groups", indices = [Index("name")])
+data class VaultGroupEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    /** Icon key, see ui.vault.VaultIcons. */
+    val icon: String = "bank",
+    val color: Long = 0xFF2E3A59,
+    val note: String = "",
+    val isFavorite: Boolean = false,
+    val createdAt: Long,
+    val modifiedAt: Long,
+    val accessedAt: Long? = null,
+)
+
+/** Second level, e.g. "Debit card" or "Savings account". */
+@Entity(
+    tableName = "vault_sections",
+    indices = [Index("groupId")],
+    foreignKeys = [ForeignKey(entity = VaultGroupEntity::class, parentColumns = ["id"], childColumns = ["groupId"], onDelete = ForeignKey.CASCADE)],
+)
+data class VaultSectionEntity(
+    @PrimaryKey val id: String,
+    val groupId: String,
+    val name: String,
+    val icon: String = "other",
+    val sortOrder: Int = 0,
+)
+
+/**
+ * Third level: one labelled value. [valueEnc] is AES-256-GCM encrypted with a separate
+ * Keystore-wrapped vault key (on top of the SQLCipher database encryption).
+ */
+@Entity(
+    tableName = "vault_fields",
+    indices = [Index("sectionId"), Index("groupId")],
+    foreignKeys = [ForeignKey(entity = VaultSectionEntity::class, parentColumns = ["id"], childColumns = ["sectionId"], onDelete = ForeignKey.CASCADE)],
+)
+data class VaultFieldEntity(
+    @PrimaryKey val id: String,
+    val sectionId: String,
+    val groupId: String,
+    val label: String,
+    val valueEnc: String,
+    /** TEXT, SECRET, NUMBER, CARD, URL, EMAIL, PHONE, DATE, NOTE */
+    val kind: String = "TEXT",
+    val sortOrder: Int = 0,
+    val modifiedAt: Long,
+)
+
+data class VaultGroupSummary(
+    val id: String,
+    val name: String,
+    val icon: String,
+    val color: Long,
+    val note: String,
+    val isFavorite: Boolean,
+    val modifiedAt: Long,
+    val accessedAt: Long?,
+    val sectionNames: String?,
+    val fieldCount: Int,
+) {
+    val sections: List<String> get() = sectionNames?.split('\u001F')?.filter { it.isNotEmpty() } ?: emptyList()
+}

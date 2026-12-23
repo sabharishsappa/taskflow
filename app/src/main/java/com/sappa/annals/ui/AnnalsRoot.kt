@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timeline
@@ -89,6 +91,7 @@ private val tabs = listOf(
     Tab("timeline", "Timeline", Icons.Outlined.Timeline, Icons.Filled.Timeline),
     Tab("calendar", "Calendar", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
     Tab("tags", "Tags", Icons.Outlined.Sell, Icons.Filled.Sell),
+    Tab("vault", "Vault", Icons.Outlined.Key, Icons.Filled.Key),
     Tab("settings", "Settings", Icons.Outlined.Settings, Icons.Filled.Settings),
 )
 
@@ -150,6 +153,12 @@ fun AnnalsRoot(activity: MainActivity, container: AppContainer) {
                     }
                 }
                 route == "home" -> nav.tab("timeline")
+                route == "vault-demo" && com.sappa.annals.BuildConfig.DEBUG -> {
+                    // Used by automated screenshots only: seeds made-up Vault data and opens it unlocked.
+                    val id = com.sappa.annals.data.repo.SampleData.insertVault(container.vault)
+                    container.vaultSession.unlock()
+                    nav.tab("vault"); nav.go("vault/$id?new=1")
+                }
                 route in tabs.map { it.route } -> nav.tab(route)
                 route == "editor" -> vm.newDraft { nav.editor(it) }
                 else -> runCatching { nav.go(route) }
@@ -192,6 +201,11 @@ fun AnnalsRoot(activity: MainActivity, container: AppContainer) {
                         composable("tags") { TagsScreen(vm) }
                         composable("calendar") { CalendarScreen(vm) }
                         composable("settings") { SettingsScreen(vm) }
+                        composable("vault") { com.sappa.annals.ui.screens.VaultScreen() }
+                        composable(
+                            "vault/{id}?new={new}",
+                            arguments = listOf(navArgument("id") { type = NavType.StringType }, navArgument("new") { type = NavType.StringType; defaultValue = "" }),
+                        ) { com.sappa.annals.ui.screens.VaultGroupScreen(it.arguments?.getString("id") ?: "", it.arguments?.getString("new") == "1") }
                         composable("entry/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) {
                             EntryDetailScreen(vm, it.arguments?.getString("id") ?: "")
                         }
