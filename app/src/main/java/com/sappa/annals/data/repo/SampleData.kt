@@ -1,6 +1,7 @@
 package com.sappa.annals.data.repo
 
 import kotlinx.coroutines.flow.first
+import com.sappa.annals.core.vault.FieldKind as K
 import com.sappa.annals.data.db.ReminderEntity
 import java.time.LocalDate
 import java.time.ZoneId
@@ -73,7 +74,6 @@ object SampleData {
 
     /** Demo notes for screenshots in debug builds. Every value is made up. */
     suspend fun insertNotes(vault: VaultRepository): String {
-        val K = com.sappa.annals.core.vault.FieldKind
         val existing = vault.observeNotes().first().firstOrNull { it.group.name == "HDFC" }
         if (existing != null) return existing.id
         val id = vault.createNote("HDFC", "Sample data. Home branch: MG Road.", paper = "fog", locked = true, labels = listOf("Banking"))
