@@ -111,3 +111,4 @@ adb shell am start -n $PKG/.ui.HomeActivity --es page log; sleep 3; shot 50_log
 adb logcat -d -v time | grep -E "FATAL|AndroidRuntime" > "$OUT/logcat.txt"
 exit 0
 # Version 1.4: floating mic button.
+# Version 1.5: live listening.
