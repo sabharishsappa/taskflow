@@ -11,6 +11,7 @@ import com.sappa.plume.agent.act.Actions
 import com.sappa.plume.agent.act.Apps
 import com.sappa.plume.agent.act.Contact
 import com.sappa.plume.agent.act.Contacts
+import com.sappa.plume.agent.brain.Brain
 import com.sappa.plume.agent.control.ControlService
 import com.sappa.plume.agent.core.Command
 import com.sappa.plume.agent.core.OpenResolver
@@ -163,18 +164,36 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
             is Command.Timer -> report(actions.timer(c.seconds))
             is Command.Alarm -> report(actions.alarm(c.hour, c.minute))
             is Command.Torch -> report(actions.torch(c.on))
-            is Command.Cancel -> finish("Cancelled", true)
+            is Command.Cancel -> { hands?.stop(); finish("Cancelled", true) }
             is Command.Unknown -> unknown(c.text)
         }
     }
 
     private val hands get() = ControlService.instance
+    private val smart get() = hands != null && Brain.ready
+
+    /** Smart mode: the on-device model works out the steps. */
+    private fun reach(goal: String) {
+        val h = hands ?: return
+        stop()
+        close()
+        h.reach(goal) { r -> Store.addLog(goal, r.text, r.done) }
+    }
+
+    /** "a wireless mouse on amazon under 700": too much for a plain search. */
+    private fun elaborate(q: String): Boolean {
+        val k = Text.norm(q).split(' ')
+        return k.size > 4 && k.indices.any { i -> k[i] in setOf("on", "in", "from") && i + 2 < k.size && apps.all.any { a -> Text.norm(a.label).substringBefore(' ') == k[i + 1] } }
+    }
 
     private fun search(c: Command.Search) {
+        if (smart && c.app == null && elaborate(c.query)) { reach(said); return }
         // Straight to the results where the app allows it; otherwise through its own search box.
         val app = c.app
         if (hands != null && (app == null || actions.directSearch(app) == null)) inside(listOf(c)) else report(actions.search(c))
     }
+
+    private fun show(page: String) { context.startActivity(Intent(context, HomeActivity::class.java).putExtra("page", page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); close() }
 
     /** Hands the steps to the service that can use other apps, and gets out of its way. */
     private fun inside(steps: List<Command>) {
@@ -182,24 +201,25 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
         if (h == null) {
             Store.addLog(said, "\"Act inside apps\" is off", false)
             state = State.Choose("To do this inside apps, turn on \"Act inside apps\"", listOf(Option("Show me how", "One switch in Android's settings") {
-                context.startActivity(Intent(context, HomeActivity::class.java).putExtra("page", "control").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); close()
+                show("control")
             }))
             return
         }
         val sentence = said
         stop()
         close()
-        h.start(steps) { r -> Store.addLog(sentence, r.text, r.done) }
+        h.start(steps, sentence) { r -> Store.addLog(sentence, r.text, r.done) }
     }
 
     private fun unknown(text: String) {
+        if (smart && text.trim().contains(' ')) { reach(text); return }
         // One or two words may be a button on the screen.
         if (hands != null && text.trim().split(' ').size <= 3 && hands?.appInFront() !in actions.notSearchable()) { inside(listOf(Command.Tap(text.trim().trim('.')))); return }
         Store.addLog(said, "Not understood", false)
         state = State.Choose("I didn't understand \"$text\"", listOf(
             Option("Search the web for it", "Opens your browser") { report(actions.search(Command.Search(text, null))) },
             Option("Try again", "") { listen() },
-        ))
+        ) + if (Brain.ready) emptyList() else listOf(Option("Set up smart mode", "Works out the steps for requests like this") { show("smart") }))
     }
 
     /** Finds who is meant, asking when it isn't clear. */
@@ -231,6 +251,8 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
         val meaning = myWord(c.target)
         if (meaning != null && "://" in meaning) { report(actions.link(meaning)); return }
         val target = OpenResolver(apps.all, apps::places).resolve(if (meaning != null) c.copy(target = meaning) else c)
+        // "open settings and turn on dark theme" is a goal, not a name.
+        if (smart && meaning == null && c.target.trim().split(' ').size > 3 && (target is Target.AppOnly || target is Target.NotFound || target is Target.Choose || target is Target.WebSearch)) { reach(said); return }
         when (target) {
             is Target.AppOnly -> if (hands != null) inside(listOf(c.copy(target = meaning ?: c.target))) else report(actions.open(target))
             is Target.Choose -> state = State.Choose("What should I open? I heard \"${c.target}\"", target.options.map { t -> Option(label(t), detail(t)) { report(actions.open(t)) } } +

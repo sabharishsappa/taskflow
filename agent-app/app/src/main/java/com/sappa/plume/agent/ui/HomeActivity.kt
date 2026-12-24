@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Intent
+import android.provider.DocumentsContract
+import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon as AndroidIcon
 import android.net.Uri
@@ -43,6 +45,7 @@ import com.sappa.plume.agent.act.Actions
 import com.sappa.plume.agent.act.Apps
 import com.sappa.plume.agent.assistant.AgentInteractionService
 import com.sappa.plume.agent.assistant.WakeService
+import com.sappa.plume.agent.brain.Brain
 import com.sappa.plume.agent.control.ControlService
 import com.sappa.plume.agent.core.App
 import com.sappa.plume.agent.core.Place
@@ -59,7 +62,7 @@ import kotlinx.coroutines.withContext
 
 /** Setup, settings, "my words", places inside apps and the command log. */
 class HomeActivity : ComponentActivity() {
-    enum class Page(val title: String) { HOME("Plume Agent"), CONTROL("Act inside apps"), WAKE("Wake phrase"), SPEECH("Speech"), WORDS("My words"), PLACES("Places inside apps"), LOG("Command log"), HELP("What you can say") }
+    enum class Page(val title: String) { HOME("Plume Agent"), CONTROL("Act inside apps"), SMART("Smart mode"), WAKE("Wake phrase"), SPEECH("Speech"), WORDS("My words"), PLACES("Places inside apps"), LOG("Command log"), HELP("What you can say") }
 
     /** Goes up whenever permissions or the assistant setting may have changed. */
     private var fresh by mutableIntStateOf(0)
@@ -113,6 +116,7 @@ class HomeActivity : ComponentActivity() {
                         Page.HOME -> home()
                         Page.WAKE -> item { WakePage() }
                         Page.CONTROL -> item { ControlPage() }
+                        Page.SMART -> item { SmartPage() }
                         Page.SPEECH -> item { SpeechPage() }
                         Page.WORDS -> item { WordsPage() }
                         Page.PLACES -> places(places, query) { query = it }
@@ -146,6 +150,7 @@ class HomeActivity : ComponentActivity() {
                 Step("Default digital assistant", "Needed for the wake phrase and for places inside apps. Replaces Gemini or Google Assistant on the power button; you can switch back any time",
                     AgentInteractionService.isAssistant(this@HomeActivity)) { chooseAssistant() }
                 Step("Act inside apps", "To search, tap, type and scroll in other apps when you ask", ControlService.on) { page = Page.CONTROL }
+                Step("Smart mode (optional)", "Say a goal and the phone works out the steps. A 2.5 GB download, runs offline", Brain.ready) { page = Page.SMART }
             }
         }
         item {
@@ -190,6 +195,56 @@ class HomeActivity : ComponentActivity() {
             Small("It can read the screen and tap, type and scroll. It does so only while carrying out a command, keeps nothing it reads, and can't send it anywhere because the app has no internet permission.")
             Small("It leaves payment, bank and password apps alone, and stops at any screen that asks for a PIN, password or code. It asks you before buttons such as Send, Buy or Delete.")
             Small("Some bank apps refuse to open while any app has this access. If yours does, turn this off while you use it.")
+        }
+    }
+
+    // ---- Smart mode ----
+
+    private val pickModel = registerForActivityResult(object : ActivityResultContracts.OpenDocument() {
+        // Writing is asked for only so that the downloaded copy can be deleted afterwards, if the user wants.
+        override fun createIntent(context: Context, input: Array<String>) = super.createIntent(context, input).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+    }) { u -> if (u != null) Brain.import(u) { ok -> spare = if (ok) u else null } }
+    private var spare by mutableStateOf<Uri?>(null)
+
+    @Composable
+    private fun SmartPage() = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        fresh
+        val memory = remember { Brain.memoryGb() }
+        Card(if (Brain.ready) "On" else "Set it up") {
+            Small("Say a goal in your own words, such as \"turn on dark theme\" or \"what did Amma say on WhatsApp\". A language model on this phone looks at the screen and picks one step at a time, until it is done.")
+            if (memory < 6) Text("This phone has about $memory GB of memory. The model needs a phone with 6 GB or more, 8 GB to be comfortable, so it may not run here.", color = MaterialTheme.colorScheme.error)
+            val part = Brain.copying
+            when {
+                part != null -> { Text("Copying the model in: ${(part * 100).toInt()}%. Keep this page open"); LinearProgressIndicator(progress = { part }, modifier = Modifier.fillMaxWidth()) }
+                !Brain.ready -> {
+                    Text("1. Download the model, 2.5 GB. Use Wi-Fi")
+                    Button({ runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Brain.DOWNLOAD))) } }) { Text("Download in your browser") }
+                    Text("2. When it has finished, choose the file")
+                    OutlinedButton({ pickModel.launch(arrayOf("*/*")) }) { Text("Choose gemma-4-E2B-it.litertlm") }
+                    Small("You need about 5 GB free while it is copied in. The downloaded copy can be deleted afterwards.")
+                }
+                else -> {
+                    if (!ControlService.on) { Text("One more switch is needed: Act inside apps."); Button({ page = Page.CONTROL }) { Text("Turn it on") } }
+                    spare?.let { u ->
+                        Text("The model is in place. The copy in your downloads is no longer needed.")
+                        Button({ runCatching { DocumentsContract.deleteDocument(contentResolver, u) }; spare = null }) { Text("Delete the downloaded copy") }
+                    }
+                    OutlinedButton({ Brain.delete() }) { Text("Remove the model") }
+                }
+            }
+            Brain.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
+        if (Brain.ready) Card("Speed") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("Use the graphics chip"); Small("Faster on some phones. If it doesn't work, it switches itself off.") }
+                Switch(Store.brainGpu, { Store.updateBrainGpu(it); Brain.trim() })
+            }
+        }
+        Card("Good to know") {
+            Small("It makes mistakes, so watch what it does. Tap Stop on the bar at the top at any time.")
+            Small("Each step takes a few seconds. The model is loaded only for a goal and leaves memory after three minutes.")
+            Small("The same limits hold: payment and bank apps and PIN screens are left alone, and it asks before buttons such as Send, Buy or Delete.")
+            Small("The model is Gemma 4 E2B by Google, under the Apache 2.0 licence. What it reads stays on this phone.")
         }
     }
 
@@ -359,6 +414,7 @@ class HomeActivity : ComponentActivity() {
             "WhatsApp (asks before sending)" to listOf("WhatsApp Suresh are you coming today", "Send a WhatsApp message to Amma saying I reached home"),
             "YouTube and search" to listOf("Play Butta Bomma on YouTube", "Search Amazon for running shoes", "Search for weather in Hyderabad"),
             "Inside apps" to listOf("Open YouTube, search for cricket highlights and play the first video", "Search Swiggy for biryani", "Play the second one", "Tap Subscribe", "Scroll down", "Pause", "Go back", "Type I am on my way"),
+            "Goals (needs smart mode)" to listOf("Turn on dark theme", "Make my screen stay on for five minutes", "Find a wireless mouse on Amazon under 700 rupees", "What did Amma say on WhatsApp"),
             "Small jobs" to listOf("Set a timer for ten minutes", "Set an alarm for 6:30 am", "Turn on the flashlight", "Navigate to Hyderabad airport"),
         )
     }

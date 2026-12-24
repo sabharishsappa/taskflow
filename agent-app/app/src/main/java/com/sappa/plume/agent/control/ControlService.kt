@@ -27,16 +27,19 @@ import androidx.compose.runtime.setValue
 import com.sappa.plume.agent.BuildConfig
 import com.sappa.plume.agent.act.Actions
 import com.sappa.plume.agent.act.Apps
+import com.sappa.plume.agent.brain.Brain
 import com.sappa.plume.agent.core.App
 import com.sappa.plume.agent.core.Command
 import com.sappa.plume.agent.core.Direction
 import com.sappa.plume.agent.core.Key
 import com.sappa.plume.agent.core.OpenResolver
+import com.sappa.plume.agent.core.Planner
 import com.sappa.plume.agent.core.Screen
 import com.sappa.plume.agent.core.Target
 import com.sappa.plume.agent.core.Text
 import com.sappa.plume.agent.core.UiNode
 import com.sappa.plume.agent.data.Store
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -94,7 +97,8 @@ class ControlService : AccessibilityService() {
             n.getBoundsInScreen(rect)
             val i = nodes.size
             nodes += UiNode(i, parent, if (n.isPassword) "" else n.text?.toString().orEmpty(), n.contentDescription?.toString().orEmpty(), n.hintText?.toString().orEmpty(),
-                n.viewIdResourceName.orEmpty(), n.className?.toString().orEmpty(), n.isClickable, n.isEditable, n.isScrollable, n.isPassword, rect.left, rect.top, rect.right, rect.bottom)
+                n.viewIdResourceName.orEmpty(), n.className?.toString().orEmpty(), n.isClickable, n.isEditable, n.isScrollable, n.isPassword,
+                if (n.isCheckable) n.isChecked else null, n.isSelected, rect.left, rect.top, rect.right, rect.bottom)
             infos += n
             for (c in 0 until n.childCount) n.getChild(c)?.let { walk(it, i, depth + 1) }
         }
@@ -142,21 +146,33 @@ class ControlService : AccessibilityService() {
     // ---- Commands ----
 
     /** Carries out [steps] in the app under the sheet. [then] gets the outcome. */
-    fun start(steps: List<Command>, then: (Actions.Result) -> Unit) {
+    fun start(steps: List<Command>, goal: String? = null, then: (Actions.Result) -> Unit) = run(then) {
+        declined = false
+        var last = Actions.Result(false, "Nothing to do")
+        for ((i, c) in steps.withIndex()) {
+            if (i > 0) delay(900)
+            last = step(c)
+            Log.i(TAG, "step ${i + 1}/${steps.size} ${c::class.simpleName}: ${last.done}")
+            if (!last.done) { if (i > 0) last = last.copy(text = "Stopped at step ${i + 1}. ${last.text}"); break }
+            if (i < steps.lastIndex) showBar(last.text)
+        }
+        // The quick way didn't work: let the model look at the screen, unless the user just said no.
+        if (!last.done && !declined && goal != null && Brain.ready) pursue(goal) else last
+    }
+
+    /** Works towards [goal] one step at a time, with the on-device model choosing each step. */
+    fun reach(goal: String, then: (Actions.Result) -> Unit) = run(then) { pursue(goal) }
+
+    /** Gives up whatever is being done. */
+    fun stop() { answer?.complete(false); job?.cancel(); hideBar() }
+
+    private fun run(then: (Actions.Result) -> Unit, work: suspend () -> Actions.Result) {
         job?.cancel()
         job = scope.launch {
             showBar("Working")
             val r = try {
                 delay(350) // let the sheet slide away
-                var last = Actions.Result(false, "Nothing to do")
-                for ((i, c) in steps.withIndex()) {
-                    if (i > 0) delay(900)
-                    last = step(c)
-                    Log.i(TAG, "step ${i + 1}/${steps.size} ${c::class.simpleName}: ${last.done}")
-                    if (!last.done) { if (i > 0) last = last.copy(text = "Stopped at step ${i + 1}. ${last.text}"); break }
-                    if (i < steps.lastIndex) showBar(last.text)
-                }
-                last
+                work()
             } catch (e: Stop) { Actions.Result(false, e.why) }
             if (BuildConfig.TEST_AUDIO) {
                 Log.i(TAG, "RESULT ${r.done}: ${r.text}")
@@ -164,9 +180,106 @@ class ControlService : AccessibilityService() {
             }
             then(r)
             showBar(r.text, r.done)
-            delay(if (r.done) 1800 else 5000)
+            // An answer to a question needs time to be read.
+            delay(if (!r.done) 5000 else 1800L + r.text.length * 60)
             hideBar()
         }
+    }
+
+    // ---- Goals: the on-device model picks the steps ----
+
+    private suspend fun pursue(goal: String): Actions.Result {
+        val rules = Planner.system(apps.all.map { it.label }.distinct().sortedBy { it.lowercase() }.take(120))
+        val done = mutableListOf<String>()
+        var before = ""
+        var stuck = 0
+        showBar("Thinking")
+        for (i in 1..MAX_STEPS) {
+            val (s, items) = settled()
+            val name = apps.all.firstOrNull { it.pkg == s.screen.pkg }?.label ?: if (s.screen.pkg in actions.notSearchable()) "Home screen" else "Another app"
+            val view = items.joinToString("\n")
+            if (view == before && done.isNotEmpty()) { done[done.lastIndex] = done.last().removeSuffix(UNCHANGED) + UNCHANGED; stuck++ } else stuck = 0
+            if (stuck >= 3) return Actions.Result(false, "I'm stuck on this screen. Please carry on from here")
+            before = view
+            val reply = try { Brain.ask(rules, Planner.turn(goal, done, name, items)) } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w(TAG, "model failed", e)
+                return Actions.Result(false, "The model couldn't run. Your phone may be short of memory")
+            }
+            if (BuildConfig.TEST_AUDIO) Log.i(TAG, "GOAL ${i}: ${Planner.turn(goal, done, name, items)}\n=> $reply".replace("\n", " | "))
+            val act = Planner.read(reply)
+            val (r, note) = carryOut(act, s, items, done.lastOrNull())
+            if (r != null) return r
+            showBar("$i. $note")
+            done += note
+        }
+        return Actions.Result(false, "That took too many steps, so I stopped")
+    }
+
+    /** Returns a result when the goal has ended, and what was done. */
+    private suspend fun carryOut(act: Planner.Act?, s: Snapshot, items: List<Planner.Item>, last: String?): Pair<Actions.Result?, String> {
+        when (act) {
+            null -> return null to "answer not understood"
+            is Planner.Act.Done -> return Actions.Result(true, act.text.ifEmpty { "Done" }) to ""
+            is Planner.Act.Fail -> return Actions.Result(false, act.text.ifEmpty { "I couldn't do that" }) to ""
+            is Planner.Act.Back -> { performGlobalAction(GLOBAL_ACTION_BACK); return null to "back" }
+            is Planner.Act.Scroll -> { val r = scroll(if (act.down) Direction.DOWN else Direction.UP); return null to (if (act.down) "scroll down" else "scroll up") + if (r.done) "" else " (it doesn't scroll)" }
+            is Planner.Act.Open -> {
+                val app = OpenResolver(apps.all) { emptyList() }.apps(act.app).firstOrNull()?.item ?: return null to "open ${act.app} (not installed)"
+                if (!apps.open(app)) return null to "open ${app.label} (didn't open)"
+                if (isMoney(app.pkg)) return Actions.Result(true, "Opened ${app.label}. I don't read or tap in payment and bank apps, so please carry on from here") to ""
+                waitForApp(app.pkg)
+                return null to "open ${app.label}"
+            }
+            is Planner.Act.Tap -> {
+                val it = items.getOrNull(act.n - 1) ?: return null to "tap ${act.n} (no such number)"
+                val what = "tap \"${it.label.take(50)}\""
+                // Tapping a switch twice would undo it.
+                if (it.state.isNotEmpty() && it.kind == "switch" && last?.removeSuffix(UNCHANGED) == what) return Actions.Result(true, "${it.label.take(50)} is ${it.state}") to ""
+                if (Screen.isRisky(it.label) || Screen.isRisky(it.node.idWords)) {
+                    if (!ask("Tap \"${it.label.take(50)}\"?")) return Actions.Result(false, "Stopped before \"${it.label.take(50)}\"") to ""
+                }
+                val (now, n) = again(s, it) ?: return null to "$what (it moved)"
+                click(now, n)
+                return null to what
+            }
+            is Planner.Act.Type -> {
+                val it = act.n?.let { n -> items.getOrNull(n - 1) } ?: items.firstOrNull { it.kind == "box" } ?: return null to "type (no box here)"
+                var (now, n) = again(s, it) ?: return null to "type (it moved)"
+                if (!n.editable) {
+                    // A search button or bar that opens the real box.
+                    click(now, n)
+                    val f = until(4000) { x -> (x.screen.searchField() ?: x.screen.input())?.let { x to it } } ?: return null to "tap \"${it.label.take(50)}\""
+                    now = f.first; n = f.second
+                }
+                if (!type(now, n, act.text)) return null to "type (not accepted)"
+                // Enter sends in some chat apps, so it is pressed only in search boxes.
+                if (now.screen.searchLike(n)) { delay(500); enter(now.infos[n.index]) }
+                return null to "type \"${act.text}\""
+            }
+        }
+    }
+
+    /** The same thing on the screen as it is now: it may have changed while the model was thinking. */
+    private fun again(old: Snapshot, it: Planner.Item): Pair<Snapshot, UiNode>? {
+        val s = look()
+        if (s.screen.pkg != old.screen.pkg) return null
+        val same = s.screen.describe().filter { x -> x.label == it.label && x.kind == it.kind }
+        return same.minByOrNull { x -> Math.abs(x.node.t - it.node.t) + Math.abs(x.node.l - it.node.l) }?.let { x -> s to x.node }
+    }
+
+    /** Waits until the screen stops changing, or a few seconds at most for videos and the like. */
+    private suspend fun settled(): Pair<Snapshot, List<Planner.Item>> {
+        delay(700)
+        var s = look(); var items = s.screen.describe()
+        for (i in 1..7) {
+            delay(400)
+            val t = look(); val next = t.screen.describe()
+            val calm = next.size > 1 && next.joinToString() == items.joinToString()
+            s = t; items = next
+            if (calm) break
+        }
+        return s to items
     }
 
     private suspend fun step(c: Command): Actions.Result = when (c) {
@@ -348,6 +461,8 @@ class ControlService : AccessibilityService() {
     private var yes: Button? = null
     private var stop: Button? = null
     private var answer: CompletableDeferred<Boolean>? = null
+    /** The user said no to a question, or didn't answer it. */
+    private var declined = false
 
     private suspend fun ask(question: String): Boolean {
         val a = CompletableDeferred<Boolean>()
@@ -356,6 +471,7 @@ class ControlService : AccessibilityService() {
         yes?.visibility = android.view.View.VISIBLE
         val ok = withTimeoutOrNull(15_000) { a.await() } ?: false
         answer = null
+        if (!ok) declined = true
         yes?.visibility = android.view.View.GONE
         return ok
     }
@@ -373,7 +489,7 @@ class ControlService : AccessibilityService() {
             }
             line = TextView(this).apply { setTextColor(Color.WHITE); textSize = 15f; maxLines = 3 }.also { b.addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
             yes = button("Yes") { answer?.complete(true) }.also { it.visibility = android.view.View.GONE; b.addView(it) }
-            stop = button("Stop") { answer?.complete(false); job?.cancel(); hideBar() }.also { b.addView(it) }
+            stop = button("Stop") { this@ControlService.stop() }.also { b.addView(it) }
             val p = WindowManager.LayoutParams((resources.displayMetrics.widthPixels * 0.92f).toInt(), -2, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT)
                 .apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = (40 * dp).toInt() }
@@ -387,6 +503,8 @@ class ControlService : AccessibilityService() {
 
     companion object {
         private const val TAG = "PlumeAgent"
+        private const val MAX_STEPS = 15
+        private const val UNCHANGED = " (nothing changed)"
         var instance: ControlService? = null; private set
         /** Whether the user has switched it on in Android's accessibility settings. */
         var on by mutableStateOf(false); private set

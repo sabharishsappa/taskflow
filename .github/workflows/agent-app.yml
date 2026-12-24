@@ -99,7 +99,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [ui, inside]
+        suite: [ui, inside, goal]
+        include:
+          # The language model needs a phone with more memory.
+          - suite: goal
+            ram: 6144M
+            disk: 12G
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -117,6 +122,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          cores: 4
+          ram-size: ${{ matrix.ram || '2048M' }}
+          disk-size: ${{ matrix.disk || '6G' }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash agent-app/ci/${{ matrix.suite }}_test.sh /tmp/apk/plume-agent-x86_64.apk /tmp/shots

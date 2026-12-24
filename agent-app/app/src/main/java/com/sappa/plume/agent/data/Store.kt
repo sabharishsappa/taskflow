@@ -24,6 +24,8 @@ object Store {
         speech = runCatching { Speech.valueOf(prefs.getString("speech", "AUTO")!!) }.getOrDefault(Speech.AUTO)
         language = prefs.getString("language", "en-IN")!!
         voiceConfirm = prefs.getBoolean("voiceConfirm", true)
+        brainGpu = prefs.getBoolean("brainGpu", false)
+        brainTrying = prefs.getBoolean("brainTrying", false)
         words = array("words").map { MyWord(it.getString("p"), it.getString("m")) }
         log = array("log").map { Entry(it.getLong("t"), it.getString("s"), it.getString("r"), it.getBoolean("u")) }
     }
@@ -35,6 +37,10 @@ object Store {
     var language by mutableStateOf("en-IN"); private set
     /** Whether "yes" or "cancel" can be spoken on a confirmation card. */
     var voiceConfirm by mutableStateOf(true); private set
+    /** Smart mode on the graphics chip: faster on some phones, unsupported on others. */
+    var brainGpu by mutableStateOf(false); private set
+    /** Set while the graphics chip is starting, so that a crash there is noticed next time. */
+    var brainTrying = false; private set
     var words by mutableStateOf(emptyList<MyWord>()); private set
     var log by mutableStateOf(emptyList<Entry>()); private set
 
@@ -42,6 +48,9 @@ object Store {
     fun updateWakePhrase(v: String) { wakePhrase = v; prefs.edit().putString("wakePhrase", v).apply() }
     fun updateSpeech(v: Speech) { speech = v; prefs.edit().putString("speech", v.name).apply() }
     fun updateLanguage(v: String) { language = v; prefs.edit().putString("language", v).apply() }
+    fun updateBrainGpu(v: Boolean) { brainGpu = v; prefs.edit().putBoolean("brainGpu", v).apply() }
+    // Written at once: the app may crash right after.
+    fun updateBrainTrying(v: Boolean) { brainTrying = v; prefs.edit().putBoolean("brainTrying", v).commit() }
     fun updateVoiceConfirm(v: Boolean) { voiceConfirm = v; prefs.edit().putBoolean("voiceConfirm", v).apply() }
 
     fun updateWords(v: List<MyWord>) {

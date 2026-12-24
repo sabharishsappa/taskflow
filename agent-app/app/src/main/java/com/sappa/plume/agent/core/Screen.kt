@@ -7,6 +7,8 @@ data class UiNode(
     /** The developer's name for it, such as "menu_item_search". */
     val id: String = "", val cls: String = "",
     val clickable: Boolean = false, val editable: Boolean = false, val scrollable: Boolean = false, val password: Boolean = false,
+    /** Null when it isn't a switch or tick box. */
+    val checked: Boolean? = null, val selected: Boolean = false,
     val l: Int = 0, val t: Int = 0, val r: Int = 0, val b: Int = 0,
 ) {
     val w get() = r - l
@@ -95,6 +97,42 @@ class Screen(val pkg: String, val nodes: List<UiNode>, val width: Int, val heigh
             .filter { n -> words(n).let { it.isNotEmpty() && !AD.containsMatchIn(it) } }
             .sortedWith(compareBy({ it.t }, { it.l }))
     }
+
+    /** The screen as a short list for the language model: things to tap with everything written on them, then loose text. */
+    fun describe(max: Int = 45): List<Planner.Item> {
+        // A tappable background as large as the screen is not a button.
+        val touch = nodes.filter { (it.clickable || it.editable) && it.w > 0 && it.h > 0 && it.h < height * 7 / 10 }.map { it.index }.toHashSet()
+        fun owner(n: UiNode): Int? = generateSequence(n) { nodes.getOrNull(it.parent) }.take(40).firstOrNull { it.index in touch }?.index
+        val below = nodes.filter { it.index !in touch }.groupBy { owner(it) }
+        val out = mutableListOf<Planner.Item>()
+        for (n in nodes) {
+            if (out.size >= max) break
+            if (n.w <= 0 || n.h <= 0 || n.password) continue
+            if (n.index in touch) {
+                val inner = below[n.index].orEmpty()
+                val written = listOf(n.desc, n.text).filter { it.isNotBlank() }.distinct().ifEmpty { inner.map { it.text.ifBlank { it.desc } }.filter { it.isNotBlank() }.distinct() }.joinToString(", ")
+                val label = tidy(written.ifEmpty { n.hint.ifBlank { n.idWords } })
+                val check = n.checked ?: inner.firstNotNullOfOrNull { it.checked }
+                if (label.isEmpty() && !n.editable && check == null) continue
+                val state = when {
+                    n.editable && n.text.isBlank() -> "empty"
+                    check != null -> if (check) "on" else "off"
+                    n.selected || inner.any { it.selected } -> "selected"
+                    else -> ""
+                }
+                val kind = when { n.editable -> "box"; check != null -> "switch"; n.w < width / 2 -> "button"; else -> "item" }
+                out += Planner.Item(n, kind, label, state)
+            } else if (owner(n) == null && n.text.isNotBlank()) {
+                val label = tidy(n.text)
+                if (out.none { it.label == label }) out += Planner.Item(n, "text", label, "")
+            }
+        }
+        return out
+    }
+
+    private fun tidy(s: String) = s.replace(Regex("\\s+"), " ").replace('"', '\'').trim().let { if (it.length > 110) it.take(110) + "..." else it }
+
+    fun searchLike(n: UiNode) = isSearch(n) || isSearch(nodes.getOrNull(n.parent) ?: n)
 
     fun title(n: UiNode): String = words(n).substringBefore(" - ").take(60).trim()
 

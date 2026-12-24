@@ -9,7 +9,7 @@ import org.junit.Test
 class ScreenTest {
     private val nodes = mutableListOf<UiNode>()
     private fun add(parent: Int = 0, text: String = "", desc: String = "", id: String = "", hint: String = "", click: Boolean = false, edit: Boolean = false, scroll: Boolean = false, password: Boolean = false, top: Int = 0, h: Int = 100, w: Int = 1080): Int {
-        nodes += UiNode(nodes.size, if (nodes.isEmpty()) -1 else parent, text, desc, hint, id, "", click, edit, scroll, password, 0, top, w, top + h)
+        nodes += UiNode(nodes.size, if (nodes.isEmpty()) -1 else parent, text, desc, hint, id, "", click, edit, scroll, password, null, false, 0, top, w, top + h)
         return nodes.lastIndex
     }
     private fun screen() = Screen("com.example", nodes, 1080, 2400)

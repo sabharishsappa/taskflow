@@ -11,8 +11,8 @@ android {
     applicationId = "com.sappa.plume.agent"
     minSdk = 26
     targetSdk = 35
-    versionCode = 2
-    versionName = "1.1.0"
+    versionCode = 3
+    versionName = "1.2.0"
     // Only for the emulator test: takes speech from a file instead of the microphone.
     buildConfigField("boolean", "TEST_AUDIO", (findProperty("testAudio") == "true").toString())
   }
@@ -75,5 +75,7 @@ dependencies {
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
   // Offline speech recognition and wake phrase detection (fetched by ci/fetch_models.sh).
   implementation(files("libs/sherpa-onnx.aar"))
+  // Runs the language model of smart mode on the phone. The model itself is not in the app.
+  implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
   testImplementation("junit:junit:4.13.2")
 }
