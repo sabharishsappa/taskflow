@@ -11,6 +11,7 @@ import com.sappa.plume.agent.act.Actions
 import com.sappa.plume.agent.act.Apps
 import com.sappa.plume.agent.act.Contact
 import com.sappa.plume.agent.act.Contacts
+import com.sappa.plume.agent.act.Meaning
 import com.sappa.plume.agent.brain.Brain
 import com.sappa.plume.agent.control.ControlService
 import com.sappa.plume.agent.core.Command
@@ -135,16 +136,12 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
             appList.await()
             val whole = myWord(text)
             if (whole != null && "://" in whole) { report(actions.link(whole)); return@launch }
-            val command = Parser(isApp = { n -> apps.all.any { Text.norm(it.label) == n } }) { words -> nameLength(words, people) }.parse(whole ?: text)
+            val command = Meaning(apps, people).parse(whole ?: text)
             withContext(Dispatchers.Main) { run(command, people) }
         }
     }
 
-    private fun myWord(spoken: String): String? = Store.words.map { it to Text.similarity(spoken, it.phrase) }.filter { it.second >= 0.88 }.maxByOrNull { it.second }?.first?.meaning
-
-    private fun nameLength(words: List<String>, people: List<Contact>): Int = Parser.nameLength(words, Contacts.SURE) { name ->
-        if (myWord(name) != null) 1.0 else Contacts.find(name, people).firstOrNull()?.score ?: 0.0
-    }
+    private fun myWord(spoken: String) = Meaning.myWord(spoken)
 
     private fun run(c: Command, people: List<Contact>) {
         when (c) {

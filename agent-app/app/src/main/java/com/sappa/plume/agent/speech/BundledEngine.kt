@@ -5,6 +5,7 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -26,14 +27,14 @@ import kotlin.math.sqrt
  * The recogniser that ships inside the app (English). It is loaded when listening starts and freed
  * with [release]; the microphone opens first, so nothing said while it loads is lost.
  *
- * [names] are contact and app names to listen out for.
+ * [names] are contact and app names to listen out for. With [continuous] the microphone stays on after a
+ * sentence and onFinal is called for each one, until [cancel]. The recogniser then rests while it is quiet.
  */
-class BundledEngine(private val context: Context, names: List<String> = emptyList()) : SpeechEngine {
+class BundledEngine(private val context: Context, names: List<String> = emptyList(), val continuous: Boolean = false) : SpeechEngine {
     override val name = "Built-in"
     private val main = Handler(Looper.getMainLooper())
     private val hotwords = hotwords(names)
-    private val lock = Any()
-    private var recognizer: OnlineRecognizer? = null
+    private var holding = false
     private var worker: Thread? = null
     @Volatile private var generation = 0
     @Volatile private var recording = false
@@ -49,11 +50,15 @@ class BundledEngine(private val context: Context, names: List<String> = emptyLis
 
         worker = thread(name = "agent-asr") {
             previous?.join()
+            // The previous round switched this off on its way out.
+            if (generation == my) recording = true else return@thread
             val record = openMic()
             if (record == null) { post { onError(Problem.MIC_BUSY) }; return@thread }
             val mic = thread(name = "agent-mic") {
                 record.startRecording()
                 post { onReady() }
+                // Keeps the phone's own sound out of the recording, where the phone can.
+                val echo = if (continuous && AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
                 val buf = ShortArray(RATE / 10)
                 while (recording && generation == my) {
                     val n = record.read(buf, 0, buf.size)
@@ -61,11 +66,24 @@ class BundledEngine(private val context: Context, names: List<String> = emptyLis
                     TestAudio.fill(buf, n)
                     audio.put(FloatArray(n) { buf[it] / 32768f })
                 }
+                echo?.release()
                 record.stop(); record.release()
                 audio.put(END)
             }
             try {
-                val text = synchronized(lock) { if (released) null else transcribe(load(), audio, { generation == my }, { recording = false }, { post { onPartial(it) } }, { post { onLevel(it) } }) }
+                val wanted = { generation == my }
+                val ears = Ears()
+                if (continuous) {
+                    // Loaded right away, so that the first command isn't slower than the rest.
+                    synchronized(lock) { if (!released) load() }
+                    while (wanted() && !released) {
+                        val first = awaitVoice(audio, ears, wanted) { post { onLevel(it) } } ?: break
+                        val text = synchronized(lock) { if (released) null else transcribe(load(), audio, ears, first, wanted, {}, { post { onPartial(it) } }, { post { onLevel(it) } }) } ?: break
+                        if (text.isNotEmpty()) post { onFinal(text) }
+                    }
+                    return@thread
+                }
+                val text = synchronized(lock) { if (released) null else transcribe(load(), audio, ears, emptyList(), wanted, { recording = false }, { post { onPartial(it) } }, { post { onLevel(it) } }) }
                 if (text != null) if (text.isEmpty()) post { onError(Problem.NOTHING_HEARD) } else post { onFinal(text) }
             } catch (e: Exception) {
                 Log.e(TAG, "Recognition failed", e)
@@ -77,24 +95,50 @@ class BundledEngine(private val context: Context, names: List<String> = emptyLis
         }
     }
 
-    private fun load() = recognizer ?: create(context).also { recognizer = it }
+    /** Call with [lock] held. */
+    private fun load(): OnlineRecognizer {
+        if (!holding) { holding = true; users++ }
+        return shared ?: create(context.applicationContext).also { shared = it }
+    }
+
+    /** How loud the room is, kept from one sentence to the next. */
+    private class Ears {
+        var floor = 0.02f
+        fun voice(level: Float): Boolean {
+            floor = minOf(floor * 1.01f, maxOf(level, 0.0008f))
+            return level > maxOf(floor * 2.5f, 0.004f)
+        }
+    }
+
+    /** Costs next to nothing while it is quiet. Returns the last half second too, so that the first word is whole; null when cancelled. */
+    private fun awaitVoice(audio: LinkedBlockingQueue<FloatArray>, ears: Ears, wanted: () -> Boolean, onLevel: (Float) -> Unit): List<FloatArray>? {
+        val recent = ArrayDeque<FloatArray>()
+        while (wanted()) {
+            val chunk = audio.poll(200, TimeUnit.MILLISECONDS) ?: continue
+            if (chunk === END) return null
+            recent.addLast(chunk)
+            if (recent.size > 5) recent.removeFirst()
+            val level = rms(chunk)
+            if (ears.voice(level)) { onLevel(minOf(1f, level * 7f)); return recent.toList() }
+        }
+        return null
+    }
 
     /** Null when it was cancelled. */
-    private fun transcribe(r: OnlineRecognizer, audio: LinkedBlockingQueue<FloatArray>, wanted: () -> Boolean, stopMic: () -> Unit,
+    private fun transcribe(r: OnlineRecognizer, audio: LinkedBlockingQueue<FloatArray>, ears: Ears, first: List<FloatArray>, wanted: () -> Boolean, stopMic: () -> Unit,
         onPartial: (String) -> Unit, onLevel: (Float) -> Unit): String? {
         val stream = r.createStream(hotwords)
         try {
             var last = ""
             var quiet = 0
             var total = 0
-            var floor = 0.02f
+            for (c in first) stream.acceptWaveform(c, RATE)
             while (true) {
                 if (!wanted()) return null
                 val chunk = audio.poll(200, TimeUnit.MILLISECONDS) ?: continue
                 if (chunk === END) break
                 val level = rms(chunk)
-                floor = minOf(floor * 1.01f, maxOf(level, 0.0008f))
-                quiet = if (level > maxOf(floor * 2.5f, 0.004f)) 0 else quiet + chunk.size
+                quiet = if (ears.voice(level)) 0 else quiet + chunk.size
                 total += chunk.size
                 onLevel(minOf(1f, level * 7f))
                 stream.acceptWaveform(chunk, RATE)
@@ -104,7 +148,7 @@ class BundledEngine(private val context: Context, names: List<String> = emptyLis
                 val text = clean(r.getResult(stream).text)
                 if (text != last) { last = text; if (text.isNotEmpty()) onPartial(text) }
                 val said = text.isNotEmpty()
-                val done = (said && r.isEndpoint(stream) && quiet >= RATE * 7 / 10) || (said && quiet >= RATE * 2) || (!said && total >= RATE * 8) || total >= RATE * 25
+                val done = (said && r.isEndpoint(stream) && quiet >= RATE * 7 / 10) || (said && quiet >= RATE * 2) || (!said && if (continuous) quiet >= RATE else total >= RATE * 8) || total >= RATE * (if (continuous) 15 else 25)
                 if (done) break
             }
             stopMic()
@@ -122,13 +166,18 @@ class BundledEngine(private val context: Context, names: List<String> = emptyLis
         cancel()
         released = true
         // Freeing waits for the last decode step, so not on the main thread.
-        thread(name = "agent-asr-free") { synchronized(lock) { recognizer?.release(); recognizer = null } }
+        thread(name = "agent-asr-free") { synchronized(lock) { if (holding) { holding = false; if (--users == 0) { shared?.release(); shared = null } } } }
     }
 
     companion object {
         const val RATE = 16000
         private const val TAG = "PlumeAgent"
         private val END = FloatArray(0)
+
+        /** One recogniser for the whole app, freed when nothing uses it. */
+        private val lock = Any()
+        private var shared: OnlineRecognizer? = null
+        private var users = 0
 
         fun create(context: Context) = OnlineRecognizer(context.assets, OnlineRecognizerConfig(
             featConfig = FeatureConfig(sampleRate = RATE, featureDim = 80),

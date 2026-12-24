@@ -193,7 +193,7 @@ class HomeActivity : ComponentActivity() {
         }
         if (ControlService.on) Card("Mic button") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text("Show a mic button on top of apps"); Small("Tap it and speak. Drag it to move it. It hides in payment and bank apps.") }
+                Column(Modifier.weight(1f)) { Text("Show a mic button on top of apps"); Small("Tap it once: it turns red, keeps listening and does what you say, one command after another. Tap it again to stop, or say \"stop listening\". Hold it for the larger sheet. Drag it to move it. It hides, and stops hearing, in payment and bank apps. It switches off with the screen, or after 10 minutes without a command.") }
                 Switch(Store.micButton, { Store.updateMicButton(it); ControlService.instance?.updateMic() })
             }
         }
@@ -430,6 +430,7 @@ class HomeActivity : ComponentActivity() {
             "WhatsApp (asks before sending)" to listOf("WhatsApp Suresh are you coming today", "Send a WhatsApp message to Amma saying I reached home"),
             "YouTube and search" to listOf("Play Butta Bomma on YouTube", "Search Amazon for running shoes", "Search for weather in Hyderabad"),
             "Inside apps" to listOf("Open YouTube, search for cricket highlights and play the first video", "Search Swiggy for biryani", "Play the second one", "Tap Subscribe", "Scroll down", "Pause", "Go back", "Type I am on my way"),
+            "While the mic button is red" to listOf("Open YouTube", "Scroll down", "Go back", "Stop", "Stop listening"),
             "Goals (needs smart mode)" to listOf("Turn on dark theme", "Make my screen stay on for five minutes", "Find a wireless mouse on Amazon under 700 rupees", "What did Amma say on WhatsApp"),
             "Small jobs" to listOf("Set a timer for ten minutes", "Set an alarm for 6:30 am", "Turn on the flashlight", "Navigate to Hyderabad airport"),
         )

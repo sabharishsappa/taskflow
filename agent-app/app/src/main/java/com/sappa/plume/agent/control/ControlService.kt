@@ -40,7 +40,9 @@ import com.sappa.plume.agent.core.Target
 import com.sappa.plume.agent.core.Text
 import com.sappa.plume.agent.core.UiNode
 import com.sappa.plume.agent.data.Store
+import com.sappa.plume.agent.assistant.LiveService
 import com.sappa.plume.agent.ui.AgentActivity
+import com.sappa.plume.agent.ui.LiveActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -71,7 +73,10 @@ class ControlService : AccessibilityService() {
     override fun onAccessibilityEvent(e: AccessibilityEvent?) { updateMic() }
     override fun onConfigurationChanged(c: android.content.res.Configuration) { super.onConfigurationChanged(c); mic.remove(); updateMic() }
 
-    private val mic by lazy { FloatingMic(this) { startActivity(AgentActivity.intent(this)) } }
+    private val mic by lazy { FloatingMic(this, onTap = ::toggleLive, onHold = {
+        LiveService.instance?.stopSelf()
+        startActivity(AgentActivity.intent(this))
+    }) }
     /** Working on something, as opposed to showing how it went. */
     private var busy = false
     /** The listening sheet is on screen. */
@@ -79,12 +84,25 @@ class ControlService : AccessibilityService() {
 
     fun sheet(open: Boolean) { sheetOpen = open; updateMic() }
 
-    fun updateMic() {
-        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
-        // Out of the way while the app works on something: the bar at the top has Stop.
-        val wanted = Store.micButton && on && !sheetOpen && !locked && !busy
-        mic.show(wanted && appInFront()?.let { isMoney(it) } != true)
+    /** One tap starts listening, the next one stops it. */
+    private fun toggleLive() {
+        val l = LiveService.instance
+        if (l == null) startActivity(LiveActivity.intent(this)) else { stop(); l.stopSelf() }
     }
+
+    fun updateMic() {
+        val live = LiveService.instance
+        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        // Out of the way while the app works on something, as the bar at the top has Stop. When live, the button itself stops it.
+        val wanted = (Store.micButton || live != null) && on && !sheetOpen && !locked && (!busy || live != null)
+        val money = (wanted || live != null) && appInFront()?.let { isMoney(it) } == true
+        live?.hold("sheet", sheetOpen)
+        live?.hold("payment app", money)
+        mic.live(live != null)
+        mic.show(wanted && !money)
+    }
+
+    fun micLevel(l: Float) = mic.level(l)
     override fun onInterrupt() { job?.cancel() }
 
     // ---- Looking ----
@@ -163,11 +181,15 @@ class ControlService : AccessibilityService() {
 
     private suspend fun gesture(path: Path, ms: Long): Boolean {
         val done = CompletableDeferred<Boolean>()
-        val ok = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, ms)).build(), object : GestureResultCallback() {
-            override fun onCompleted(g: GestureDescription?) { done.complete(true) }
-            override fun onCancelled(g: GestureDescription?) { done.complete(false) }
-        }, null)
-        return ok && withTimeoutOrNull(2000) { done.await() } == true
+        mic.passThrough(true)
+        try {
+            delay(60)
+            val ok = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, ms)).build(), object : GestureResultCallback() {
+                override fun onCompleted(g: GestureDescription?) { done.complete(true) }
+                override fun onCancelled(g: GestureDescription?) { done.complete(false) }
+            }, null)
+            return ok && withTimeoutOrNull(2000) { done.await() } == true
+        } finally { mic.passThrough(false) }
     }
 
     private fun type(s: Snapshot, n: UiNode, text: String): Boolean {
@@ -198,16 +220,36 @@ class ControlService : AccessibilityService() {
     /** Works towards [goal] one step at a time, with the on-device model choosing each step. */
     fun reach(goal: String, then: (Actions.Result) -> Unit) = run(then) { pursue(goal) }
 
+    val working get() = busy
+    /** A question with Yes and Stop is on screen. */
+    val asking get() = answer != null
+    fun answer(yes: Boolean) { answer?.complete(yes) }
+
+    /** Runs [work], which needs nothing from the screen, and shows how it went. */
+    fun quick(work: () -> Actions.Result, then: (Actions.Result) -> Unit) = run(then) { work() }
+
+    private var note: Job? = null
+    /** A few words at the top for a moment, unless something is being done. */
+    fun say(text: String) {
+        if (busy) return
+        job?.cancel()
+        note?.cancel()
+        note = scope.launch { showBar(text, true); delay(2200); hideBar() }
+    }
+
     /** Gives up whatever is being done. */
-    fun stop() { answer?.complete(false); job?.cancel(); hideBar() }
+    fun stop() { answer?.complete(false); answer = null; job?.cancel(); note?.cancel(); busy = false; hideBar(); updateMic() }
 
     private fun run(then: (Actions.Result) -> Unit, work: suspend () -> Actions.Result) {
         job?.cancel()
+        note?.cancel()
+        answer = null
+        busy = true
         job = scope.launch {
             showBar("Working")
-            busy = true; updateMic()
+            updateMic()
             val r = try {
-                delay(350) // let the sheet slide away
+                if (!LiveService.on) delay(350) // let the sheet slide away
                 work()
             } catch (e: Stop) { Actions.Result(false, e.why) }
             if (BuildConfig.TEST_AUDIO) {
@@ -218,7 +260,7 @@ class ControlService : AccessibilityService() {
             busy = false; updateMic()
             showBar(r.text, r.done)
             // An answer to a question needs time to be read.
-            delay(if (!r.done) 5000 else 1800L + r.text.length * 60)
+            delay(if (LiveService.on) 900L + r.text.length * 25 else if (!r.done) 5000 else 1800L + r.text.length * 60)
             hideBar()
         }.also { j -> j.invokeOnCompletion { scope.launch { if (job === j) { busy = false; updateMic() } } } }
     }
@@ -514,6 +556,7 @@ class ControlService : AccessibilityService() {
     // ---- The small bar at the top: says what is happening, with Stop ----
 
     private var line: TextView? = null
+    private var smallBar = false
     private var yes: Button? = null
     private var stop: Button? = null
     private var answer: CompletableDeferred<Boolean>? = null
@@ -534,7 +577,11 @@ class ControlService : AccessibilityService() {
 
     private fun showBar(text: String, done: Boolean? = null) {
         val dp = resources.displayMetrics.density
+        // While live it is only as wide as its words, and has buttons only for a question.
+        val small = LiveService.on
+        if (bar != null && small != smallBar) hideBar()
         if (bar == null) {
+            smallBar = small
             fun button(t: String, click: () -> Unit) = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
                 this.text = t; isAllCaps = false; setTextColor(Color.WHITE); minWidth = 0; minimumWidth = 0; textSize = 15f; setOnClickListener { click() }
             }
@@ -543,10 +590,11 @@ class ControlService : AccessibilityService() {
                 setPadding((18 * dp).toInt(), (4 * dp).toInt(), (6 * dp).toInt(), (4 * dp).toInt())
                 background = GradientDrawable().apply { cornerRadius = 26 * dp; color = ColorStateList.valueOf(0xF01B1D2A.toInt()) }
             }
-            line = TextView(this).apply { setTextColor(Color.WHITE); textSize = 15f; maxLines = 3 }.also { b.addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
+            line = TextView(this).apply { setTextColor(Color.WHITE); textSize = 15f; maxLines = 3 }.also { b.addView(it, if (small) LinearLayout.LayoutParams(-2, -2) else LinearLayout.LayoutParams(0, -2, 1f)) }
+            if (small) { line?.maxWidth = (resources.displayMetrics.widthPixels * 0.66f).toInt(); line?.setPadding(0, (7 * dp).toInt(), (12 * dp).toInt(), (7 * dp).toInt()) }
             yes = button("Yes") { answer?.complete(true) }.also { it.visibility = android.view.View.GONE; b.addView(it) }
             stop = button("Stop") { this@ControlService.stop() }.also { b.addView(it) }
-            val p = WindowManager.LayoutParams((resources.displayMetrics.widthPixels * 0.92f).toInt(), -2, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            val p = WindowManager.LayoutParams(if (small) -2 else (resources.displayMetrics.widthPixels * 0.92f).toInt(), -2, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT)
                 .apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = (40 * dp).toInt() }
             try { getSystemService(WindowManager::class.java).addView(b, p); bar = b } catch (e: Exception) { Log.w(TAG, "No bar", e); return }
@@ -554,6 +602,7 @@ class ControlService : AccessibilityService() {
         veil(false)
         line?.text = text
         stop?.text = if (done == null) "Stop" else "OK"
+        stop?.visibility = if (small && answer == null) android.view.View.GONE else android.view.View.VISIBLE
     }
 
     private fun hideBar() { bar?.let { runCatching { getSystemService(WindowManager::class.java).removeView(it) } }; bar = null; line = null; yes = null; stop = null }

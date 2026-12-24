@@ -67,7 +67,7 @@ class AgentActivity : ComponentActivity() {
         agent = Agent(this, lifecycleScope) { finish() }
         setContent { AgentTheme { Sheet(agent, typing, { typing = true; agent.stop() }, { typing = false; begin() }) } }
         // The emulator test hands commands over as text. The app people install ignores this.
-        val given = if (BuildConfig.TEST_AUDIO) intent.getStringExtra("say") else null
+        val given = take() ?: if (BuildConfig.TEST_AUDIO) intent.getStringExtra("say") else null
         if (given != null) agent.submit(given) else begin()
     }
 
@@ -77,7 +77,12 @@ class AgentActivity : ComponentActivity() {
     }
 
     /** Asked for again while the sheet is open: start over. */
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); typing = false; if (!agent.micOn) begin() }
+    override fun onNewIntent(intent: Intent) { 
+        super.onNewIntent(intent)
+        typing = false
+        val given = take()
+        if (given != null) { agent.stop(); agent.submit(given) } else if (!agent.micOn) begin()
+    }
 
     override fun onStart() { super.onStart(); WakeService.sheet(true); ControlService.instance?.sheet(true) }
 
@@ -93,6 +98,13 @@ class AgentActivity : ComponentActivity() {
     override fun onDestroy() { agent.release(); super.onDestroy() }
 
     companion object {
+        /** A sentence already heard by live listening. Kept here, not in the intent, so that other apps can't pass one in. */
+        private var heard: String? = null
+        private fun take() = heard.also { heard = null }
+
+        /** Opens the sheet with [sentence] as if it had been spoken there. */
+        fun saying(c: Context, sentence: String): Intent { heard = sentence; return intent(c) }
+
         fun intent(c: Context): Intent = Intent(c, AgentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
     }
 }

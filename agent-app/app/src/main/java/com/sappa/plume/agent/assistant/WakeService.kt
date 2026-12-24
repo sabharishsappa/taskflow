@@ -90,7 +90,7 @@ class WakeService : Service() {
             !power.isInteractive -> "Paused while the screen is off"
             getSystemService(KeyguardManager::class.java).isKeyguardLocked -> "Paused while the phone is locked"
             power.isPowerSaveMode -> "Paused by battery saver"
-            sheetOpen -> "Paused while you are speaking a command"
+            sheetOpen || liveOn -> "Paused while you are speaking a command"
             audio.mode != AudioManager.MODE_NORMAL -> "Paused during a call"
             audio.activeRecordingConfigurations.any { it.clientAudioSessionId != session } -> "Paused while another app uses the microphone"
             else -> null
@@ -103,7 +103,7 @@ class WakeService : Service() {
         if (why == null) startListening() else {
             stopListening()
             // Leaving a call or unlocking isn't always announced, so look again now and then while the screen is on.
-            if (getSystemService(PowerManager::class.java).isInteractive && !sheetOpen) main.postDelayed(retry, 3000)
+            if (getSystemService(PowerManager::class.java).isInteractive && !sheetOpen && !liveOn) main.postDelayed(retry, 3000)
         }
         show(why ?: "Listening for \"${Store.wakePhrase}\"")
     }
@@ -186,6 +186,7 @@ class WakeService : Service() {
         private const val ACTION_OFF = "off"
         private var instance: WakeService? = null
         private var sheetOpen = false
+        private var liveOn = false
 
         /** What the wake phrase is doing now; null when it is off. */
         var status by mutableStateOf<String?>(null); private set
@@ -204,5 +205,8 @@ class WakeService : Service() {
 
         /** The listening sheet needs the microphone for itself. */
         fun sheet(open: Boolean) { sheetOpen = open; instance?.update() }
+
+        /** Live listening hears everything already. */
+        fun live(on: Boolean) { liveOn = on; instance?.update() }
     }
 }

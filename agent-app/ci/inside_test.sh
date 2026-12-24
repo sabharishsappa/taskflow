@@ -76,9 +76,36 @@ home
 adb shell am start -n com.google.android.youtube/.HomeActivity || adb shell monkey -p com.google.android.youtube 1; sleep 5; shot 60_mic_over_youtube
 mic() { adb shell dumpsys window windows | grep -A25 "Window #.*u0 $PKG}" | grep -m1 -oE "[^a-zA-Z]frame=\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]" | grep -oE "[0-9]+" | tr '\n' ' '; }
 set -- $(mic); note "mic button at: $*"
-tail -c +45 "$(dirname "$0")/audio/open_settings.wav" > /tmp/say.pcm; ls -l /tmp/say.pcm
-adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); sleep 2; adb push /tmp/say.pcm /sdcard/Android/data/$PKG/files/say.pcm; shot 61_mic_tapped
-sleep 9; note "tapped the mic over YouTube, then SPOKEN \"open settings\" -> $(top)"; shot 62_mic_after
+speak() { # sound, seconds to wait
+  tail -c +45 "$(dirname "$0")/audio/$1.wav" > /tmp/say.pcm; adb push /tmp/say.pcm /sdcard/Android/data/$PKG/files/say.pcm >/dev/null; sleep "$2"
+  note "SPOKEN $1 -> $(top)"
+}
+tapmic() { set -- $(mic); adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); }
+load() { # memory and processor use of the app, over 10 seconds
+  local p a b; p=$(adb shell pidof $PKG)
+  a=$(adb shell cat /proc/$p/stat | awk '{print $14+$15}'); sleep 10; b=$(adb shell cat /proc/$p/stat | awk '{print $14+$15}')
+  note "$1: processor $((b - a)) ticks of 1000 in 10 s, memory $(adb shell dumpsys meminfo $PKG | grep -m1 -E 'TOTAL PSS|TOTAL:' | tr -s ' ')"
+}
+# Live listening: one tap, then several commands in a row without touching anything.
+adb logcat -c; load "before live"
+tapmic; sleep 6; shot 61_live; load "live, quiet"
+note "service: $(adb shell dumpsys activity services $PKG | grep -m2 -E 'LiveService|isForeground=true' | tr -s ' ' | tr '\n' ' ')"
+speak open_settings 7; shot 62_live_settings
+speak scroll_down 5; shot 63_live_scrolled
+speak chatter 8; shot 64_live_chatter
+speak go_back 5
+speak open_site 9; shot 65_live_site
+speak go_home 5
+load "live, after commands"
+speak call 7; shot 66_live_call; adb shell input keyevent BACK; sleep 4; shot 67_live_again
+speak open_settings 7
+tapmic; sleep 3; shot 68_stopped; note "after the second tap: $(adb shell dumpsys activity services $PKG | grep -c LiveService) live services"
+speak go_home 6
+load "after live"
+tapmic; sleep 5; speak stop_listening 6; note "after \"stop listening\": $(adb shell dumpsys activity services $PKG | grep -c LiveService) live services"
+adb logcat -d -v time -s PlumeAgent | grep -E "live:|RESULT|step " | sed 's/.*[0-9] \([0-9:.]*\) ./    \1 /' | tee -a "$R"
+# Holding it opens the sheet.
+set -- $(mic); adb shell input swipe $((($1 + $3) / 2)) $((($2 + $4) / 2)) $((($1 + $3) / 2)) $((($2 + $4) / 2)) 1200; sleep 2; shot 69_held; note "held -> $(top)"; adb shell input keyevent BACK; sleep 2
 set -- $(mic); adb shell input swipe $((($1 + $3) / 2)) $((($2 + $4) / 2)) 200 700 600; sleep 1; note "dragged from $* to: $(mic)"; shot 63_mic_dragged
 adb shell am start -n $PKG/.ui.HomeActivity --es page log; sleep 3; shot 50_log
 adb logcat -d -v time | grep -E "FATAL|AndroidRuntime" > "$OUT/logcat.txt"

@@ -81,6 +81,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Live listening, from one tap on the mic button to the next. The activity shows nothing. -->
+        <service
+            android:name=".assistant.LiveService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <activity
+            android:name=".ui.LiveActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Agent.Sheet" />
+
         <!-- Listens for the wake phrase. Runs only when that is switched on. -->
         <service
             android:name=".assistant.WakeService"
