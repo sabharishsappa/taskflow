@@ -47,6 +47,8 @@ object Brain {
     private val lock = Mutex()
     private var engine: Engine? = null
     private var unload: Job? = null
+    /** The next conversation, with the rules already read, and the rules it was made for. */
+    private var next: Pair<String, Conversation>? = null
     @Volatile private var talking: Conversation? = null
 
     /** Whether the model file is in place. */
@@ -109,7 +111,9 @@ object Brain {
             // Reading and answering happen in one blocking call, so a cancelled caller interrupts it from outside.
             val watch = scope.launch { while (true) { delay(100); if (caller[Job]?.isActive == false) talking?.cancelProcess() } }
             try {
-                e.createConversation(ConversationConfig(systemInstruction = Contents.of(system), samplerConfig = SamplerConfig(1, 1.0, 1.0, 0), maxOutputToken = 90)).use { c ->
+                val prepared = next?.takeIf { it.first == system }?.second ?: run { next?.second?.close(); prepare(e, system) }
+                next = null
+                prepared.use { c ->
                     talking = c
                     val t = System.currentTimeMillis()
                     val answer = c.sendMessage(question).toString()
@@ -120,10 +124,15 @@ object Brain {
             } finally {
                 talking = null
                 watch.cancel()
+                // Reading the rules again takes most of the time, so it is done while the screen reacts to this step.
+                scope.launch { lock.withLock { val now = engine; if (now != null && next == null) next = runCatching { system to prepare(now, system) }.getOrNull() } }
                 unload = scope.launch { delay(KEEP_MS); lock.withLock { drop() } }
             }
         }
     }
+
+    private fun prepare(e: Engine, system: String): Conversation = e.createConversation(
+        ConversationConfig(systemInstruction = Contents.of(system), samplerConfig = SamplerConfig(1, 1.0, 1.0, 0), prefillPrefaceOnInit = true, maxOutputToken = 90))
 
     private fun load(): Engine {
         // If the graphics chip crashed the app last time, this mark is still set: use the processor from now on.
@@ -143,7 +152,7 @@ object Brain {
         return e
     }
 
-    private fun drop() { engine?.close(); engine = null }
+    private fun drop() { next?.second?.close(); next = null; engine?.close(); engine = null }
 
     /** The phone is short of memory and no goal is running. */
     fun trim() { scope.launch { if (lock.tryLock()) try { drop() } finally { lock.unlock() } } }

@@ -81,10 +81,12 @@ class ControlService : AccessibilityService() {
 
     private fun isMoney(pkg: String) = Screen.isMoneyApp(pkg, apps.all.firstOrNull { it.pkg == pkg }?.label.orEmpty())
 
-    private class Stop(val why: String) : Exception(why)
+    private open class Stop(val why: String) : Exception(why)
+    /** No app can be seen: often only for a moment, while screens change. */
+    private class InTheWay : Stop("Something is in the way, such as a permission question. Answer it, then ask me again")
 
     private fun look(): Snapshot {
-        val root = appRoot() ?: throw Stop("Something is in the way, such as a permission question. Answer it, then ask me again")
+        val root = appRoot() ?: throw InTheWay()
         val pkg = root.packageName.toString()
         // Checked before anything on the screen is read.
         if (isMoney(pkg)) throw Stop("I don't read or tap anything in payment and bank apps. Please do this part yourself")
@@ -109,10 +111,25 @@ class ControlService : AccessibilityService() {
     }
 
     /** Looks again and again until [find] finds something, as screens take a moment to load. */
-    private suspend fun <T : Any> until(ms: Long, find: (Snapshot) -> T?): T? = withTimeoutOrNull(ms) {
-        while (true) { find(look())?.let { return@withTimeoutOrNull it }; delay(350) }
-        @Suppress("UNREACHABLE_CODE") null
+    private suspend fun <T : Any> until(ms: Long, find: (Snapshot) -> T?): T? = try {
+        withTimeoutOrNull(ms) {
+            while (true) {
+                find(lookSoon())?.let { return@withTimeoutOrNull it }
+                // Things under this app's own bar don't count as visible.
+                veil(true)
+                delay(350)
+            }
+            @Suppress("UNREACHABLE_CODE") null
+        }
+    } finally { veil(false) }
+
+    /** Allows a few seconds for one screen to replace another. */
+    private suspend fun lookSoon(): Snapshot {
+        for (i in 1..12) try { return look() } catch (e: InTheWay) { delay(300) }
+        return look()
     }
+
+    private fun veil(hidden: Boolean) { bar?.visibility = if (hidden) android.view.View.GONE else android.view.View.VISIBLE }
 
     private suspend fun waitForApp(pkg: String, ms: Long = 9000): Boolean = withTimeoutOrNull(ms) { while (appInFront() != pkg) delay(200); delay(700); true } ?: false
 
@@ -191,14 +208,23 @@ class ControlService : AccessibilityService() {
     private suspend fun pursue(goal: String): Actions.Result {
         val rules = Planner.system(apps.all.map { it.label }.distinct().sortedBy { it.lowercase() }.take(120))
         val done = mutableListOf<String>()
+        /** Things that did nothing on the screen as it is now. */
+        val useless = mutableSetOf<String>()
+        lastOpened = null
         var before = ""
         var stuck = 0
         showBar("Thinking")
         for (i in 1..MAX_STEPS) {
-            val (s, items) = settled()
-            val name = apps.all.firstOrNull { it.pkg == s.screen.pkg }?.label ?: if (s.screen.pkg in actions.notSearchable()) "Home screen" else "Another app"
-            val view = items.joinToString("\n")
-            if (view == before && done.isNotEmpty()) { done[done.lastIndex] = done.last().removeSuffix(UNCHANGED) + UNCHANGED; stuck++ } else stuck = 0
+            val (s, all) = settled()
+            val name = apps.all.firstOrNull { it.pkg == s.screen.pkg }?.label ?: if (s.screen.pkg in actions.notSearchable()) "Home screen" else lastOpened ?: "Another app"
+            val view = all.joinToString("\n")
+            if (view == before && done.isNotEmpty()) {
+                useless += done.last()
+                done[done.lastIndex] += UNCHANGED
+                stuck++
+            } else { stuck = 0; useless.clear() }
+            // The model would try the same thing again, so what did nothing is left out.
+            val items = all.filter { it.kind == "box" || tapping(it) !in useless }
             if (stuck >= 3) return Actions.Result(false, "I'm stuck on this screen. Please carry on from here")
             before = view
             val reply = try { Brain.ask(rules, Planner.turn(goal, done, name, items)) } catch (e: Exception) {
@@ -226,16 +252,18 @@ class ControlService : AccessibilityService() {
             is Planner.Act.Scroll -> { val r = scroll(if (act.down) Direction.DOWN else Direction.UP); return null to (if (act.down) "scroll down" else "scroll up") + if (r.done) "" else " (it doesn't scroll)" }
             is Planner.Act.Open -> {
                 val app = OpenResolver(apps.all) { emptyList() }.apps(act.app).firstOrNull()?.item ?: return null to "open ${act.app} (not installed)"
-                if (!apps.open(app)) return null to "open ${app.label} (didn't open)"
+                // Settings comes back where it was left, which only confuses.
+                if (!apps.open(app, fresh = app.pkg == "com.android.settings")) return null to "open ${app.label} (didn't open)"
                 if (isMoney(app.pkg)) return Actions.Result(true, "Opened ${app.label}. I don't read or tap in payment and bank apps, so please carry on from here") to ""
+                lastOpened = app.label
                 waitForApp(app.pkg)
                 return null to "open ${app.label}"
             }
             is Planner.Act.Tap -> {
                 val it = items.getOrNull(act.n - 1) ?: return null to "tap ${act.n} (no such number)"
-                val what = "tap \"${it.label.take(50)}\""
+                val what = tapping(it)
                 // Tapping a switch twice would undo it.
-                if (it.state.isNotEmpty() && it.kind == "switch" && last?.removeSuffix(UNCHANGED) == what) return Actions.Result(true, "${it.label.take(50)} is ${it.state}") to ""
+                if (it.state.isNotEmpty() && it.kind == "switch" && last == what) return Actions.Result(true, "${it.label.take(50)} is ${it.state}") to ""
                 if (Screen.isRisky(it.label) || Screen.isRisky(it.node.idWords)) {
                     if (!ask("Tap \"${it.label.take(50)}\"?")) return Actions.Result(false, "Stopped before \"${it.label.take(50)}\"") to ""
                 }
@@ -254,15 +282,19 @@ class ControlService : AccessibilityService() {
                 }
                 if (!type(now, n, act.text)) return null to "type (not accepted)"
                 // Enter sends in some chat apps, so it is pressed only in search boxes.
-                if (now.screen.searchLike(n)) { delay(500); enter(now.infos[n.index]) }
+                if (now.screen.searchLike(n)) { delay(500); enter(now.infos[n.index]); delay(800) }
                 return null to "type \"${act.text}\""
             }
         }
     }
 
+    private fun tapping(it: Planner.Item) = "tap \"${it.label.take(50)}\""
+    private var lastOpened: String? = null
+
     /** The same thing on the screen as it is now: it may have changed while the model was thinking. */
-    private fun again(old: Snapshot, it: Planner.Item): Pair<Snapshot, UiNode>? {
-        val s = look()
+    private suspend fun again(old: Snapshot, it: Planner.Item): Pair<Snapshot, UiNode>? {
+        veil(true); delay(150)
+        val s = try { lookSoon() } finally { veil(false) }
         if (s.screen.pkg != old.screen.pkg) return null
         val same = s.screen.describe().filter { x -> x.label == it.label && x.kind == it.kind }
         return same.minByOrNull { x -> Math.abs(x.node.t - it.node.t) + Math.abs(x.node.l - it.node.l) }?.let { x -> s to x.node }
@@ -270,16 +302,19 @@ class ControlService : AccessibilityService() {
 
     /** Waits until the screen stops changing, or a few seconds at most for videos and the like. */
     private suspend fun settled(): Pair<Snapshot, List<Planner.Item>> {
-        delay(700)
-        var s = look(); var items = s.screen.describe()
-        for (i in 1..7) {
-            delay(400)
-            val t = look(); val next = t.screen.describe()
-            val calm = next.size > 1 && next.joinToString() == items.joinToString()
-            s = t; items = next
-            if (calm) break
-        }
-        return s to items
+        veil(true)
+        try {
+            delay(700)
+            var s = lookSoon(); var items = s.screen.describe()
+            for (i in 1..7) {
+                delay(400)
+                val t = lookSoon(); val next = t.screen.describe()
+                val calm = next.size > 1 && next.joinToString() == items.joinToString()
+                s = t; items = next
+                if (calm) break
+            }
+            return s to items
+        } finally { veil(false) }
     }
 
     private suspend fun step(c: Command): Actions.Result = when (c) {
@@ -495,6 +530,7 @@ class ControlService : AccessibilityService() {
                 .apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = (40 * dp).toInt() }
             try { getSystemService(WindowManager::class.java).addView(b, p); bar = b } catch (e: Exception) { Log.w(TAG, "No bar", e); return }
         }
+        veil(false)
         line?.text = text
         stop?.text = if (done == null) "Stop" else "OK"
     }

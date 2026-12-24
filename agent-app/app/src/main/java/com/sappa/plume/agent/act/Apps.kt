@@ -91,8 +91,10 @@ class Apps(private val context: Context) {
             .map { (name, s) -> Place(app.pkg, app.label, s, name, Place.How.SCREEN) }
     } catch (e: Exception) { emptyList() }
 
-    fun open(app: App): Boolean {
+    /** [fresh] starts at the app's first page instead of where it was left. */
+    fun open(app: App, fresh: Boolean = false): Boolean {
         val i = pm.getLaunchIntentForPackage(app.pkg) ?: return false
+        if (fresh) i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         return start(i)
     }
 

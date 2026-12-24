@@ -257,7 +257,7 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
             is Target.AppOnly -> if (hands != null) inside(listOf(c.copy(target = meaning ?: c.target))) else report(actions.open(target))
             is Target.Choose -> state = State.Choose("What should I open? I heard \"${c.target}\"", target.options.map { t -> Option(label(t), detail(t)) { report(actions.open(t)) } } +
                 Option("Search the web", c.target) { report(actions.search(Command.Search(c.target, null))) })
-            is Target.NotFound -> if (hands != null && hands?.appInFront() !in actions.notSearchable()) inside(listOf(Command.Tap(target.name))) else {
+            is Target.NotFound -> if (smart) reach(said) else if (hands != null && hands?.appInFront() !in actions.notSearchable()) inside(listOf(Command.Tap(target.name))) else {
                 Store.addLog(said, "Nothing called \"${target.name}\"", false)
                 state = State.Choose("Nothing on this phone is called \"${target.name}\"", listOf(
                     Option("Search the web for it", target.name) { report(actions.search(Command.Search(target.name, null))) }, Option("Try again", "") { listen() }))

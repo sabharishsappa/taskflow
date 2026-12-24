@@ -35,10 +35,12 @@ adb shell am start -n $PKG/.ui.HomeActivity --es page smart; sleep 3; shot 01_sm
 
 goal 10_dark "turn on dark theme"; note "dark theme: $(adb shell cmd uimode night)"
 goal 11_timeout "make my screen stay on for five minutes"; note "timeout: $(adb shell settings get system screen_off_timeout)"
+goal 11b_wifi "is my wifi switched on"
 note "memory with the model: $(adb shell dumpsys meminfo $PKG | grep -m1 'TOTAL PSS')"
 goal 12_android "which android version does this phone have"
+goal 12b_alarm "add an alarm for monday in the clock app" 120
 goal 13_storage "how much storage is used on my phone"
 goal 14_stopwatch "please start the stopwatch"
-goal 15_vibrate "turn off touch sounds"
+goal 15_vibrate "turn off tap and click sounds"; note "touch sounds: $(adb shell settings get system sound_effects_enabled)"
 adb shell am start -n $PKG/.ui.HomeActivity --es page log; sleep 3; shot 50_log
 exit 0
