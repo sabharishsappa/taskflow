@@ -11,8 +11,8 @@ android {
     applicationId = "com.sappa.plume.agent"
     minSdk = 26
     targetSdk = 35
-    versionCode = 3
-    versionName = "1.2.0"
+    versionCode = 4
+    versionName = "1.3.0"
     // Only for the emulator test: takes speech from a file instead of the microphone.
     buildConfigField("boolean", "TEST_AUDIO", (findProperty("testAudio") == "true").toString())
   }

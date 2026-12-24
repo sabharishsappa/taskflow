@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
 import android.os.StatFs
+import android.provider.DocumentsContract
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 
 /**
  * The language model for smart mode (Gemma 4 E2B). The user downloads the file with their browser
@@ -39,7 +42,7 @@ import java.io.IOException
 object Brain {
     const val DOWNLOAD = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm?download=true"
     private const val TAG = "PlumeAgent"
-    private const val MIN_SIZE = 1_000_000_000L
+    private const val MIN_SIZE = 2_300_000_000L
     private const val KEEP_MS = 180_000L
 
     private lateinit var app: Context
@@ -53,8 +56,10 @@ object Brain {
 
     /** Whether the model file is in place. */
     var ready by mutableStateOf(false); private set
-    /** 0..1 while the file is being copied in, else null. */
+    /** 0..1 while the file is being copied in or out, else null. */
     var copying by mutableStateOf<Float?>(null); private set
+    /** Whether the copy being made is a backup. */
+    var backingUp by mutableStateOf(false); private set
     var problem by mutableStateOf<String?>(null); private set
 
     private val file get() = File(app.filesDir, "brain.litertlm").takeIf { it.exists() } ?: testFile ?: File(app.filesDir, "brain.litertlm")
@@ -79,23 +84,50 @@ object Brain {
         }
     }
 
+    /** Writes a copy of the model to [to], a file the user chose, so that it outlives the app. */
+    fun backup(to: Uri, done: (Boolean) -> Unit) {
+        if (copying != null) return
+        copying = 0f; backingUp = true; problem = null
+        scope.launch {
+            val source = file
+            val error = try {
+                val size = source.length()
+                source.inputStream().use { input ->
+                    (app.contentResolver.openOutputStream(to, "w") ?: throw IOException("The backup couldn't be written there")).use { transfer(input, it, size) }
+                }
+                val saved = app.contentResolver.openAssetFileDescriptor(to, "r")?.use { it.length } ?: -1
+                if (saved >= 0 && saved != size) throw IOException("The backup is incomplete, so it was not kept")
+                null
+            } catch (e: IOException) { e.message ?: "The backup couldn't be written" } catch (e: SecurityException) { "The backup couldn't be written there" }
+            // Half a model is no use, and it would look like a good backup.
+            if (error != null) runCatching { DocumentsContract.deleteDocument(app.contentResolver, to) }
+            withContext(Dispatchers.Main) {
+                copying = null; backingUp = false
+                problem = if (error != null && "ENOSPC" in error) "Not enough free space for the backup. It needs 2.5 GB" else error
+                done(error == null)
+            }
+        }
+    }
+
+    private fun transfer(input: InputStream, out: OutputStream, size: Long) {
+        val buf = ByteArray(1 shl 20)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            if (total == 0L && String(buf, 0, minOf(n, 8), Charsets.US_ASCII) != MAGIC) throw IOException("That isn't the model file. Its name ends in .litertlm")
+            out.write(buf, 0, n)
+            total += n
+            if (size > 0) copying = total.toFloat() / size
+        }
+    }
+
     private suspend fun copy(from: Uri, part: File) {
         val size = app.contentResolver.openAssetFileDescriptor(from, "r")?.use { it.length } ?: throw IOException("The file couldn't be opened")
         if (size in 0 until MIN_SIZE) throw IOException("That isn't the model, or its download hasn't finished")
         if (size > StatFs(app.filesDir.path).availableBytes - 300_000_000) throw IOException("Not enough free space. About ${size / 1_000_000_000 + 1} GB is needed")
         app.contentResolver.openInputStream(from)?.use { input ->
-            part.outputStream().use { out ->
-                val buf = ByteArray(1 shl 20)
-                var total = 0L
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    if (total == 0L && String(buf, 0, minOf(n, 8), Charsets.US_ASCII) != MAGIC) throw IOException("That isn't the model file. Its name ends in .litertlm")
-                    out.write(buf, 0, n)
-                    total += n
-                    if (size > 0) copying = total.toFloat() / size
-                }
-            }
+            part.outputStream().use { transfer(input, it, size) }
         } ?: throw IOException("The file couldn't be opened")
         lock.withLock { drop(); if (!part.renameTo(File(app.filesDir, "brain.litertlm"))) throw IOException("The file couldn't be saved") }
     }

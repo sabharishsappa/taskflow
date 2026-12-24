@@ -204,6 +204,10 @@ class HomeActivity : ComponentActivity() {
         // Writing is asked for only so that the downloaded copy can be deleted afterwards, if the user wants.
         override fun createIntent(context: Context, input: Array<String>) = super.createIntent(context, input).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
     }) { u -> if (u != null) Brain.import(u) { ok -> spare = if (ok) u else null } }
+    private val saveModel = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
+        if (u != null) { backedUp = false; Brain.backup(u) { ok -> backedUp = ok } }
+    }
+    private var backedUp by mutableStateOf(false)
     private var spare by mutableStateOf<Uri?>(null)
 
     @Composable
@@ -215,20 +219,26 @@ class HomeActivity : ComponentActivity() {
             if (memory < 6) Text("This phone has about $memory GB of memory. The model needs a phone with 6 GB or more, 8 GB to be comfortable, so it may not run here.", color = MaterialTheme.colorScheme.error)
             val part = Brain.copying
             when {
-                part != null -> { Text("Copying the model in: ${(part * 100).toInt()}%. Keep this page open"); LinearProgressIndicator(progress = { part }, modifier = Modifier.fillMaxWidth()) }
+                part != null -> { Text("${if (Brain.backingUp) "Backing up" else "Copying the model in"}: ${(part * 100).toInt()}%. Keep this page open"); LinearProgressIndicator(progress = { part }, modifier = Modifier.fillMaxWidth()) }
                 !Brain.ready -> {
                     Text("1. Download the model, 2.5 GB. Use Wi-Fi")
                     Button({ runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Brain.DOWNLOAD))) } }) { Text("Download in your browser") }
                     Text("2. When it has finished, choose the file")
                     OutlinedButton({ pickModel.launch(arrayOf("*/*")) }) { Text("Choose gemma-4-E2B-it.litertlm") }
                     Small("You need about 5 GB free while it is copied in. The downloaded copy can be deleted afterwards.")
+                    Text("Have a backup?")
+                    OutlinedButton({ pickModel.launch(arrayOf("*/*")) }) { Text("Restore from a backup") }
                 }
                 else -> {
                     if (!ControlService.on) { Text("One more switch is needed: Act inside apps."); Button({ page = Page.CONTROL }) { Text("Turn it on") } }
                     spare?.let { u ->
-                        Text("The model is in place. The copy in your downloads is no longer needed.")
-                        Button({ runCatching { DocumentsContract.deleteDocument(contentResolver, u) }; spare = null }) { Text("Delete the downloaded copy") }
+                        Text("The model is in place. Keep the file you chose as a backup, or delete it to free 2.5 GB.")
+                        Button({ runCatching { DocumentsContract.deleteDocument(contentResolver, u) }; spare = null }) { Text("Delete that file") }
                     }
+                    Text("Backup")
+                    Small("Updating the app keeps the model. Uninstalling removes it, so save a copy first and restore it here afterwards, without downloading again. A copy takes 2.5 GB.")
+                    if (backedUp) Text("Backed up. The file stays on your phone if you uninstall the app.")
+                    OutlinedButton({ saveModel.launch("gemma-4-E2B-it.litertlm") }) { Text("Back up the model") }
                     OutlinedButton({ Brain.delete() }) { Text("Remove the model") }
                 }
             }

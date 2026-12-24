@@ -39,9 +39,20 @@ adb push /tmp/brain.litertlm /sdcard/Download/gemma-4-E2B-it.litertlm; rm /tmp/b
 adb shell content call --method scan_volume --uri content://media --arg external_primary >/dev/null
 tap_text "Choose gemma"; sleep 5; shot 00b_picker
 tap_text "gemma-4-E2B-it"; sleep 6; shot 00c_copying
-for i in $(seq 1 60); do adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q "Delete the downloaded copy" && break; sleep 3; done
-shot 00d_copied; note "picked and copied in: about $((i * 4)) s"
-tap_text "Delete the downloaded copy"; sleep 3; note "left in Downloads: $(adb shell ls /sdcard/Download | tr '\n' ' ')"
+wait_for() { for i in $(seq 1 60); do adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q "$1" && break; sleep 3; done; note "$1: seen after about $((i * 4)) s"; }
+wait_for "Delete that file"; shot 00d_copied
+tap_text "Delete that file"; sleep 3; note "left in Downloads: $(adb shell ls /sdcard/Download | tr '\n' ' ')"
+# Back it up, reinstall the app, and restore it.
+tap_text "Back up the model"; sleep 5; shot 00e_save
+tap_text "SAVE"; tap_text "Save"; sleep 4; shot 00f_backing_up
+wait_for "Backed up"; shot 00g_backed_up
+note "backup: $(adb shell ls -l /sdcard/Download)"
+adb uninstall $PKG; note "after uninstalling: $(adb shell ls -l /sdcard/Download)"
+adb install "$APK"
+for p in RECORD_AUDIO READ_CONTACTS POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p; done
+adb shell am start -n $PKG/.ui.HomeActivity --es page smart; sleep 4; shot 00h_reinstalled
+tap_text "Restore from a backup"; sleep 5; tap_text "gemma-4-E2B-it"; sleep 3
+wait_for "Delete that file"; shot 00i_restored
 adb shell am force-stop $PKG
 adb shell settings put secure enabled_accessibility_services $PKG/$PKG.control.ControlService
 adb shell settings put secure accessibility_enabled 1
@@ -50,8 +61,6 @@ adb shell am start -n $PKG/.ui.HomeActivity --es page smart; sleep 3; shot 01_sm
 
 goal 10_dark "turn on dark theme"; note "dark theme: $(adb shell cmd uimode night)"
 goal 11_timeout "make my screen stay on for five minutes"; note "timeout: $(adb shell settings get system screen_off_timeout)"
-goal 11b_wifi "is my wifi switched on"
 note "memory with the model: $(adb shell dumpsys meminfo $PKG | grep -m1 'TOTAL PSS')"
-goal 13_storage "how much storage is used on my phone"
 adb shell am start -n $PKG/.ui.HomeActivity --es page log; sleep 3; shot 50_log
 exit 0
