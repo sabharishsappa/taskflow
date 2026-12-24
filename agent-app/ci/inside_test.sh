@@ -40,6 +40,7 @@ say 11_back "go back" 6
 say 12_scroll "scroll down" 6
 say 13_bottom "scroll to the bottom" 10
 adb shell am force-stop com.android.settings; adb shell am start -a android.settings.SETTINGS; sleep 3
+say 13b_first "open the first one" 8; say 13c_back "go back" 6
 say 14_search "search for battery saver" 20
 home
 
