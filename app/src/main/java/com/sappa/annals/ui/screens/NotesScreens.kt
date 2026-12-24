@@ -640,6 +640,7 @@ private fun NoteEditor(d: com.sappa.annals.data.repo.VaultGroupDetail, newMode: 
     if (reminderDialog) NoteReminderDialog(id, title.ifBlank { "Note" }, d.group.reminderId, onDismiss = { reminderDialog = false })
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun PaletteSheet(current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
