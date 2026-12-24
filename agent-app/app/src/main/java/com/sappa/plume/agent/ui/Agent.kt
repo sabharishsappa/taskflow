@@ -1,6 +1,7 @@
 package com.sappa.plume.agent.ui
 
 import android.content.Context
+import android.content.Intent
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -10,6 +11,7 @@ import com.sappa.plume.agent.act.Actions
 import com.sappa.plume.agent.act.Apps
 import com.sappa.plume.agent.act.Contact
 import com.sappa.plume.agent.act.Contacts
+import com.sappa.plume.agent.control.ControlService
 import com.sappa.plume.agent.core.Command
 import com.sappa.plume.agent.core.OpenResolver
 import com.sappa.plume.agent.core.Parser
@@ -39,7 +41,7 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
         data class Choose(val title: String, val options: List<Option>) : State
         data class Done(val text: String, val ok: Boolean) : State
     }
-    enum class Kind { CALL, SMS }
+    enum class Kind { CALL, SMS, WHATSAPP }
 
     var state by mutableStateOf<State>(State.Listening(ASK, "")); private set
     var heard by mutableStateOf(""); private set
@@ -148,8 +150,15 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
             is Command.Call -> person(c.who, people, "call") { name, numbers -> confirm(Kind.CALL, name, numbers, null) }
             is Command.Message -> message(c, people)
             is Command.Open -> open(c)
-            is Command.Play -> report(actions.play(c))
-            is Command.Search -> report(actions.search(c))
+            is Command.Play -> if (hands != null) inside(listOf(c)) else {
+                val r = actions.play(c)
+                report(if (r.done) r.copy(text = r.text + ". To play it by voice too, turn on \"Act inside apps\"") else r)
+            }
+            is Command.Search -> search(c)
+            is Command.Steps -> inside(c.steps)
+            is Command.Tap, is Command.TapNth, is Command.TypeText, is Command.Scroll, is Command.Press -> inside(listOf(c))
+            is Command.Media -> report(actions.media(c.key))
+            is Command.Volume -> report(actions.volume(c.by))
             is Command.Navigate -> report(actions.navigate(c.place))
             is Command.Timer -> report(actions.timer(c.seconds))
             is Command.Alarm -> report(actions.alarm(c.hour, c.minute))
@@ -159,7 +168,33 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
         }
     }
 
+    private val hands get() = ControlService.instance
+
+    private fun search(c: Command.Search) {
+        // Straight to the results where the app allows it; otherwise through its own search box.
+        val app = c.app
+        if (hands != null && (app == null || actions.directSearch(app) == null)) inside(listOf(c)) else report(actions.search(c))
+    }
+
+    /** Hands the steps to the service that can use other apps, and gets out of its way. */
+    private fun inside(steps: List<Command>) {
+        val h = hands
+        if (h == null) {
+            Store.addLog(said, "\"Act inside apps\" is off", false)
+            state = State.Choose("To do this inside apps, turn on \"Act inside apps\"", listOf(Option("Show me how", "One switch in Android's settings") {
+                context.startActivity(Intent(context, HomeActivity::class.java).putExtra("page", "control").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); close()
+            }))
+            return
+        }
+        val sentence = said
+        stop()
+        close()
+        h.start(steps) { r -> Store.addLog(sentence, r.text, r.done) }
+    }
+
     private fun unknown(text: String) {
+        // One or two words may be a button on the screen.
+        if (hands != null && text.trim().split(' ').size <= 3 && hands?.appInFront() !in actions.notSearchable()) { inside(listOf(Command.Tap(text.trim().trim('.')))); return }
         Store.addLog(said, "Not understood", false)
         state = State.Choose("I didn't understand \"$text\"", listOf(
             Option("Search the web for it", "Opens your browser") { report(actions.search(Command.Search(text, null))) },
@@ -186,7 +221,8 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
 
     private fun message(c: Command.Message, people: List<Contact>) = person(c.who, people, "message") { name, numbers ->
         val go = { text: String ->
-            if (c.whatsapp) report(actions.whatsAppDraft(name, numbers.first(), text)) else confirm(Kind.SMS, name, numbers, text)
+            if (c.whatsapp && hands != null) confirm(Kind.WHATSAPP, name, numbers, text)
+            else if (c.whatsapp) report(actions.whatsAppDraft(name, numbers.first(), text)) else confirm(Kind.SMS, name, numbers, text)
         }
         if (c.text != null) go(c.text) else listen("What should I say to $name?", "Say the message") { go(it) }
     }
@@ -196,9 +232,10 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
         if (meaning != null && "://" in meaning) { report(actions.link(meaning)); return }
         val target = OpenResolver(apps.all, apps::places).resolve(if (meaning != null) c.copy(target = meaning) else c)
         when (target) {
+            is Target.AppOnly -> if (hands != null) inside(listOf(c.copy(target = meaning ?: c.target))) else report(actions.open(target))
             is Target.Choose -> state = State.Choose("What should I open? I heard \"${c.target}\"", target.options.map { t -> Option(label(t), detail(t)) { report(actions.open(t)) } } +
                 Option("Search the web", c.target) { report(actions.search(Command.Search(c.target, null))) })
-            is Target.NotFound -> {
+            is Target.NotFound -> if (hands != null && hands?.appInFront() !in actions.notSearchable()) inside(listOf(Command.Tap(target.name))) else {
                 Store.addLog(said, "Nothing called \"${target.name}\"", false)
                 state = State.Choose("Nothing on this phone is called \"${target.name}\"", listOf(
                     Option("Search the web for it", target.name) { report(actions.search(Command.Search(target.name, null))) }, Option("Try again", "") { listen() }))
@@ -216,7 +253,7 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
         draft = text.orEmpty()
         shownAt = SystemClock.elapsedRealtime()
         val others = numbers.filter { it != number }.map { n -> Option(n, "Use this number instead") { confirm(kind, name, numbers, draft, n) } }
-        state = State.Confirm(kind, name, number, text, others, kind == Kind.CALL || actions.canSendSms())
+        state = State.Confirm(kind, name, number, text, others, kind != Kind.SMS || actions.canSendSms())
         if (Store.voiceConfirm) listenForYes()
     }
 
@@ -229,7 +266,7 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
             val t = Text.norm(text)
             when {
                 t in Parser.CANCEL -> finish("Cancelled", true)
-                t in YES || (c.kind == Kind.CALL && t in YES_CALL) || (c.kind == Kind.SMS && t in YES_SEND) -> go()
+                t in YES || (c.kind == Kind.CALL && t in YES_CALL) || (c.kind != Kind.CALL && t in YES_SEND) -> go()
                 tries > 1 -> listenForYes(tries - 1)
             }
         }
@@ -243,6 +280,15 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
         stop()
         when (c.kind) {
             Kind.CALL -> report(actions.call(c.name, c.number))
+            Kind.WHATSAPP -> {
+                val text = draft.trim()
+                val h = hands
+                if (text.isEmpty()) return
+                if (h == null) { report(actions.whatsAppDraft(c.name, c.number, text)); return }
+                val sentence = said
+                h.sendWhatsApp(c.name, text, { actions.whatsAppDraft(c.name, c.number, text) }) { r -> Store.addLog(sentence, r.text, r.done) }
+                close()
+            }
             Kind.SMS -> {
                 val text = draft.trim()
                 if (text.isEmpty()) return

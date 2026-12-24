@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.sappa.plume.agent.BuildConfig
 import com.sappa.plume.agent.assistant.WakeService
 import com.sappa.plume.agent.ui.Agent.State
 
@@ -64,7 +65,9 @@ class AgentActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         agent = Agent(this, lifecycleScope) { finish() }
         setContent { AgentTheme { Sheet(agent, typing, { typing = true; agent.stop() }, { typing = false; begin() }) } }
-        begin()
+        // The emulator test hands commands over as text. The app people install ignores this.
+        val given = if (BuildConfig.TEST_AUDIO) intent.getStringExtra("say") else null
+        if (given != null) agent.submit(given) else begin()
     }
 
     private fun begin() {
@@ -173,7 +176,7 @@ private fun Confirm(agent: Agent, s: State.Confirm) {
         Box(Modifier.size(46.dp).background(BrandGradient, CircleShape), contentAlignment = Alignment.Center) { Icon(if (call) Icons.Rounded.Call else Icons.Rounded.Sms, null, tint = Color.White) }
         Spacer(Modifier.width(14.dp))
         Column {
-            Text(if (call) "Call ${s.name}?" else "Send SMS to ${s.name}?", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (call) "Call ${s.name}?" else if (s.kind == Agent.Kind.WHATSAPP) "WhatsApp ${s.name}?" else "Send SMS to ${s.name}?", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (s.number != s.name) Text(s.number, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

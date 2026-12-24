@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">Plume Agent</string>
     <string name="tile_label">Ask Plume</string>
+    <string name="control_summary">Lets Plume Agent search, tap, type and scroll inside apps when you ask</string>
+    <string name="control_description">Plume Agent reads the screen and taps, types or scrolls for you, only while it carries out a command you gave. It keeps nothing it reads and has no internet access. It doesn\'t read or tap anything in payment and bank apps, or on screens that ask for a PIN, password or code. It asks you before tapping buttons such as Send, Buy or Delete.</string>
 </resources>

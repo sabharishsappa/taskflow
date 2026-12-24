@@ -18,7 +18,48 @@ class Parser(private val nameLength: (List<String>) -> Int = { 1 }) {
         val w = dropPolite(words)
         if (w.isEmpty()) return Unknown(sentence.trim())
         if (w.size <= 2 && w.joinToString(" ") { it.key } in CANCEL) return Cancel
-        return telugu(w) ?: english(w) ?: Unknown(sentence.trim())
+        return steps(w) ?: one(w) ?: Unknown(sentence.trim())
+    }
+
+    private fun one(w: List<Word>): Command? = telugu(w) ?: english(w)
+
+    /** "open YouTube, search for X and play the first one": each part starts with a verb of its own. */
+    private fun steps(w: List<Word>): Command? {
+        val parts = mutableListOf<List<Word>>()
+        var from = 0
+        var i = 1
+        while (i < w.size - 1) {
+            val pause = w[i - 1].raw.last() in ",.;" || w[i - 1].key in TE_JOINERS
+            var next = i
+            while (next < w.size - 1 && w[next].key in setOf("and", "then", "after", "that", "next", "also")) next++
+            if (next == i && i - from in 1..3 && w[i].key in setOf("search", "play") && w[from].key in OPENERS) {
+                // "open YouTube search for X" with no "and".
+            } else if (next == i && !pause) { i++; continue }
+            if (startsStep(w.drop(next)) || (w[i - 1].key in TE_JOINERS)) { parts += w.subList(from, i); from = next; i = next + 1 } else i++
+        }
+        parts += w.subList(from, w.size)
+        if (parts.size < 2) return null
+        val done = mutableListOf<Command>()
+        for (p in parts) {
+            val said = if (p.last().key in TE_JOINERS) p.dropLast(1) + Word("cheyyi", "cheyyi") else p
+            val c = (if (p === parts[0]) one(said) else one(dropPolite(said))) ?: return null
+            // A message may contain "and" or a second sentence; calls and messages are always asked about by themselves.
+            if (c is Call || c is Message || c is Steps) return null
+            val before = done.lastOrNull()
+            val app = (before as? Open)?.takeIf { !it.website && it.browser == null }?.target
+            when {
+                app != null && c is Search && (c.app == null || Text.similarity(c.app, app) > 0.8) -> { done.removeAt(done.lastIndex); done += c.copy(app = app) }
+                app != null && c is TypeText && Text.similarity(app, "youtube") > 0.8 -> { done.removeAt(done.lastIndex); done += Search(c.text, app) }
+                app != null && c is Play && c.app == null -> { done.removeAt(done.lastIndex); done += c.copy(app = app) }
+                else -> done += c
+            }
+        }
+        return done.singleOrNull() ?: Steps(done)
+    }
+
+    private fun startsStep(w: List<Word>): Boolean {
+        val k = w.map { it.key }
+        return k[0] in STEP_VERBS || (k.size > 1 && k[0] + " " + k[1] in setOf("look for", "go back", "go to", "go home", "put on", "show me", "turn on", "turn off"))
     }
 
     /** "Wi-Fi" stays one word, and so does "cricbuzz.com". */
@@ -50,6 +91,7 @@ class Parser(private val nameLength: (List<String>) -> Int = { 1 }) {
         val k = w.map { it.key }
         val first = k[0]
         val rest = w.drop(1)
+        inside(w, k)?.let { return it }
 
         // The recogniser often hears "WhatsApp Ravi" as "What's up Ravi".
         if (k.size > 2 && k[0] == "whats" && k[1] in setOf("up", "app")) return message(w.drop(2), true)
@@ -75,10 +117,31 @@ class Parser(private val nameLength: (List<String>) -> Int = { 1 }) {
         // "Play" at the start of a sentence is sometimes heard as "place".
         if ((first == "play" || first == "place") && rest.isNotEmpty()) {
             if (rest.keys().let { it == "store" || it == "store app" }) return Open("Play Store")
-            val (q, app) = tail(rest)
-            return Play(q.said(), app)
+            return play(rest)
         }
         if (first in setOf("search", "google", "find") && rest.isNotEmpty()) searchRule(first, rest)?.let { return it }
+
+        // "watch cooking videos", "put on a song", "show me cricket highlights on youtube"
+        if (first == "watch" && rest.isNotEmpty()) return play(rest)
+        if (k.size > 2 && first == "put" && k[1] == "on") return play(w.drop(2))
+        if (k.size > 2 && first == "look" && k[1] == "for") return searchRule("search", w.drop(2))
+        if (k.size > 2 && first == "show" && k[1] == "me") {
+            val (q, app) = tail(w.drop(2))
+            if (app != null || q.any { it.key in VIDEO_WORDS }) return Search(q.said(), app ?: "YouTube")
+        }
+        // "youtube search butta bomma", "in youtube play butta bomma"
+        val at = if (first in setOf("in", "on")) 1 else 0
+        // "youtube butta bomma": with nothing else said, look for it there.
+        if (at == 0 && k.size in 2..8 && first == "youtube" && k.none { it in OPENERS || it in STEP_VERBS || it == "cheyyi" }) return Search(rest.said(), "YouTube")
+        for (n in 2 downTo 1) {
+            if (k.size > at + n + 1 && k.subList(at, at + n).joinToString(" ") in SEARCHABLE_APPS) {
+                val app = w.subList(at, at + n).said()
+                val verb = k[at + n]
+                val q = w.drop(at + n + 1).dropWhile { it.key == "for" }
+                if (q.isNotEmpty() && verb in setOf("search", "find")) return Search(q.said(), app)
+                if (q.isNotEmpty() && verb == "play") return Play(clean(q).said(), app)
+            }
+        }
 
         val opener = when {
             first in setOf("open", "launch", "start", "show", "opened", "opens") -> 1
@@ -87,10 +150,66 @@ class Parser(private val nameLength: (List<String>) -> Int = { 1 }) {
             k.size > 2 && first == "switch" && k[1] == "to" -> 2
             else -> 0
         }
+        // "open butta bomma video on youtube" is about the video, not the app.
+        if (opener > 0) {
+            val (q, app) = tail(w.drop(opener))
+            if (app != null && Text.similarity(app, "youtube") > 0.8 && q.isNotEmpty()) {
+                val c = clean(q)
+                if (c.none { it.key in setOf("shorts", "subscriptions", "settings", "history", "library", "website", "home") }) return Play(c.said(), app)
+            }
+        }
         if (opener > 0 && w.size > opener) return openRule(w.drop(opener))
         // "wifi settings", "cricbuzz.com": clear enough without a verb.
         if (k.last() == "settings" && k.size <= 4) return Open(w.said())
         if (k.size == 1 && '.' in first) return Open(first, website = true)
+        return null
+    }
+
+    private fun play(rest: List<Word>): Command {
+        val (q, app) = tail(rest)
+        return Play(clean(q).said(), app)
+    }
+
+    /** "the video of X" is a search for X. */
+    private fun clean(q: List<Word>): List<Word> {
+        var w = q.dropWhile { it.key in setOf("the", "a", "an", "some", "me") }
+        if (w.size > 2 && w[0].key in VIDEO_WORDS && w[1].key in setOf("of", "about", "called", "for", "named")) w = w.drop(2)
+        else if (w.size > 1 && w[0].key in setOf("video", "song")) w = w.drop(1)
+        return w.ifEmpty { q }
+    }
+
+    /** Commands for the app on screen: tap, type, scroll, back, pause. */
+    private fun inside(w: List<Word>, k: List<String>): Command? {
+        val s = k.joinToString(" ")
+        KEYS.entries.firstOrNull { s in it.value }?.let { return Press(it.key) }
+        MEDIA.entries.firstOrNull { s in it.value }?.let { return Media(it.key) }
+        if ("volume" in k || s in setOf("mute", "louder", "unmute")) {
+            if (k.any { it in setOf("up", "increase", "raise", "louder", "more", "penchu") }) return Volume(1)
+            if (k.any { it in setOf("down", "decrease", "reduce", "lower", "less", "tagginchu") }) return Volume(-1)
+            if ("mute" in k) return Volume(0)
+        }
+        if (k[0] in setOf("scroll", "swipe") || s in setOf("page down", "page up")) return Scroll(when {
+            "top" in k -> Direction.TOP
+            "bottom" in k || "end" in k -> Direction.BOTTOM
+            "up" in k -> Direction.UP
+            "left" in k -> Direction.LEFT
+            "right" in k -> Direction.RIGHT
+            else -> Direction.DOWN
+        })
+        if (k[0] in setOf("type", "enter") && w.size > 1) return TypeText(w.drop(1).body())
+        val verb = if (k[0] in setOf("tap", "click", "press", "touch", "select", "choose", "hit", "open", "play", "watch", "nokku", "pick")) 1 else 0
+        val rest = w.drop(verb).dropWhile { it.key in setOf("on", "the", "this", "that") }
+        // "play the first video", "open second one", "the last result"
+        if (rest.isNotEmpty() && (verb == 1 || rest.size == w.size - 1)) {
+            val n = ORDINALS[rest[0].key]
+            val noun = rest.drop(1).map { it.key }
+            if (n != null && noun.all { it in ITEM_WORDS } && (noun.isNotEmpty() || verb == 1)) return TapNth(n)
+        }
+        if (k[0] in setOf("tap", "click", "press", "touch", "select", "choose", "hit", "nokku") && rest.isNotEmpty()) {
+            val label = if (rest.size > 1 && rest.last().key in setOf("button", "icon", "option", "tab", "link", "key")) rest.dropLast(1) else rest
+            return Tap(label.said())
+        }
+        if (k.size <= 4 && k[0] in setOf("like", "subscribe", "dislike", "share") && k.drop(1).all { it in ITEM_WORDS || it in setOf("this", "the", "it", "to", "channel") }) return Tap(w[0].raw.trim('.', ','))
         return null
     }
 
@@ -165,7 +284,14 @@ class Parser(private val nameLength: (List<String>) -> Int = { 1 }) {
         val body = rest.dropWhile { it.key == "for" }
         if (body.isEmpty()) return null
         if (first == "google" && body.size <= 2 && body[0].key in setOf("ai", "maps", "pay", "photos", "drive", "lens", "chrome", "meet", "news")) return Open("Google " + body.said())
-        val (q, app) = tail(body)
+        val (words, app) = tail(body)
+        // "search a video on youtube about cooking"
+        val on = words.indexOfFirst { it.key in setOf("on", "in") }
+        if (app == null && on >= 1 && on + 2 < words.size && words[on + 1].key == "youtube") {
+            return Search(words.drop(on + 2).dropWhile { it.key in setOf("about", "for", "of", "called") }.ifEmpty { words.take(on) }.said(), "YouTube")
+        }
+        val q = if (words.any { it.key in VIDEO_WORDS }) clean(words) else words
+        if (app == null && words.any { it.key in setOf("video", "videos") }) return Search(q.said(), "YouTube")
         return Search(q.said(), app.takeUnless { it.equals("google", true) || it.equals("web", true) })
     }
 
@@ -346,6 +472,29 @@ class Parser(private val nameLength: (List<String>) -> Int = { 1 }) {
             (1..minOf(3, words.size)).map { n -> n to score(words.take(n).joinToString(" ")) }
                 .maxWithOrNull(compareBy<Pair<Int, Double>> { it.second }.thenBy { it.first })?.takeIf { it.second >= sure }?.first ?: 0
 
+        private val KEYS = mapOf(
+            Key.BACK to setOf("go back", "back", "press back", "previous screen", "venakki", "venakki vellu"),
+            Key.HOME to setOf("go home", "home", "go to home", "home screen", "go to home screen", "go to the home screen", "press home"),
+            Key.RECENTS to setOf("recent apps", "show recent apps", "open recent apps", "recents", "app switcher"),
+            Key.NOTIFICATIONS to setOf("notifications", "show notifications", "open notifications", "show my notifications"),
+            Key.QUICK_SETTINGS to setOf("quick settings", "open quick settings", "show quick settings"),
+            Key.SCREENSHOT to setOf("take a screenshot", "take screenshot", "screenshot"),
+            Key.LOCK to setOf("lock the phone", "lock phone", "lock my phone", "lock screen now"),
+        )
+        private val MEDIA = mapOf(
+            MediaKey.PAUSE to setOf("pause", "pause it", "pause the video", "pause video", "pause the song", "pause music", "pause the music", "stop the music", "stop the video", "stop the song", "stop music"),
+            MediaKey.PLAY to setOf("resume", "play", "resume the video", "resume video", "resume music", "continue playing", "unpause"),
+            MediaKey.NEXT to setOf("next song", "next video", "next track", "play next song", "play the next song", "play next video", "play next", "skip this song", "skip"),
+            MediaKey.PREVIOUS to setOf("previous song", "previous video", "previous track", "play previous song", "last song"),
+        )
+        private val ORDINALS = mapOf("first" to 1, "1st" to 1, "second" to 2, "2nd" to 2, "third" to 3, "3rd" to 3, "fourth" to 4, "4th" to 4, "fifth" to 5, "5th" to 5, "last" to -1, "modati" to 1, "rendo" to 2)
+        private val ITEM_WORDS = setOf("video", "videos", "one", "result", "item", "song", "link", "post", "option", "chat", "message", "product", "photo", "in", "the", "list")
+        private val VIDEO_WORDS = setOf("video", "videos", "song", "songs", "movie", "movies", "trailer", "trailers", "highlights", "clips")
+        private val OPENERS = setOf("open", "launch", "start", "go", "goto")
+        /** "YouTube open chesi ...": having opened YouTube, ... */
+        private val TE_JOINERS = setOf("chesi", "cheysi", "chesi,")
+        private val STEP_VERBS = OPENERS + setOf("search", "find", "play", "watch", "tap", "click", "press", "touch", "select", "choose", "scroll", "swipe", "type", "enter", "like",
+            "subscribe", "share", "pause", "resume", "mute", "call", "send", "message", "text", "whatsapp", "take", "set", "show")
         val CANCEL = setOf("cancel", "stop", "never mind", "nevermind", "exit", "close", "no", "vaddu", "vadhu", "odhu", "leave it", "cancel it")
         private val POLITE = listOf("please", "hey plume", "ok plume", "okay plume", "hello plume", "can you", "could you", "can you please", "could you please",
             "will you", "i want to", "i want you to", "i need to", "just", "so", "um", "uh", "hey", "ok", "okay", "and", "kindly", "konchem", "koncham")
@@ -354,7 +503,8 @@ class Parser(private val nameLength: (List<String>) -> Int = { 1 }) {
         private val JOINERS = setOf("saying", "that", "says", "telling", "say", "stating")
         val BROWSERS = setOf("chrome", "google chrome", "firefox", "brave", "edge", "microsoft edge", "opera", "samsung internet", "duckduckgo", "krome", "krom")
         val SEARCHABLE_APPS = setOf("youtube", "you tube", "yt", "google", "web", "the web", "internet", "spotify", "youtube music", "yt music", "amazon music", "jiosaavn",
-            "jio saavn", "saavn", "gaana", "wynk", "apple music", "amazon", "flipkart", "play store", "google play", "playstore", "maps", "google maps", "chrome", "netflix", "hotstar")
+            "jio saavn", "saavn", "gaana", "wynk", "apple music", "amazon", "flipkart", "play store", "google play", "playstore", "maps", "google maps", "chrome", "netflix", "hotstar",
+            "swiggy", "zomato", "instagram", "facebook", "blinkit", "zepto", "myntra", "meesho", "telegram", "whatsapp", "linkedin", "gmail", "settings", "google photos", "photos")
         private val TLDS = setOf("com", "in", "org", "net", "co", "io", "ai", "gov", "tv", "app", "dev", "info", "edu", "me")
         private val TORCH = listOf("torch", "flashlight", "flash light", "tarch")
         private val TE_OPEN = setOf("teruvu", "teravandi", "teru", "terichi", "tiyyi", "teyi", "teyyi", "chupinchu", "chupinchandi", "chupi")

@@ -43,6 +43,7 @@ import com.sappa.plume.agent.act.Actions
 import com.sappa.plume.agent.act.Apps
 import com.sappa.plume.agent.assistant.AgentInteractionService
 import com.sappa.plume.agent.assistant.WakeService
+import com.sappa.plume.agent.control.ControlService
 import com.sappa.plume.agent.core.App
 import com.sappa.plume.agent.core.Place
 import com.sappa.plume.agent.core.Target
@@ -58,7 +59,7 @@ import kotlinx.coroutines.withContext
 
 /** Setup, settings, "my words", places inside apps and the command log. */
 class HomeActivity : ComponentActivity() {
-    enum class Page(val title: String) { HOME("Plume Agent"), WAKE("Wake phrase"), SPEECH("Speech"), WORDS("My words"), PLACES("Places inside apps"), LOG("Command log"), HELP("What you can say") }
+    enum class Page(val title: String) { HOME("Plume Agent"), CONTROL("Act inside apps"), WAKE("Wake phrase"), SPEECH("Speech"), WORDS("My words"), PLACES("Places inside apps"), LOG("Command log"), HELP("What you can say") }
 
     /** Goes up whenever permissions or the assistant setting may have changed. */
     private var fresh by mutableIntStateOf(0)
@@ -111,6 +112,7 @@ class HomeActivity : ComponentActivity() {
                     when (page) {
                         Page.HOME -> home()
                         Page.WAKE -> item { WakePage() }
+                        Page.CONTROL -> item { ControlPage() }
                         Page.SPEECH -> item { SpeechPage() }
                         Page.WORDS -> item { WordsPage() }
                         Page.PLACES -> places(places, query) { query = it }
@@ -143,6 +145,7 @@ class HomeActivity : ComponentActivity() {
                 Step("SMS (optional)", "Always asks before sending. If this is greyed out: phone Settings, Apps, Plume Agent, three dots, Allow restricted settings", has(Manifest.permission.SEND_SMS)) { ask.launch(arrayOf(Manifest.permission.SEND_SMS)) }
                 Step("Default digital assistant", "Needed for the wake phrase and for places inside apps. Replaces Gemini or Google Assistant on the power button; you can switch back any time",
                     AgentInteractionService.isAssistant(this@HomeActivity)) { chooseAssistant() }
+                Step("Act inside apps", "To search, tap, type and scroll in other apps when you ask", ControlService.on) { page = Page.CONTROL }
             }
         }
         item {
@@ -162,8 +165,31 @@ class HomeActivity : ComponentActivity() {
         }
         item {
             Card("Private by design") {
-                Small("This app has no internet permission, so it can't send your voice, contacts or commands anywhere. It can't see other apps' screens or tap inside them, so amounts and PINs in payment apps are always yours to enter. Websites and apps it opens use the internet as usual.")
+                Small("This app has no internet permission, so it can't send your voice, contacts or commands anywhere. \"Act inside apps\" is off until you turn it on, and even then it stays out of payment and bank apps, so amounts and PINs are always yours to enter. Websites and apps it opens use the internet as usual.")
             }
+        }
+    }
+
+    // ---- Act inside apps ----
+
+    @Composable
+    private fun ControlPage() = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        fresh
+        Card(if (ControlService.on) "On" else "Turn it on") {
+            if (ControlService.on) Small("Try \"play Butta Bomma on YouTube\", then \"pause\" or \"scroll down\".")
+            else {
+                Text("1. Tap the button below")
+                Text("2. Choose Plume Agent, under Downloaded or Installed apps")
+                Text("3. Turn on \"Use Plume Agent\" and allow")
+                Small("If it is greyed out or says \"Restricted setting\": open App info below, tap the three dots at the top, choose \"Allow restricted settings\", then try again.")
+            }
+            Button({ startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Open accessibility settings") }
+            if (!ControlService.on) OutlinedButton({ appInfo() }) { Text("App info") }
+        }
+        Card("What it can see and do") {
+            Small("It can read the screen and tap, type and scroll. It does so only while carrying out a command, keeps nothing it reads, and can't send it anywhere because the app has no internet permission.")
+            Small("It leaves payment, bank and password apps alone, and stops at any screen that asks for a PIN, password or code. It asks you before buttons such as Send, Buy or Delete.")
+            Small("Some bank apps refuse to open while any app has this access. If yours does, turn this off while you use it.")
         }
     }
 
@@ -330,8 +356,9 @@ class HomeActivity : ComponentActivity() {
             "Open anything" to listOf("Open PhonePe scanner", "Open Cricbuzz website in Chrome", "Open Google AI mode", "Go to settings", "Open Wi-Fi settings", "Open eenadu dot net", "Swiggy open cheyyi"),
             "Call" to listOf("Call Amma", "Call Ravi Kumar", "Ravi ki call cheyyi", "రవికి కాల్ చెయ్యి"),
             "SMS (asks before sending)" to listOf("Send a message to Ravi saying I will be late", "Ravi ki vastunna ani message pampu"),
-            "WhatsApp (you press Send)" to listOf("WhatsApp Suresh are you coming today", "Send a WhatsApp message to Amma saying I reached home"),
+            "WhatsApp (asks before sending)" to listOf("WhatsApp Suresh are you coming today", "Send a WhatsApp message to Amma saying I reached home"),
             "YouTube and search" to listOf("Play Butta Bomma on YouTube", "Search Amazon for running shoes", "Search for weather in Hyderabad"),
+            "Inside apps" to listOf("Open YouTube, search for cricket highlights and play the first video", "Search Swiggy for biryani", "Play the second one", "Tap Subscribe", "Scroll down", "Pause", "Go back", "Type I am on my way"),
             "Small jobs" to listOf("Set a timer for ten minutes", "Set an alarm for 6:30 am", "Turn on the flashlight", "Navigate to Hyderabad airport"),
         )
     }

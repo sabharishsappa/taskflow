@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.provider.AlarmClock
@@ -18,9 +19,11 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.telephony.PhoneNumberUtils
 import android.telephony.SmsManager
+import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import com.sappa.plume.agent.core.App
 import com.sappa.plume.agent.core.Command
+import com.sappa.plume.agent.core.MediaKey
 import com.sappa.plume.agent.core.OpenResolver
 import com.sappa.plume.agent.core.Target
 import com.sappa.plume.agent.core.Text
@@ -104,9 +107,12 @@ class Actions(private val context: Context, private val apps: Apps) {
 
     /** A website was asked for, so open the browser even when an app would claim the link. */
     private fun browserIntent(url: String): Intent {
+        return view(url).apply { browserPackage()?.let { setPackage(it) } }
+    }
+
+    private fun browserPackage(): String? {
         val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE)
-        val pkg = context.packageManager.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
-        return view(url).apply { if (pkg != null && pkg != "android") setPackage(pkg) }
+        return context.packageManager.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName?.takeIf { it != "android" }
     }
 
     fun link(uri: String): Result = ok(apps.start(view(uri)), "Opened $uri", "No app on this phone opens $uri")
@@ -150,7 +156,45 @@ class Actions(private val context: Context, private val apps: Apps) {
         return if (apps.start(i)) Result(true, "Asked ${found.label} to play \"${c.query}\"") else search(Command.Search(c.query, app))
     }
 
+    /** Package of an app that takes a search directly, so its screen doesn't have to be used. */
+    fun directSearch(app: String): String? {
+        val name = Text.norm(app).replace(" ", "")
+        return when {
+            name == "yt" || Text.similarity(app, "youtube") > 0.8 -> YOUTUBE
+            "play" in name && "store" in name || name == "googleplay" -> "com.android.vending"
+            "map" in name -> "com.google.android.apps.maps"
+            name == "spotify" -> "com.spotify.music"
+            name in setOf("google", "web", "theweb", "internet") -> browserPackage()
+            name in setOf("chrome", "firefox", "brave", "edge", "opera") -> BROWSERS[name]?.firstOrNull { apps.installed(it) }
+            else -> null
+        }?.takeIf { apps.installed(it) }
+    }
+
+    /** With one of these in front, "search for X" means a web search. */
+    fun notSearchable(): Set<String> {
+        val home = context.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        return BROWSERS.values.flatten().toSet() + setOfNotNull(home, browserPackage(), "com.android.systemui", "com.google.android.googlequicksearchbox")
+    }
+
     // ---- Small things ----
+
+    fun media(k: MediaKey): Result {
+        val am = context.getSystemService(AudioManager::class.java)
+        val code = when (k) {
+            MediaKey.PLAY -> KeyEvent.KEYCODE_MEDIA_PLAY; MediaKey.PAUSE -> KeyEvent.KEYCODE_MEDIA_PAUSE
+            MediaKey.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT; MediaKey.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+        }
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        return Result(true, when (k) { MediaKey.PLAY -> "Playing"; MediaKey.PAUSE -> "Paused"; MediaKey.NEXT -> "Next"; MediaKey.PREVIOUS -> "Previous" })
+    }
+
+    fun volume(by: Int): Result {
+        val am = context.getSystemService(AudioManager::class.java)
+        if (by == 0) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI)
+        else repeat(2) { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (by > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI) }
+        return Result(true, if (by == 0) "Muted" else if (by > 0) "Volume up" else "Volume down")
+    }
 
     fun navigate(place: String): Result = ok(apps.start(view("google.navigation:q=" + enc(place))) || apps.start(view("geo:0,0?q=" + enc(place))), "Opened directions to $place", "No maps app found")
 
@@ -169,7 +213,7 @@ class Actions(private val context: Context, private val apps: Apps) {
     } catch (e: Exception) { Result(false, "The torch is in use by the camera") }
 
     companion object {
-        private const val YOUTUBE = "com.google.android.youtube"
+        const val YOUTUBE = "com.google.android.youtube"
         private val BROWSERS = mapOf(
             "chrome" to listOf("com.android.chrome", "com.chrome.beta"), "google chrome" to listOf("com.android.chrome"),
             "firefox" to listOf("org.mozilla.firefox", "org.mozilla.firefox_beta"), "brave" to listOf("com.brave.browser"),

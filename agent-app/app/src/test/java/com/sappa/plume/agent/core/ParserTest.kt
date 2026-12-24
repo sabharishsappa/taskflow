@@ -74,6 +74,42 @@ class ParserTest {
         "what is the meaning of life" to Unknown("what is the meaning of life"),
     )
 
+    @Test fun youtubeInManyWords() {
+        val want = Search("cricket highlights", "YouTube")
+        for (s in listOf("open YouTube and search for cricket highlights", "open YouTube search for cricket highlights", "Open YouTube, search cricket highlights",
+            "Open YouTube. Search for cricket highlights.", "go to YouTube and search for cricket highlights", "open YouTube and look for cricket highlights", "open YouTube and find cricket highlights",
+            "YouTube search cricket highlights", "in YouTube search cricket highlights", "search on YouTube for cricket highlights", "search a video on YouTube about cricket highlights",
+            "open YouTube and type cricket highlights", "show me cricket highlights", "YouTube cricket highlights", "YouTube open chesi cricket highlights search cheyyi")) assertEquals(s, want, parser.parse(s))
+        val play = Play("Butta Bomma", "YouTube")
+        for (s in listOf("open YouTube and play Butta Bomma", "open YouTube play Butta Bomma", "on YouTube play Butta Bomma", "watch Butta Bomma on YouTube", "open Butta Bomma in YouTube",
+            "play the video of Butta Bomma from YouTube", "YouTube open chesi Butta Bomma play cheyyi")) assertEquals(s, play, parser.parse(s))
+    }
+
+    @Test fun insideApps() = check(
+        "tap on subscribe" to Tap("subscribe"),
+        "click the send button" to Tap("send"),
+        "play the second video" to TapNth(2),
+        "open the last one" to TapNth(-1),
+        "type hello and see you" to TypeText("hello and see you"),
+        "scroll down" to Scroll(Direction.DOWN),
+        "scroll to the top" to Scroll(Direction.TOP),
+        "go back" to Press(Key.BACK),
+        "take a screenshot" to Press(Key.SCREENSHOT),
+        "pause the video" to Media(MediaKey.PAUSE),
+        "play" to Media(MediaKey.PLAY),
+        "increase the volume" to Volume(1),
+        "search biryani in Swiggy" to Search("biryani", "Swiggy"),
+        "open YouTube, search for Butta Bomma and play the first video" to Steps(listOf(Search("Butta Bomma", "YouTube"), TapNth(1))),
+        "open settings and tap bluetooth" to Steps(listOf(Open("settings"), Tap("bluetooth"))),
+    )
+
+    @Test fun sentencesThatOnlyLookLikeSteps() = check(
+        "send a message to Ravi saying open the door and call me" to Message("Ravi", "open the door and call me", false),
+        "play rock and roll songs" to Play("rock and roll songs", null),
+        "search for salt and pepper recipe" to Search("salt and pepper recipe", null),
+        "open camera" to Open("camera"),
+    )
+
     @Test fun telugu() = check(
         "Ravi ki call cheyyi" to Call("Ravi"),
         "రవి కి కాల్ చెయ్యి" to Call("రవి"),

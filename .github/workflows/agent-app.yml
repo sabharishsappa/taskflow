@@ -81,7 +81,8 @@ jobs:
             agent-app/plume-agent-x86_64.apk
 
       - name: Publish "agent-latest" release
-        if: github.event_name == 'push'
+        # People install from this link, so only builds that passed the emulator test go there.
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: agent-latest
@@ -91,10 +92,14 @@ jobs:
           body: Plume Agent APK built from the plume-agent branch.
           files: agent-app/plume-agent.apk
 
-  # Installs the APK on an Android emulator and captures screenshots (see agent-app/ci/ui_test.sh).
+  # Installs the APK on an Android emulator and captures screenshots (see agent-app/ci/*_test.sh).
   ui-test:
     needs: build
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [ui, inside]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -114,10 +119,10 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash agent-app/ci/ui_test.sh /tmp/apk/plume-agent-x86_64.apk /tmp/shots
+          script: bash agent-app/ci/${{ matrix.suite }}_test.sh /tmp/apk/plume-agent-x86_64.apk /tmp/shots
       - name: Zip screenshots
         if: always()
-        run: cd /tmp/shots && zip -qr /tmp/agent-screenshots.zip .
+        run: cd /tmp/shots && zip -qr /tmp/agent-screenshots-${{ matrix.suite }}.zip .
       - name: Publish screenshots
         if: always()
         uses: softprops/action-gh-release@v2
@@ -126,4 +131,4 @@ jobs:
           name: Plume Agent emulator screenshots
           prerelease: true
           make_latest: false
-          files: /tmp/agent-screenshots.zip
+          files: /tmp/agent-screenshots-${{ matrix.suite }}.zip
