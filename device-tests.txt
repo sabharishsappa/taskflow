@@ -1,0 +1,10 @@
+
+com.sappa.annals.JournalFlowsTest:....
+com.sappa.annals.VaultFlowsTest:....
+com.sappa.annals.WebAccessTest:..
+
+Time: 55.763
+
+OK (10 tests)
+
+
