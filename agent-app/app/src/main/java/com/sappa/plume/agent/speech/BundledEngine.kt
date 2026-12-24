@@ -141,7 +141,7 @@ class BundledEngine(private val context: Context, names: List<String> = emptyLis
         if (!holdingAccent) { holdingAccent = true; accentUsers++ }
         accent?.let { return it }
         val m = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
-        if (m.totalMem < 2_800_000_000L || m.lowMemory) return null
+        if (m.totalMem < 2_800_000_000L || m.lowMemory) { Log.i(TAG, "asr: too little memory for the second hearing"); return null }
         return OfflineRecognizer(context.applicationContext.assets, OfflineRecognizerConfig(
             featConfig = FeatureConfig(sampleRate = RATE, featureDim = 80),
             modelConfig = OfflineModelConfig(nemo = OfflineNemoEncDecCtcModelConfig("asr/accent.onnx"), tokens = "asr/accent-tokens.txt", numThreads = 2),

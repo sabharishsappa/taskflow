@@ -123,7 +123,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           cores: 4
-          ram-size: ${{ matrix.ram || '2048M' }}
+          ram-size: ${{ matrix.ram || '4096M' }}
           disk-size: ${{ matrix.disk || '6G' }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
