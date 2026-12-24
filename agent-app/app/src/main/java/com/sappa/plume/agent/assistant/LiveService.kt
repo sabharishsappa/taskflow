@@ -142,10 +142,11 @@ class LiveService : Service() {
     private val ear = object : SpeechEngine.Listener {
         override fun onLevel(level: Float) { control?.micLevel(level) }
         override fun onPartial(text: String) { if (!audio.isMusicActive && control?.asking != true) control?.say(text) }
-        override fun onFinal(text: String) {
+        override fun onFinal(text: String) = onHeard(listOf(text))
+        override fun onHeard(texts: List<String>) {
             failures = 0
             Log.i(TAG, "live: heard a sentence")
-            heard(text)
+            heard(texts)
             again()
         }
         override fun onError(problem: Problem) {
@@ -165,21 +166,24 @@ class LiveService : Service() {
 
     // ---- Acting ----
 
-    private fun heard(text: String) {
+    /** [texts] are different hearings of one sentence. */
+    private fun heard(texts: List<String>) {
         val c = control ?: return stopSelf()
-        val t = Text.norm(text)
+        val said = texts.map { Text.norm(it) }
         val music = audio.isMusicActive
-        if (t in LiveFilter.END) { c.say("Stopped listening"); stopSelf(); return }
+        if (said.any { it in LiveFilter.END }) { c.say("Stopped listening"); stopSelf(); return }
         if (c.asking) {
-            if (t in Parser.CANCEL) c.answer(false) else if (Store.voiceConfirm && !music && t in LiveFilter.YES) c.answer(true)
+            if (said.any { it in Parser.CANCEL }) c.answer(false) else if (Store.voiceConfirm && !music && said.any { it in LiveFilter.YES }) c.answer(true)
             return
         }
-        if (t in Parser.CANCEL) {
+        if (said.any { it in Parser.CANCEL }) {
             if (c.working || queue.isNotEmpty()) { queue.clear(); c.stop(); c.say("Stopped") }
-            else if (t == "stop" && music) add(text, Command.Media(MediaKey.PAUSE))
+            else if ("stop" in said && music) add("Stop", Command.Media(MediaKey.PAUSE))
             return
         }
         scope.launch {
+            val text = withContext(Dispatchers.IO) { Meaning(apps, people.await()).best(texts) }
+            if (texts.size > 1) Log.i(TAG, "live: took hearing ${texts.indexOf(text) + 1} of ${texts.size}")
             val whole = Meaning.myWord(text)
             val command = withContext(Dispatchers.IO) {
                 val m = Meaning(apps, people.await()).parse(whole ?: text)

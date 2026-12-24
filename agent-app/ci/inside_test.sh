@@ -96,6 +96,9 @@ speak chatter 8; shot 64_live_chatter
 speak go_back 5
 speak open_site 9; shot 65_live_site
 speak go_home 5
+speak accent_wifi 9; shot 65_accent_wifi
+speak accent_site 9; shot 65_accent_site
+speak go_home 5
 load "live, after commands"
 speak call 7; shot 66_live_call; adb shell input keyevent BACK; sleep 4; shot 67_live_again
 speak open_settings 7
@@ -103,7 +106,7 @@ tapmic; sleep 3; shot 68_stopped; note "after the second tap: $(adb shell dumpsy
 speak go_home 6
 load "after live"
 tapmic; sleep 5; speak stop_listening 6; note "after \"stop listening\": $(adb shell dumpsys activity services $PKG | grep -c LiveService) live services"
-adb logcat -d -v time -s PlumeAgent | grep -E "live:|RESULT|step " | sed 's/.*[0-9] \([0-9:.]*\) ./    \1 /' | tee -a "$R"
+adb logcat -d -v time -s PlumeAgent | grep -E "live:|asr:|RESULT|step " | sed 's/.*[0-9] \([0-9:.]*\) ./    \1 /' | tee -a "$R"
 # Holding it opens the sheet.
 set -- $(mic); adb shell input swipe $((($1 + $3) / 2)) $((($2 + $4) / 2)) $((($1 + $3) / 2)) $((($2 + $4) / 2)) 1200; sleep 2; shot 69_held; note "held -> $(top)"; adb shell input keyevent BACK; sleep 2
 set -- $(mic); adb shell input swipe $((($1 + $3) / 2)) $((($2 + $4) / 2)) 200 700 600; sleep 1; note "dragged from $* to: $(mic)"; shot 63_mic_dragged

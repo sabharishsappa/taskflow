@@ -7,5 +7,6 @@ app/libs/
 # Speech models, fetched by ci/fetch_models.sh
 app/src/main/assets/asr/*.onnx
 app/src/main/assets/asr/tokens.txt
+app/src/main/assets/asr/accent-tokens.txt
 app/src/main/assets/wake/*.onnx
 app/src/main/assets/wake/tokens.txt

@@ -9,6 +9,8 @@ interface SpeechEngine {
         fun onPartial(text: String) {}
         /** Called once per [start], unless it was cancelled or [onError] was called. */
         fun onFinal(text: String)
+        /** Like [onFinal], with every hearing of the sentence when there is more than one, the likeliest first. */
+        fun onHeard(texts: List<String>) = onFinal(texts.first())
         fun onError(problem: Problem)
     }
 

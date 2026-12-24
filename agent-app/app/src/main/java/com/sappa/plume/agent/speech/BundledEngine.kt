@@ -1,6 +1,7 @@
 package com.sappa.plume.agent.speech
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -8,6 +9,7 @@ import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.k2fsa.sherpa.onnx.EndpointConfig
 import com.k2fsa.sherpa.onnx.EndpointRule
@@ -17,6 +19,11 @@ import com.k2fsa.sherpa.onnx.OnlineRecognizer
 import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OnlineStream
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.sappa.plume.agent.core.Hearing
 import com.sappa.plume.agent.speech.SpeechEngine.Problem
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -35,6 +42,7 @@ class BundledEngine(private val context: Context, names: List<String> = emptyLis
     private val main = Handler(Looper.getMainLooper())
     private val hotwords = hotwords(names)
     private var holding = false
+    private var holdingAccent = false
     private var worker: Thread? = null
     @Volatile private var generation = 0
     @Volatile private var recording = false
@@ -76,15 +84,22 @@ class BundledEngine(private val context: Context, names: List<String> = emptyLis
                 if (continuous) {
                     // Loaded right away, so that the first command isn't slower than the rest.
                     synchronized(lock) { if (!released) load() }
+                    synchronized(accentLock) { if (!released) loadAccent() }
                     while (wanted() && !released) {
                         val first = awaitVoice(audio, ears, wanted) { post { onLevel(it) } } ?: break
                         val text = synchronized(lock) { if (released) null else transcribe(load(), audio, ears, first, wanted, {}, { post { onPartial(it) } }, { post { onLevel(it) } }) } ?: break
-                        if (text.isNotEmpty()) post { onFinal(text) }
+                        val texts = again(text)
+                        if (texts.isNotEmpty()) post { onHeard(texts) }
                     }
                     return@thread
                 }
+                // Ready by the time the sentence ends.
+                thread(name = "agent-asr-load") { synchronized(lock) { if (!released) load() }; synchronized(accentLock) { if (!released) loadAccent() } }
                 val text = synchronized(lock) { if (released) null else transcribe(load(), audio, ears, emptyList(), wanted, { recording = false }, { post { onPartial(it) } }, { post { onLevel(it) } }) }
-                if (text != null) if (text.isEmpty()) post { onError(Problem.NOTHING_HEARD) } else post { onFinal(text) }
+                if (text != null) {
+                    val texts = again(text)
+                    if (texts.isEmpty()) post { onError(Problem.NOTHING_HEARD) } else post { onHeard(texts) }
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Recognition failed", e)
                 post { onError(Problem.FAILED) }
@@ -93,6 +108,44 @@ class BundledEngine(private val context: Context, names: List<String> = emptyLis
                 mic.join()
             }
         }
+    }
+
+    /** What was said last, for the second hearing. Used by the listening thread only. */
+    private val sentence = ArrayList<FloatArray>()
+
+    /** Hears the sentence once more with the model that is better with accents. Its result comes first. */
+    private fun again(first: String): List<String> {
+        val mine = listOf(first).filter { it.isNotEmpty() }
+        if (Hearing.plain(first)) return mine
+        val from = SystemClock.elapsedRealtime()
+        val samples = FloatArray(sentence.sumOf { it.size })
+        var at = 0
+        for (c in sentence) { c.copyInto(samples, at); at += c.size }
+        // Quiet speech is made as loud as the model is used to.
+        val peak = samples.maxOfOrNull { kotlin.math.abs(it) } ?: return mine
+        if (peak < 0.002f) return mine
+        val gain = (0.5f / peak).coerceIn(1f, 20f)
+        for (i in samples.indices) samples[i] *= gain
+        val second = synchronized(accentLock) {
+            if (released) return mine
+            val r = loadAccent() ?: return mine
+            val s = r.createStream()
+            try { s.acceptWaveform(samples, RATE); r.decode(s); clean(r.getResult(s).text) } finally { s.release() }
+        }
+        Log.i(TAG, "asr: second hearing of ${samples.size / RATE} s took ${SystemClock.elapsedRealtime() - from} ms")
+        return (listOf(second) + mine).filter { it.isNotEmpty() }.distinct()
+    }
+
+    /** Null on phones short of memory, which make do with the first model. Call with [accentLock] held. */
+    private fun loadAccent(): OfflineRecognizer? {
+        if (!holdingAccent) { holdingAccent = true; accentUsers++ }
+        accent?.let { return it }
+        val m = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
+        if (m.totalMem < 2_800_000_000L || m.lowMemory) return null
+        return OfflineRecognizer(context.applicationContext.assets, OfflineRecognizerConfig(
+            featConfig = FeatureConfig(sampleRate = RATE, featureDim = 80),
+            modelConfig = OfflineModelConfig(nemo = OfflineNemoEncDecCtcModelConfig("asr/accent.onnx"), tokens = "asr/accent-tokens.txt", numThreads = 2),
+        )).also { accent = it }
     }
 
     /** Call with [lock] held. */
@@ -132,7 +185,8 @@ class BundledEngine(private val context: Context, names: List<String> = emptyLis
             var last = ""
             var quiet = 0
             var total = 0
-            for (c in first) stream.acceptWaveform(c, RATE)
+            sentence.clear()
+            for (c in first) { stream.acceptWaveform(c, RATE); sentence += c }
             while (true) {
                 if (!wanted()) return null
                 val chunk = audio.poll(200, TimeUnit.MILLISECONDS) ?: continue
@@ -142,6 +196,7 @@ class BundledEngine(private val context: Context, names: List<String> = emptyLis
                 total += chunk.size
                 onLevel(minOf(1f, level * 7f))
                 stream.acceptWaveform(chunk, RATE)
+                sentence += chunk
                 // Catch up first when audio queued while the model was loading.
                 if (audio.size > 3) continue
                 while (r.isReady(stream)) r.decode(stream)
@@ -166,7 +221,10 @@ class BundledEngine(private val context: Context, names: List<String> = emptyLis
         cancel()
         released = true
         // Freeing waits for the last decode step, so not on the main thread.
-        thread(name = "agent-asr-free") { synchronized(lock) { if (holding) { holding = false; if (--users == 0) { shared?.release(); shared = null } } } }
+        thread(name = "agent-asr-free") {
+            synchronized(accentLock) { if (holdingAccent) { holdingAccent = false; if (--accentUsers == 0) { accent?.release(); accent = null } } }
+            synchronized(lock) { if (holding) { holding = false; if (--users == 0) { shared?.release(); shared = null } } }
+        }
     }
 
     companion object {
@@ -178,6 +236,9 @@ class BundledEngine(private val context: Context, names: List<String> = emptyLis
         private val lock = Any()
         private var shared: OnlineRecognizer? = null
         private var users = 0
+        private val accentLock = Any()
+        private var accent: OfflineRecognizer? = null
+        private var accentUsers = 0
 
         fun create(context: Context) = OnlineRecognizer(context.assets, OnlineRecognizerConfig(
             featConfig = FeatureConfig(sampleRate = RATE, featureDim = 80),

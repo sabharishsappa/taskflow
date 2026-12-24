@@ -73,7 +73,13 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
         record(object : SpeechEngine.Listener {
             override fun onLevel(level: Float) { this@Agent.level = level }
             override fun onPartial(text: String) { heard = text }
-            override fun onFinal(text: String) { micOff(); submit(text) }
+            override fun onFinal(text: String) = onHeard(listOf(text))
+            override fun onHeard(texts: List<String>) {
+                micOff()
+                // Dictated words are taken as they are.
+                if (answer != null || texts.size < 2) { submit(texts.first()); return }
+                scope.launch { val people = contacts.await(); submit(withContext(Dispatchers.IO) { Meaning(apps, people).best(texts) }) }
+            }
             override fun onError(problem: Problem) {
                 micOff()
                 if (problem == Problem.LANGUAGE_MISSING) { Engines.markMissing(Store.language); swapEngine(); listen(prompt, hint, then); return }
@@ -279,13 +285,14 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
     /** Only a plain "yes" or "cancel" counts here. Anything else is ignored and the card stays. */
     private fun listenForYes(tries: Int = 2): Unit = record(object : SpeechEngine.Listener {
         override fun onLevel(level: Float) { this@Agent.level = level }
-        override fun onFinal(text: String) {
+        override fun onFinal(text: String) = onHeard(listOf(text))
+        override fun onHeard(texts: List<String>) {
             micOff()
             val c = state as? State.Confirm ?: return
-            val t = Text.norm(text)
+            val said = texts.map { Text.norm(it) }
             when {
-                t in Parser.CANCEL -> finish("Cancelled", true)
-                t in YES || (c.kind == Kind.CALL && t in YES_CALL) || (c.kind != Kind.CALL && t in YES_SEND) -> go()
+                said.any { it in Parser.CANCEL } -> finish("Cancelled", true)
+                said.any { t -> t in YES || (c.kind == Kind.CALL && t in YES_CALL) || (c.kind != Kind.CALL && t in YES_SEND) } -> go()
                 tries > 1 -> listenForYes(tries - 1)
             }
         }

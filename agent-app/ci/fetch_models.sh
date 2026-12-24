@@ -11,6 +11,11 @@ curl -fsSL --retry 3 -o app/libs/sherpa-onnx.aar "$BASE/v2.0.3/sherpa-onnx-2.0.3
 # Speech recogniser (English), used when the phone has no on-device recogniser of its own.
 curl -fsSL --retry 3 "$BASE/asr-models/$ASR.tar.bz2" | tar xj -C "$TMP"
 cp "$TMP/$ASR"/{encoder,decoder,joiner}.onnx "$TMP/$ASR/tokens.txt" app/src/main/assets/asr/
+# Second recogniser (English), better with Indian accents: hears each sentence again once it has ended.
+ACCENT=sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8
+curl -fsSL --retry 3 "$BASE/asr-models/$ACCENT.tar.bz2" | tar xj -C "$TMP"
+cp "$TMP/$ACCENT/model.int8.onnx" app/src/main/assets/asr/accent.onnx
+cp "$TMP/$ACCENT/tokens.txt" app/src/main/assets/asr/accent-tokens.txt
 # Wake phrase detector.
 curl -fsSL --retry 3 "$BASE/kws-models/$KWS.tar.bz2" | tar xj -C "$TMP"
 P=epoch-12-avg-2-chunk-16-left-64

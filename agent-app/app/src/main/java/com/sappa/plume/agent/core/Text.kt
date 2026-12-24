@@ -60,7 +60,7 @@ object Text {
         var t = norm(s).replace(" ", "")
         for ((a, b) in listOf("tch" to "C", "ch" to "C", "ph" to "f", "gh" to "g", "kh" to "k", "bh" to "b", "dh" to "d", "th" to "t",
             "sh" to "s", "jh" to "j", "ck" to "k", "qu" to "kv", "x" to "ks", "ce" to "se", "ci" to "si", "cy" to "sy", "c" to "k", "q" to "k",
-            "z" to "s", "w" to "v")) t = t.replace(a, b)
+            "z" to "s", "w" to "v", "b" to "v")) t = t.replace(a, b)
         val out = StringBuilder()
         for ((i, c) in t.withIndex()) {
             val vowel = c in "aeiou"

@@ -1,6 +1,8 @@
 package com.sappa.plume.agent.act
 
 import com.sappa.plume.agent.core.Command
+import com.sappa.plume.agent.core.Hearing
+import com.sappa.plume.agent.core.OpenResolver
 import com.sappa.plume.agent.core.Parser
 import com.sappa.plume.agent.core.Text
 import com.sappa.plume.agent.data.Store
@@ -12,6 +14,13 @@ class Meaning(private val apps: Apps, private val people: List<Contact>) {
 
     private fun nameLength(words: List<String>): Int = Parser.nameLength(words, Contacts.SURE) { name ->
         if (myWord(name) != null) 1.0 else Contacts.find(name, people).firstOrNull()?.score ?: 0.0
+    }
+
+    /** The one of [texts], different hearings of one sentence, that makes most sense here. */
+    fun best(texts: List<String>): String {
+        if (texts.size < 2) return texts.firstOrNull().orEmpty()
+        texts.firstOrNull { myWord(it) != null }?.let { return it }
+        return Hearing(::parse, { who -> if (myWord(who) != null) 1.0 else Contacts.find(who, people).firstOrNull()?.score ?: 0.0 }) { OpenResolver(apps.all, apps::places).resolve(it) }.best(texts)
     }
 
     companion object {
