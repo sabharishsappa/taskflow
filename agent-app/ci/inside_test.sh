@@ -83,3 +83,4 @@ set -- $(mic); adb shell input swipe $((($1 + $3) / 2)) $((($2 + $4) / 2)) 200 7
 adb shell am start -n $PKG/.ui.HomeActivity --es page log; sleep 3; shot 50_log
 adb logcat -d -v time | grep -E "FATAL|AndroidRuntime" > "$OUT/logcat.txt"
 exit 0
+# Version 1.4: floating mic button.
