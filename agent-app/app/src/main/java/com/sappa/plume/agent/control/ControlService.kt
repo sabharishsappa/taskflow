@@ -81,7 +81,7 @@ class ControlService : AccessibilityService() {
     private class Stop(val why: String) : Exception(why)
 
     private fun look(): Snapshot {
-        val root = appRoot() ?: throw Stop("I can't see an app to do that in")
+        val root = appRoot() ?: throw Stop("Something is in the way, such as a permission question. Answer it, then ask me again")
         val pkg = root.packageName.toString()
         // Checked before anything on the screen is read.
         if (isMoney(pkg)) throw Stop("I don't read or tap anything in payment and bank apps. Please do this part yourself")

@@ -6,10 +6,14 @@ import com.sappa.plume.agent.core.Command.*
  * Turns a sentence into a [Command] with fixed rules: English, Telugu script and Telugu typed in
  * Latin letters. No AI model and no network, so the same words always do the same thing.
  *
- * [nameLength] says how many of the given words are a contact's name ("text ravi kumar I am late"),
+ * [isApp] says whether a name is that of an installed app. [nameLength] says how many of the given words are a contact's name ("text ravi kumar I am late"),
  * or 0 if they don't start with one.
  */
-class Parser(private val nameLength: (List<String>) -> Int = { 1 }) {
+class Parser(private val isApp: (String) -> Boolean = { false }, private val nameLength: (List<String>) -> Int = { 1 }) {
+
+    /** [name] is an app that can be searched: a well-known one, or one on this phone. */
+    private fun searchable(name: String) = name in SEARCHABLE_APPS || isApp(name)
+
 
     private class Word(val raw: String, val key: String)
 
@@ -134,7 +138,7 @@ class Parser(private val nameLength: (List<String>) -> Int = { 1 }) {
         // "youtube butta bomma": with nothing else said, look for it there.
         if (at == 0 && k.size in 2..8 && first == "youtube" && k.none { it in OPENERS || it in STEP_VERBS || it == "cheyyi" }) return Search(rest.said(), "YouTube")
         for (n in 2 downTo 1) {
-            if (k.size > at + n + 1 && k.subList(at, at + n).joinToString(" ") in SEARCHABLE_APPS) {
+            if (k.size > at + n + 1 && searchable(k.subList(at, at + n).joinToString(" "))) {
                 val app = w.subList(at, at + n).said()
                 val verb = k[at + n]
                 val q = w.drop(at + n + 1).dropWhile { it.key == "for" }
@@ -263,7 +267,7 @@ class Parser(private val nameLength: (List<String>) -> Int = { 1 }) {
         val i = w.indexOfLast { it.key in setOf("on", "in", "from", "using") }
         if (i >= 1 && i < w.size - 1 && w.size - i <= 4) {
             val app = w.drop(i + 1).dropLastWhile { it.key == "app" }
-            if (app.keys() in SEARCHABLE_APPS || app.any { it.key == "music" }) return w.take(i) to app.said()
+            if (searchable(app.keys()) || app.any { it.key == "music" }) return w.take(i) to app.said()
         }
         return w to null
     }
@@ -271,12 +275,12 @@ class Parser(private val nameLength: (List<String>) -> Int = { 1 }) {
     private fun searchRule(first: String, rest: List<Word>): Command? {
         // "search youtube for cooking videos"
         val f = rest.indexOfFirst { it.key == "for" }
-        if (f in 1..3 && rest.size > f + 1 && rest.take(f).keys() in SEARCHABLE_APPS) {
+        if (f in 1..3 && rest.size > f + 1 && searchable(rest.take(f).keys())) {
             return Search(rest.drop(f + 1).said(), rest.take(f).said().takeUnless { it.equals("google", true) || it.equals("web", true) })
         }
         // "search in youtube for x", "search on amazon x"
         if (rest[0].key in setOf("in", "on") && rest.size > 2) {
-            for (n in 2 downTo 1) if (rest.size > n + 1 && rest.drop(1).take(n).keys() in SEARCHABLE_APPS) {
+            for (n in 2 downTo 1) if (rest.size > n + 1 && searchable(rest.drop(1).take(n).keys())) {
                 val q = rest.drop(1 + n).dropWhile { it.key == "for" }
                 if (q.isNotEmpty()) return Search(q.said(), rest.drop(1).take(n).said())
             }

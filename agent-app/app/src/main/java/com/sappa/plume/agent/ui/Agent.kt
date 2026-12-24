@@ -134,7 +134,7 @@ class Agent(private val context: Context, private val scope: CoroutineScope, pri
             appList.await()
             val whole = myWord(text)
             if (whole != null && "://" in whole) { report(actions.link(whole)); return@launch }
-            val command = Parser { words -> nameLength(words, people) }.parse(whole ?: text)
+            val command = Parser(isApp = { n -> apps.all.any { Text.norm(it.label) == n } }) { words -> nameLength(words, people) }.parse(whole ?: text)
             withContext(Dispatchers.Main) { run(command, people) }
         }
     }

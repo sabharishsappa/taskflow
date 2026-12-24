@@ -172,7 +172,8 @@ class Actions(private val context: Context, private val apps: Apps) {
 
     /** With one of these in front, "search for X" means a web search. */
     fun notSearchable(): Set<String> {
-        val home = context.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        // The settings app has a stand-in home screen, but searching inside settings makes sense.
+        val home = context.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName?.takeIf { it != "com.android.settings" }
         return BROWSERS.values.flatten().toSet() + setOfNotNull(home, browserPackage(), "com.android.systemui", "com.google.android.googlequicksearchbox")
     }
 

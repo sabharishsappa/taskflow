@@ -6,7 +6,7 @@ import org.junit.Test
 
 class ParserTest {
     private val contacts = listOf("Ravi", "Ravi Kumar", "Lakshmi Narayana", "Suresh")
-    private val parser = Parser { words -> Parser.nameLength(words, 0.74) { name -> contacts.maxOf { Text.similarity(name, it) } } }
+    private val parser = Parser(isApp = { it == "contacts" }) { words -> Parser.nameLength(words, 0.74) { name -> contacts.maxOf { Text.similarity(name, it) } } }
 
     private fun check(vararg cases: Pair<String, Command>) = cases.forEach { (s, c) -> assertEquals(s, c, parser.parse(s)) }
 
@@ -108,6 +108,8 @@ class ParserTest {
         "play rock and roll songs" to Play("rock and roll songs", null),
         "search for salt and pepper recipe" to Search("salt and pepper recipe", null),
         "open camera" to Open("camera"),
+        "search for new songs in telugu" to Search("new songs in telugu", null),
+        "search for ravi in contacts" to Search("ravi", "contacts"),
     )
 
     @Test fun telugu() = check(

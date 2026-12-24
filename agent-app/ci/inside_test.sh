@@ -25,6 +25,7 @@ adb shell 'echo "_ --disable-fre --no-default-browser-check --no-first-run" > /d
 adb shell am set-debug-app --persistent com.android.chrome
 adb install -r "$APK"
 for p in RECORD_AUDIO READ_CONTACTS CALL_PHONE SEND_SMS POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p; done
+for a in youtube apps.messaging apps.maps contacts; do adb shell pm grant com.google.android.$a android.permission.POST_NOTIFICATIONS; done
 sleep 30; home
 say 00_off "scroll down" 3
 adb shell am start -n $PKG/.ui.HomeActivity --es page control; sleep 3; shot 01_control_page; home
@@ -38,6 +39,7 @@ say 10_settings_tap "open settings and tap connected devices" 15
 say 11_back "go back" 6
 say 12_scroll "scroll down" 6
 say 13_bottom "scroll to the bottom" 10
+adb shell am force-stop com.android.settings; adb shell am start -a android.settings.SETTINGS; sleep 3
 say 14_search "search for battery saver" 20
 home
 
