@@ -196,7 +196,7 @@ interface VaultDao {
         """SELECT g.id, g.name, g.icon, g.color, g.note, g.isFavorite, g.modifiedAt, g.accessedAt,
         (SELECT group_concat(name, char(31)) FROM (SELECT s.name FROM vault_sections s WHERE s.groupId = g.id ORDER BY s.sortOrder, s.name)) AS sectionNames,
         (SELECT COUNT(*) FROM vault_fields f WHERE f.groupId = g.id) AS fieldCount
-        FROM vault_groups g ORDER BY g.isFavorite DESC, g.name COLLATE NOCASE""",
+        FROM vault_groups g WHERE g.space = 'vault' ORDER BY g.isFavorite DESC, g.name COLLATE NOCASE""",
     )
     fun observeGroups(): Flow<List<VaultGroupSummary>>
 
@@ -211,10 +211,10 @@ interface VaultDao {
     @Query("SELECT * FROM vault_fields WHERE groupId = :groupId ORDER BY sortOrder, label") suspend fun fields(groupId: String): List<VaultFieldEntity>
     @Query("SELECT * FROM vault_fields WHERE id = :id") suspend fun field(id: String): VaultFieldEntity?
     @Query("SELECT * FROM vault_fields") suspend fun allFields(): List<VaultFieldEntity>
-    @Query("SELECT COUNT(*) FROM vault_groups") fun observeCount(): Flow<Int>
-    @Query("SELECT * FROM vault_groups") fun observeAllGroups(): Flow<List<VaultGroupEntity>>
-    @Query("SELECT * FROM vault_sections ORDER BY sortOrder, name") fun observeAllSections(): Flow<List<VaultSectionEntity>>
-    @Query("SELECT * FROM vault_fields ORDER BY sortOrder") fun observeAllFields(): Flow<List<VaultFieldEntity>>
+    @Query("SELECT COUNT(*) FROM vault_groups WHERE space = 'vault'") fun observeCount(): Flow<Int>
+    @Query("SELECT * FROM vault_groups WHERE space = 'note'") fun observeNoteGroups(): Flow<List<VaultGroupEntity>>
+    @Query("SELECT * FROM vault_fields WHERE kind = 'IMAGE' AND groupId IN (SELECT id FROM vault_groups WHERE space = 'note') ORDER BY sortOrder") fun observeNoteImages(): Flow<List<VaultFieldEntity>>
+    @Query("SELECT * FROM vault_groups WHERE space = :space") suspend fun groupsIn(space: String): List<VaultGroupEntity>
     /** Image fields keep their blob hash in the label column so file clean-up can see it. */
     @Query("SELECT label FROM vault_fields WHERE kind = 'IMAGE'") suspend fun imageHashes(): List<String>
     @Query("SELECT id FROM vault_groups WHERE trashedAt IS NOT NULL AND trashedAt < :before") suspend fun trashedBefore(before: Long): List<String>
@@ -224,7 +224,7 @@ interface VaultDao {
         """SELECT DISTINCT g.id FROM vault_groups g
         LEFT JOIN vault_sections s ON s.groupId = g.id
         LEFT JOIN vault_fields f ON f.groupId = g.id
-        WHERE g.name LIKE :q ESCAPE '\' OR g.note LIKE :q ESCAPE '\' OR s.name LIKE :q ESCAPE '\' OR f.label LIKE :q ESCAPE '\'""",
+        WHERE g.space = 'vault' AND (g.name LIKE :q ESCAPE '\' OR g.note LIKE :q ESCAPE '\' OR s.name LIKE :q ESCAPE '\' OR f.label LIKE :q ESCAPE '\')""",
     )
     suspend fun searchIds(q: String): List<String>
 

@@ -57,7 +57,7 @@ class VaultFlowsTest {
         assertNull(c.vault.reveal(pinId))
         c.vault.deleteGroup(copy)
         assertNull(c.vault.detail(copy))
-        assertTrue(c.vault.observeNotes().first().any { n -> n.id == gid && n.sections.any { it.name == "Net banking" } })
+        assertTrue(c.vault.observeGroups().first().any { it.id == gid && it.sectionNames!!.contains("Net banking") })
 
         // Clean-up removes blank fields and empty sub-groups, never filled-in values.
         c.vault.saveField(savingsId, null, "Branch", "", FieldKind.TEXT)
@@ -70,44 +70,52 @@ class VaultFlowsTest {
         c.vault.deleteGroup(gid)
     }
 
-    @Test fun keepStyleNotes() = runBlocking {
-        val id = c.vault.createNote("Shopping", "pick up after work", paper = "sand", labels = listOf("Home"))
-        assertFalse("note text is encrypted", c.db.vault().group(id)!!.bodyEnc.contains("pick up"))
-        assertEquals("pick up after work", c.vault.detail(id)!!.body)
-        val top = c.vault.topSection(id)
-        assertEquals("one top section per note", top, c.vault.topSection(id))
-        val milk = c.vault.saveField(top, null, "", "Milk", FieldKind.CHECK)
-        c.vault.toggleCheck(milk)
-        assertEquals(FieldKind.CHECKED, c.vault.reveal(milk)!!.kind)
-        val head = c.vault.addSection(id, "Current account")
-        c.vault.setExpanded(head, true)
-        val d = c.vault.detail(id)!!
-        assertEquals(listOf("Current account"), d.headings.map { it.name })
-        assertTrue(d.headings.single().expanded)
-        assertEquals(top, d.top!!.id)
+    @Test fun notesAreSeparateFromTheVault() = runBlocking {
+        val id = c.vault.createNote("Shopping", "**Today**\n- [ ] Milk\n1. Bank", paper = "sand", labels = listOf("Home"))
+        assertFalse("note text is encrypted", c.db.vault().group(id)!!.bodyEnc.contains("Milk"))
+        assertEquals("note", c.db.vault().group(id)!!.space)
+        assertFalse("notes are not Vault groups", c.vault.observeGroups().first().any { it.id == id })
+        assertTrue(c.vault.observeNotes().first().any { it.id == id })
+        c.vault.toggleNoteCheck(id, 1)
+        assertEquals("**Today**\n- [x] Milk\n1. Bank", c.vault.detail(id)!!.body)
 
         val card = c.vault.observeNotes().first().first { it.id == id }
-        assertTrue(c.vault.matches(card, "shopping"))
-        assertTrue(c.vault.matches(card, "milk"))
+        assertTrue(c.vault.matches(card, "milk today"))
         assertTrue(c.vault.matches(card, "home"))
         c.vault.setLocked(id, true)
         val locked = c.vault.observeNotes().first().first { it.id == id }
-        assertTrue("locked notes show no content in the grid", locked.body.isEmpty() && locked.sections.isEmpty())
+        assertTrue("locked notes show no text in the grid", locked.body.isEmpty())
         assertFalse(c.vault.matches(locked, "milk"))
         assertTrue("title still searchable", c.vault.matches(locked, "shopping"))
 
         c.vault.setPinned(id, true)
         c.vault.setArchived(id, true)
         assertFalse("archiving unpins", c.db.vault().group(id)!!.isFavorite)
-        c.vault.trash(id)
-        c.vault.purgeTrash()
+        c.vault.trash(id); c.vault.purgeTrash()
         assertNotNull("trash keeps notes for 7 days", c.vault.detail(id))
         c.vault.untrash(id)
-        assertNull(c.db.vault().group(id)!!.trashedAt)
         val copy = c.vault.duplicateGroup(id)!!
-        assertEquals("pick up after work", c.vault.detail(copy)!!.body)
-        c.vault.deleteGroup(copy)
-        c.vault.deleteGroup(id)
+        assertEquals("note", c.db.vault().group(copy)!!.space)
+        c.vault.deleteGroup(copy); c.vault.deleteGroup(id)
+    }
+
+    @Test fun notesFrom14AreConverted() = runBlocking {
+        // A 1.4 checklist note becomes formatted text.
+        val list = c.vault.createNote("Errands", "Before Friday")
+        val top = c.vault.topSection(list)
+        c.vault.saveField(top, null, "", "Post office", FieldKind.CHECK)
+        c.vault.saveField(top, null, "", "Bank", FieldKind.CHECKED)
+        // A 1.4 note built like a Vault group goes back to the Vault.
+        val bank = c.vault.createNote("Kiwi Bank", locked = true)
+        val sec = c.vault.addSection(bank, "Current account")
+        c.vault.saveField(sec, null, "Account number", "112233", FieldKind.NUMBER)
+        assertEquals(2, c.vault.convertLegacyNotes())
+        assertEquals("Before Friday\n\n- [ ] Post office\n- [x] Bank", c.vault.detail(list)!!.body)
+        assertTrue(c.vault.detail(list)!!.sections.flatMap { it.fields }.isEmpty())
+        assertEquals("vault", c.db.vault().group(bank)!!.space)
+        assertEquals("112233", c.vault.detail(bank)!!.sections.single().fields.single().value)
+        assertEquals("nothing left to convert", 0, c.vault.convertLegacyNotes())
+        c.vault.deleteGroup(list); c.vault.deleteGroup(bank)
     }
 
     @Test fun vaultSurvivesBackupAndRestore() = runBlocking {

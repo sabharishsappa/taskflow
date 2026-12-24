@@ -24,7 +24,7 @@
 <div id="app" class="hidden">
   <header class="top">
     <div class="brand"><img src="/icon.svg" alt=""><span>Annals</span></div>
-    <nav class="views hidden" id="views"><button id="vwJournal" class="on">Journal</button><button id="vwVault">Notes</button></nav>
+    <nav class="views hidden" id="views"><button id="vwJournal" class="on">Journal</button><button id="vwVault">Vault</button><button id="vwNotes">Notes</button></nav>
     <div class="searchbox journalonly"><svg viewBox="0 0 24 24" class="ico"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
       <input id="q" type="search" placeholder="Search entries, tags, documents, dates…  ( / )" autocomplete="off"></div>
     <button id="newBtn" class="primary journalonly" title="New entry (N)">＋ New entry</button>
@@ -74,19 +74,48 @@
     <section id="detail" class="detail card hidden"></section>
   </div>
 
-  <div id="vaultView" class="notes hidden">
+  <div id="notesView" class="notes hidden">
     <div class="nhead">
       <div class="searchbox"><svg viewBox="0 0 24 24" class="ico"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
         <input id="nq" type="search" placeholder="Search your notes  ( / )" autocomplete="off"></div>
       <button id="nGrid" class="ghost small" title="Grid or list">List view</button>
     </div>
     <div id="nChips" class="nchips"></div>
-    <div id="nClean" class="vclean hidden"><b id="nCleanTitle"></b><div class="muted small">Remove every empty line, and headings left empty. Anything you typed stays.</div><button id="nCleanBtn" class="small">Clean up</button></div>
     <form id="nTake" class="ntake card"><input id="nTakeInput" placeholder="Take a note…  ( N )" autocomplete="off"><button type="button" id="nTakeList" class="ghost small" title="New checklist">☑ Checklist</button></form>
     <p id="nTrashNote" class="muted small hidden">Notes in Trash are deleted after 7 days. <button id="nEmptyTrash" class="link">Empty trash</button></p>
     <div id="nPinnedWrap"><h3>Pinned</h3><div id="nPinned" class="ngrid"></div><h3 id="nOthersH">Others</h3></div>
     <div id="nList" class="ngrid"></div>
     <div id="nEmpty" class="empty hidden"></div>
+  </div>
+  <div id="vaultView" class="vault hidden">
+    <div id="vLock" class="vlock card">
+      <div class="vshield"><svg viewBox="0 0 24 24" class="ico"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9.5 12.5l2 2 3.5-4"/></svg></div>
+      <h1>Vault</h1>
+      <p class="muted">Passwords, cards and private details. Enter your Annals <b>app PIN</b> to open it here.</p>
+      <form id="vUnlockForm" class="vunlock">
+        <input id="vPin" type="password" autocomplete="off" placeholder="App PIN or password" required>
+        <button class="primary" type="submit">Unlock</button>
+      </form>
+      <p id="vErr" class="error"></p>
+      <p class="muted small">Locks again after 5 minutes without use. Values are fetched one at a time only when you show or copy them.</p>
+    </div>
+    <div id="vOff" class="vlock card hidden">
+      <div class="vshield"><svg viewBox="0 0 24 24" class="ico"><path d="M6 11V8a6 6 0 0 1 12 0v3M5 11h14v10H5z"/></svg></div>
+      <h1>Vault is off for browsers</h1>
+      <p class="muted">On the phone, open <b>Settings → Web access</b> and turn on <b>Allow Vault and locked notes in the browser</b>.</p>
+      <button id="vRetry" class="ghost">Check again</button>
+    </div>
+    <div id="vOpen" class="vgrid hidden">
+      <aside class="vlist">
+        <div class="vstatus"><span class="vdot"></span><span id="vTimer">Unlocked</span><span class="spacer"></span><button id="vLockBtn" class="ghost small">Lock</button></div>
+        <div class="searchbox"><svg viewBox="0 0 24 24" class="ico"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+          <input id="vq" type="search" placeholder="Search banks, cards, logins…" autocomplete="off"></div>
+        <div class="vlisthead"><span id="vCount" class="muted small"></span><button id="vNew" class="primary small">＋ New group</button></div>
+        <div id="vClean" class="vclean hidden"><b id="vCleanTitle"></b><div class="muted small">Remove every field with no value, and sub-groups left empty. Anything you filled in stays.</div><button id="vCleanBtn" class="small">Clean up</button></div>
+        <div id="vGroups"></div>
+      </aside>
+      <main id="vDetail" class="vdetail"></main>
+    </div>
   </div>
 </div>
 
@@ -94,17 +123,23 @@
   <div id="ndLock" class="vlock hidden">
     <div class="vshield"><svg viewBox="0 0 24 24" class="ico"><path d="M6 11V8a6 6 0 0 1 12 0v3M5 11h14v10H5z"/></svg></div>
     <h2>Locked note</h2>
-    <p class="muted" id="ndLockMsg">Enter your Annals <b>app PIN</b> to open locked notes. They close again after 5 minutes without use.</p>
-    <form id="vUnlockForm" class="vunlock"><input id="vPin" type="password" autocomplete="off" placeholder="App PIN or password" required><button class="primary" type="submit">Unlock</button></form>
-    <p id="vErr" class="error"></p>
+    <p class="muted" id="ndLockMsg"></p>
+    <form id="nUnlockForm" class="vunlock"><input id="nPin" type="password" autocomplete="off" placeholder="App PIN or password" required><button class="primary" type="submit">Unlock</button></form>
+    <p id="nErr" class="error"></p>
     <button type="button" class="ghost" data-close>Close</button>
   </div>
   <div id="ndBody" class="hidden">
+    <div id="ndImages"></div>
     <input id="ndTitle" class="ndtitle" placeholder="Title" maxlength="300">
-    <textarea id="ndText" class="ndtext" placeholder="Note" rows="3"></textarea>
-    <div id="ndTop"></div>
-    <div id="ndHeads"></div>
-    <div class="ndadd"><button type="button" id="ndAddHeading" class="ghost small">＋ Heading</button><button type="button" id="ndAddCheck" class="ghost small">☑ Checklist item</button><button type="button" id="ndAddDetail" class="ghost small">＋ Detail</button></div>
+    <div class="fmtbar" id="ndFmt">
+      <button type="button" data-p="- [ ] " title="Checkbox">☐</button><button type="button" data-w="**" title="Bold (Ctrl+B)"><b>B</b></button>
+      <button type="button" data-w="_" title="Italic (Ctrl+I)"><i>I</i></button><button type="button" data-w="~~" title="Strikethrough"><s>S</s></button>
+      <button type="button" data-p="1. " title="Numbered list">1.</button><button type="button" data-p="- " title="Bullet list">•</button>
+      <button type="button" data-p="## " title="Heading">H</button><button type="button" data-p="> " title="Quote">❝</button>
+      <span class="spacer"></span><button type="button" id="ndMode" class="ghost small">Done</button>
+    </div>
+    <textarea id="ndText" class="ndtext" placeholder="Note" rows="6"></textarea>
+    <div id="ndView" class="ndview hidden" title="Click to edit"></div>
     <div id="ndLabels" class="ndlabels"></div>
     <div class="ndbar">
       <button type="button" id="ndPin" class="iconbtn" title="Pin"></button>
@@ -121,13 +156,22 @@
   </div>
 </dialog>
 
+<dialog id="vgDialog" class="vdialog">
+  <form id="vgForm" method="dialog">
+    <h2>New group</h2>
+    <label>Group name <input id="vgName" placeholder="e.g. ABC Bank" maxlength="120" required></label>
+    <label>Icon (optional)</label><div id="vgIcons" class="vicons"></div>
+    <p class="muted small">It starts empty. Next you add your own sub-groups, field names and values.</p>
+    <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary">Create</button></div>
+  </form>
+</dialog>
 
 <dialog id="vfDialog" class="vdialog">
   <form id="vfForm" method="dialog">
-    <h2 id="vfTitle">Add detail</h2>
-    <label id="vfLabelWrap">Field name (optional) <input id="vfLabel" maxlength="80" autocomplete="off" placeholder="e.g. Account number"></label>
-    <label id="vfKindWrap">Type <select id="vfKind"></select></label>
-    <label id="vfValueLabel">Value</label>
+    <h2 id="vfTitle">Add field</h2>
+    <label>Field name <input id="vfLabel" required maxlength="80" autocomplete="off" placeholder="e.g. Account number"></label>
+    <label>Type <select id="vfKind"></select></label>
+    <label>Value</label>
     <div class="vvalue">
       <input id="vfValue" autocomplete="off" spellcheck="false">
       <button type="button" id="vfShow" class="iconbtn" title="Show / hide"></button>
@@ -140,12 +184,21 @@
 
 <dialog id="vsDialog" class="vdialog">
   <form id="vsForm" method="dialog">
-    <h2 id="vsTitle">Add heading</h2>
-    <label>Heading <input id="vsName" required maxlength="80" placeholder="e.g. Current account"></label>
+    <h2 id="vsTitle">Add sub-group</h2>
+    <label>Sub-group name <input id="vsName" required maxlength="80" placeholder="e.g. Debit card"></label>
     <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary">Save</button></div>
   </form>
 </dialog>
 
+<dialog id="veDialog" class="vdialog">
+  <form id="veForm" method="dialog">
+    <h2>Edit group</h2>
+    <label>Name <input id="veName" required maxlength="120"></label>
+    <label>Note (not secret) <textarea id="veNote" rows="2"></textarea></label>
+    <label>Icon</label><div id="veIcons" class="vicons"></div>
+    <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary">Save</button></div>
+  </form>
+</dialog>
 
 <dialog id="editor">
   <form id="editForm" method="dialog">
@@ -184,6 +237,7 @@
 
 <div id="toast" class="toast hidden"></div>
 <script src="/app.js"></script>
+<script src="/vault.js"></script>
 <script src="/notes.js"></script>
 </body>
 </html>

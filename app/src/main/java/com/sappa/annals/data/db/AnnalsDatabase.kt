@@ -12,7 +12,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         BlobEntity::class, AttachmentEntity::class, ReminderEntity::class, EntryFts::class,
         VaultGroupEntity::class, VaultSectionEntity::class, VaultFieldEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class AnnalsDatabase : RoomDatabase() {
@@ -28,6 +28,16 @@ abstract class AnnalsDatabase : RoomDatabase() {
         const val NAME = "annals.db"
 
         /** v4 turns Vault groups into Keep-style notes. Existing groups become locked notes. */
+        /** v5 splits the Vault and Notes again: 1.4 notes are marked "note", everything else goes back to the Vault. */
+        val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE vault_groups ADD COLUMN `space` TEXT NOT NULL DEFAULT 'vault'")
+                db.execSQL("UPDATE vault_groups SET space = 'note' WHERE icon = 'note'")
+                // The Vault has no trash or archive: bring back anything set aside in 1.4.
+                db.execSQL("UPDATE vault_groups SET trashedAt = NULL, isArchived = 0 WHERE space = 'vault'")
+            }
+        }
+
         val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE vault_groups ADD COLUMN `bodyEnc` TEXT NOT NULL DEFAULT ''")
@@ -64,7 +74,7 @@ abstract class AnnalsDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS: Array<androidx.room.migration.Migration> get() = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        val MIGRATIONS: Array<androidx.room.migration.Migration> get() = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         /**
          * Opens the SQLCipher-encrypted database. [passphrase] is a random 256-bit key that is itself

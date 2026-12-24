@@ -16,7 +16,7 @@ enum class FieldKind(val label: String, val secret: Boolean) {
     IMAGE("Image", false);
 
     /** Kinds offered in the field editor. */
-    val pickable: Boolean get() = this != CHECKED && this != IMAGE
+    val pickable: Boolean get() = this != CHECK && this != CHECKED && this != IMAGE
 
     companion object {
         fun of(s: String?): FieldKind = entries.firstOrNull { it.name == s } ?: TEXT

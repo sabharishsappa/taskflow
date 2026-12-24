@@ -99,6 +99,34 @@ object RichText {
 
     data class Edit(val text: String, val selStart: Int, val selEnd: Int)
 
+    private val listPrefix = Regex("^(- \\[[ xX]\\] |[-*•] |(\\d{1,3})([.)]) |> )")
+
+    /**
+     * Keeps lists going like a notes app: when Enter was just pressed ([new] is [old] plus one "\n"
+     * ending at [cursor]) on a list line, the next line gets the same marker (numbers count up,
+     * checklist items start unticked). Enter on an empty list line ends the list instead.
+     */
+    fun continueList(old: String, new: String, cursor: Int): Edit? {
+        if (new.length != old.length + 1 || cursor < 1 || cursor > new.length || new[cursor - 1] != '\n') return null
+        if (new.removeRange(cursor - 1, cursor) != old) return null
+        val lineStart = new.lastIndexOf('\n', cursor - 2).let { if (it < 0) 0 else it + 1 }
+        val line = new.substring(lineStart, cursor - 1)
+        val m = listPrefix.find(line) ?: return null
+        val prefix = m.value
+        if (line.length == prefix.length) {
+            // Empty item: remove the marker and the new line, ending the list.
+            val text = new.substring(0, lineStart) + new.substring(cursor)
+            return Edit(text, lineStart, lineStart)
+        }
+        val next = when {
+            prefix.startsWith("- [") -> "- [ ] "
+            m.groups[2] != null -> "${m.groupValues[2].toInt() + 1}${m.groupValues[3]} "
+            else -> prefix
+        }
+        val text = new.substring(0, cursor) + next + new.substring(cursor)
+        return Edit(text, cursor + next.length, cursor + next.length)
+    }
+
     /** Wraps the selection with an inline marker, or inserts an empty pair at the cursor. */
     fun wrap(text: String, selStart: Int, selEnd: Int, marker: String): Edit {
         val a = minOf(selStart, selEnd).coerceIn(0, text.length)

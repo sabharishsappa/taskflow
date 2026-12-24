@@ -207,6 +207,8 @@ data class VaultGroupEntity(
     /** Label names separated by U+001F. */
     @ColumnInfo(defaultValue = "") val labels: String = "",
     val reminderId: String? = null,
+    /** "vault" for a Vault group, "note" for a note. Both share these tables. */
+    @ColumnInfo(defaultValue = "vault") val space: String = "vault",
 ) {
     val labelList: List<String> get() = labels.split('\u001F').filter { it.isNotBlank() }
 }

@@ -32,6 +32,7 @@ class AnnalsApp : Application() {
             c.reminders.ensureChannel()
             c.repo.store.clearTemp(olderThanMs = 0)
             c.repo.purgeExpiredTrash(c.settings.current().trashDays)
+            runCatching { c.vault.convertLegacyNotes() }
             if (!c.repo.searchIndexHealthy()) c.repo.reindexAll()
             ReminderActions.rescheduleAll(this@AnnalsApp)
             c.backupScheduler.apply()

@@ -14,12 +14,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timeline
@@ -88,9 +90,10 @@ val LocalSnackbar = staticCompositionLocalOf<SnackbarHostState> { error("no snac
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
 private val tabs = listOf(
-    Tab("timeline", "Timeline", Icons.Outlined.Timeline, Icons.Filled.Timeline),
+    Tab("timeline", "Journal", Icons.Outlined.Timeline, Icons.Filled.Timeline),
     Tab("calendar", "Calendar", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
     Tab("tags", "Tags", Icons.Outlined.Sell, Icons.Filled.Sell),
+    Tab("vault", "Vault", Icons.Outlined.Key, Icons.Filled.Key),
     Tab("notes", "Notes", Icons.Outlined.Lightbulb, Icons.Filled.Lightbulb),
     Tab("settings", "Settings", Icons.Outlined.Settings, Icons.Filled.Settings),
 )
@@ -161,7 +164,12 @@ fun AnnalsRoot(activity: MainActivity, container: AppContainer) {
                     container.vaultSession.unlock()
                     nav.tab("notes"); nav.go("note/$id")
                 }
-                route == "vault" -> nav.tab("notes")
+                route == "vault-demo" && com.sappa.annals.BuildConfig.DEBUG -> {
+                    // Used by automated screenshots only: seeds a made-up Vault group and opens it unlocked.
+                    val id = com.sappa.annals.data.repo.SampleData.insertVault(container.vault)
+                    container.vaultSession.unlock()
+                    nav.tab("vault"); nav.go("vault/$id?new=0")
+                }
                 route in tabs.map { it.route } -> nav.tab(route)
                 route == "editor" -> vm.newDraft { nav.editor(it) }
                 else -> runCatching { nav.go(route) }
@@ -184,7 +192,7 @@ fun AnnalsRoot(activity: MainActivity, container: AppContainer) {
                                         selected = selected,
                                         onClick = { nav.tab(t.route) },
                                         icon = { Icon(if (selected) t.selectedIcon else t.icon, t.label) },
-                                        label = { Text(t.label, style = MaterialTheme.typography.labelMedium) },
+                                        label = { Text(t.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
                                         colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
                                     )
                                 }
@@ -205,6 +213,11 @@ fun AnnalsRoot(activity: MainActivity, container: AppContainer) {
                         composable("calendar") { CalendarScreen(vm) }
                         composable("settings") { SettingsScreen(vm) }
                         composable("notes") { com.sappa.annals.ui.screens.NotesScreen() }
+                        composable("vault") { com.sappa.annals.ui.screens.VaultScreen() }
+                        composable(
+                            "vault/{id}?new={new}",
+                            arguments = listOf(navArgument("id") { type = NavType.StringType }, navArgument("new") { type = NavType.StringType; defaultValue = "0" }),
+                        ) { com.sappa.annals.ui.screens.VaultGroupScreen(it.arguments?.getString("id") ?: "", it.arguments?.getString("new") == "1") }
                         composable(
                             "note/{id}?new={new}",
                             arguments = listOf(navArgument("id") { type = NavType.StringType }, navArgument("new") { type = NavType.StringType; defaultValue = "" }),

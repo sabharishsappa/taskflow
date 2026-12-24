@@ -1,5 +1,17 @@
 package com.sappa.annals.ui.screens
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.FormatQuote
+import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.FormatListNumbered
+import androidx.compose.material.icons.outlined.FormatStrikethrough
+import androidx.compose.material.icons.outlined.FormatItalic
+import androidx.compose.material.icons.outlined.FormatBold
+import androidx.compose.ui.unit.sp
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -225,9 +237,7 @@ fun NotesScreen() {
     var grid by rememberSaveable { mutableStateOf(true) }
     var trashAsk by remember { mutableStateOf<NoteCard?>(null) }
     var emptyTrash by remember { mutableStateOf(false) }
-    var blank by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { c.vault.purgeTrash() }
-    LaunchedEffect(notes) { blank = c.vault.countEmpty() }
 
     val all = notes.orEmpty()
     val labels = all.filter { it.group.trashedAt == null }.flatMap { it.group.labelList }.distinct().sortedBy { it.lowercase() }
@@ -295,12 +305,6 @@ fun NotesScreen() {
                         FilterChip(view == "trash", { view = "trash" }, label = { Text("Trash") }, leadingIcon = { Icon(Icons.Outlined.Delete, null, Modifier.size(16.dp)) })
                     }
                     if (view == "trash") Text("Notes in Trash are deleted after 7 days.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
-                    if (blank > 0 && view == "notes") Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                        Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("$blank empty line${if (blank == 1) "" else "s"} in your notes", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { scope.launch { val (nf, ns) = c.vault.removeEmpty(); blank = 0; snackbar.showSnackbar("Removed $nf empty lines and $ns empty headings") } }, modifier = Modifier.testTag("vault_cleanup")) { Text("Clean up") }
-                        }
-                    }
                 }
             }
             if (notes != null && shown.isEmpty()) item(span = StaggeredGridItemSpan.FullLine) {
@@ -310,7 +314,7 @@ fun NotesScreen() {
                     view == "archive" -> EmptyState(Icons.Outlined.Archive, "Your archived notes appear here", "Archive a note to keep it without it filling your list.")
                     view == "reminders" -> EmptyState(Icons.Outlined.NotificationsActive, "Notes with reminders appear here", "Open a note and tap the bell.")
                     else -> EmptyState(Icons.Outlined.Lightbulb, "Notes you add appear here",
-                        "Write anything. Add a heading such as Current account, then details under it; tap the heading to open or close it.")
+                        "Write anything. Use the toolbar for checkboxes, bold, numbered lists and headings.")
                 }
             }
             if (pinned.isNotEmpty()) {
@@ -349,8 +353,7 @@ private fun NoteTile(n: NoteCard, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).testTag("note_tile_${g.name}"),
     ) {
         Column {
-            val firstImage = n.sections.flatMap { it.fields }.firstOrNull { it.kind == FieldKind.IMAGE }
-            firstImage?.let { f -> noteImage(f.label, 480)?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp)) } }
+            n.images.firstOrNull()?.let { f -> noteImage(f.label, 480)?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp)) } }
             Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
                     if (g.name.isNotBlank()) Text(g.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -362,19 +365,10 @@ private fun NoteTile(n: NoteCard, onClick: () -> Unit) {
                         Icon(Icons.Outlined.Lock, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.width(6.dp)); Text("Locked note", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                } else {
-                    if (n.body.isNotBlank()) Text(n.body, style = MaterialTheme.typography.bodyMedium, maxLines = 10, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                    n.sections.firstOrNull { it.isTop }?.fields?.filter { it.kind != FieldKind.IMAGE }?.take(6)?.forEach { f -> PreviewLine(f) }
-                    n.sections.filter { !it.isTop }.take(6).forEach { s ->
-                        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(s.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            if (s.fields.isNotEmpty()) Text("  ${s.fields.size}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    if (g.name.isBlank() && n.body.isBlank() && n.sections.all { it.fields.isEmpty() } && n.sections.none { !it.isTop })
-                        Text("Empty note", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                } else if (n.body.isNotBlank()) {
+                    val preview = remember(n.body) { n.body.lines().take(12).joinToString("\n") }
+                    Box(Modifier.padding(top = 2.dp).heightIn(max = 260.dp).clip(RoundedCornerShape(2.dp))) { com.sappa.annals.ui.components.RichTextView(preview) }
+                } else if (g.name.isBlank() && n.images.isEmpty()) Text("Empty note", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (g.labelList.isNotEmpty() || g.reminderId != null) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (g.reminderId != null) Pill(Icons.Outlined.NotificationsActive, "Reminder")
                     g.labelList.take(3).forEach { Pill(null, it) }
@@ -386,28 +380,54 @@ private fun NoteTile(n: NoteCard, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PreviewLine(f: VaultField) {
-    when (f.kind) {
-        FieldKind.CHECK, FieldKind.CHECKED -> Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (f.kind == FieldKind.CHECKED) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(6.dp))
-            Text(f.value, style = MaterialTheme.typography.bodyMedium.copy(textDecoration = if (f.kind == FieldKind.CHECKED) TextDecoration.LineThrough else null),
-                color = if (f.kind == FieldKind.CHECKED) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        else -> Text(
-            if (f.label.isBlank()) f.value else "${f.label}: ${VaultFormat.display(f.kind, f.value, revealed = !VaultFormat.maskedByDefault(f.kind))}",
-            style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp),
-        )
-    }
-}
-
-@Composable
 private fun Pill(icon: androidx.compose.ui.graphics.vector.ImageVector?, text: String) {
     Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.07f)) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             icon?.let { Icon(it, null, Modifier.size(13.dp)); Spacer(Modifier.width(4.dp)) }
             Text(text, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
+    }
+}
+
+/**
+ * Shows Markdown formatting while typing, without hiding the markers (so the cursor never jumps):
+ * headings are larger, **bold** is bold, _italic_ is italic, ticked items are struck through, markers are faint.
+ */
+private class NoteMarkdownStyle(private val faint: Color, private val accent: Color) : androidx.compose.ui.text.input.VisualTransformation {
+    override fun filter(text: androidx.compose.ui.text.AnnotatedString): androidx.compose.ui.text.input.TransformedText {
+        val s = text.text
+        val out = androidx.compose.ui.text.AnnotatedString.Builder(s)
+        val faintStyle = androidx.compose.ui.text.SpanStyle(color = faint)
+        var lineStart = 0
+        for (line in s.split('\n')) {
+            val end = lineStart + line.length
+            val h = Regex("^(#{1,3}) ").find(line)
+            val list = Regex("^(- \\[[ xX]\\] |[-*•] |\\d{1,3}[.)] |> )").find(line)
+            when {
+                h != null -> {
+                    out.addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold, fontSize = if (h.groupValues[1].length == 1) 22.sp else 19.sp), lineStart, end)
+                    out.addStyle(faintStyle, lineStart, lineStart + h.value.length)
+                }
+                list != null -> {
+                    out.addStyle(androidx.compose.ui.text.SpanStyle(color = accent, fontWeight = FontWeight.SemiBold), lineStart, lineStart + list.value.length)
+                    if (list.value.startsWith("- [x", ignoreCase = true)) out.addStyle(androidx.compose.ui.text.SpanStyle(color = faint, textDecoration = TextDecoration.LineThrough), lineStart + list.value.length, end)
+                }
+            }
+            for ((re, style) in listOf(
+                Regex("\\*\\*(.+?)\\*\\*") to androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold),
+                Regex("~~(.+?)~~") to androidx.compose.ui.text.SpanStyle(textDecoration = TextDecoration.LineThrough),
+                Regex("(?<![\\w])_(.+?)_(?![\\w])") to androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
+            )) {
+                re.findAll(line).forEach { m ->
+                    val a = lineStart + m.range.first; val b = lineStart + m.range.last + 1
+                    val mk = (m.value.length - m.groupValues[1].length) / 2
+                    out.addStyle(style, a, b)
+                    out.addStyle(faintStyle, a, a + mk); out.addStyle(faintStyle, b - mk, b)
+                }
+            }
+            lineStart = end + 1
+        }
+        return androidx.compose.ui.text.input.TransformedText(out.toAnnotatedString(), androidx.compose.ui.text.input.OffsetMapping.Identity)
     }
 }
 
@@ -422,13 +442,13 @@ fun NoteScreen(id: String, newMode: String) {
     val n = note
     if (n != null && n.group.isLocked && !unlocked) {
         Box(Modifier.fillMaxSize()) {
-            VaultLockPane()
+            VaultLockPane(forNote = true)
             IconButton(onClick = { nav.back() }, modifier = Modifier.padding(8.dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
         }
     } else if (n != null) NoteEditor(n, newMode)
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun NoteEditor(d: com.sappa.annals.data.repo.VaultGroupDetail, newMode: String) {
     val c = LocalContainer.current
@@ -438,27 +458,28 @@ private fun NoteEditor(d: com.sappa.annals.data.repo.VaultGroupDetail, newMode: 
     val scope = rememberCoroutineScope()
     val id = d.group.id
     var title by remember(id) { mutableStateOf(d.group.name) }
-    var body by remember(id) { mutableStateOf(d.body) }
-    var revealed by remember { mutableStateOf(setOf<String>()) }
-    var editField by remember { mutableStateOf<Triple<String?, VaultField?, FieldKind>?>(null) } // section (null = top), field, kind
-    var headingDialog by remember { mutableStateOf<VaultSection?>(null) }
-    var addingHeading by remember { mutableStateOf(false) }
-    var deleteHeading by remember { mutableStateOf<VaultSection?>(null) }
-    var addMenu by remember { mutableStateOf(false) }
+    var body by remember(id) {
+        val start = if (newMode == "check" && d.body.isEmpty()) "- [ ] " else d.body
+        mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(start, androidx.compose.ui.text.TextRange(start.length)))
+    }
+    // Existing notes open for reading (tap a checkbox to tick it); tap the text or the pencil to edit.
+    var editing by remember(id) { mutableStateOf(newMode.isNotEmpty() || d.body.isBlank()) }
     var moreMenu by remember { mutableStateOf(false) }
     var palette by remember { mutableStateOf(false) }
     var labelsDialog by remember { mutableStateOf(false) }
     var reminderDialog by remember { mutableStateOf(false) }
-    var imageTarget by remember { mutableStateOf<String?>(null) }
+    var deleteImage by remember { mutableStateOf<VaultField?>(null) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     if (d.group.isLocked) rememberVaultCountdown()
 
-    // Autosave title and text.
+    // Ticking a box in reading mode changes the stored text; keep the editor in step.
+    LaunchedEffect(d.body) { if (!editing && d.body != body.text) body = body.copy(text = d.body, selection = androidx.compose.ui.text.TextRange(d.body.length)) }
     LaunchedEffect(title) { delay(350); if (title != d.group.name) c.vault.setTitle(id, title) }
-    LaunchedEffect(body) { delay(350); if (body != d.body) c.vault.setBody(id, body) }
-    LaunchedEffect(revealed) { if (revealed.isNotEmpty()) { delay(20_000); revealed = emptySet() } }
-    LaunchedEffect(Unit) { c.vault.touch(id); if (newMode == "check") editField = Triple(null, null, FieldKind.CHECK) }
+    LaunchedEffect(body.text) { delay(350); if (body.text != d.body) c.vault.setBody(id, body.text) }
+    LaunchedEffect(Unit) { c.vault.touch(id) }
+    LaunchedEffect(editing) { if (editing && newMode == "check") runCatching { focus.requestFocus() } }
     val latestTitle by androidx.compose.runtime.rememberUpdatedState(title)
-    val latestBody by androidx.compose.runtime.rememberUpdatedState(body)
+    val latestBody by androidx.compose.runtime.rememberUpdatedState(body.text)
     DisposableEffect(id) {
         onDispose {
             // Save what's typed and, like Keep, discard a note left completely empty.
@@ -466,7 +487,8 @@ private fun NoteEditor(d: com.sappa.annals.data.repo.VaultGroupDetail, newMode: 
                 val cur = c.vault.detail(id) ?: return@launch
                 if (latestTitle != cur.group.name) c.vault.setTitle(id, latestTitle)
                 if (latestBody != cur.body) c.vault.setBody(id, latestBody)
-                if (latestTitle.isBlank() && latestBody.isBlank() && cur.sections.all { it.fields.isEmpty() } && cur.headings.isEmpty() && cur.group.labelList.isEmpty()) c.vault.deleteGroup(id)
+                val blankBody = latestBody.isBlank() || latestBody.trim() == "- [ ]"
+                if (latestTitle.isBlank() && blankBody && cur.sections.all { it.fields.isEmpty() } && cur.group.labelList.isEmpty()) c.vault.deleteGroup(id)
             }
         }
     }
@@ -476,26 +498,23 @@ private fun NoteEditor(d: com.sappa.annals.data.repo.VaultGroupDetail, newMode: 
             runCatching {
                 withContext(Dispatchers.IO) {
                     val mime = ctx.contentResolver.getType(uri) ?: "image/jpeg"
-                    ctx.contentResolver.openInputStream(uri)!!.use { c.vault.addImage(id, imageTarget, it, "image", mime) }
+                    ctx.contentResolver.openInputStream(uri)!!.use { c.vault.addImage(id, null, it, "image", mime) }
                 }
             }.onFailure { snackbar.showSnackbar("Couldn't add the image") }
         }
     }
-    fun pickImage(section: String?) { imageTarget = section; c.vaultSession.keepUnlockedOnce(); picker.launch("image/*") }
-
-    fun copy(f: VaultField) {
-        c.vaultSession.touch()
-        if (f.value.isEmpty()) return
-        val sensitive = f.kind.secret || f.kind == FieldKind.CARD || d.group.isLocked
-        SecureClipboard.copy(ctx, f.label.ifBlank { "Note" }, VaultFormat.copyText(f.kind, f.value), sensitive)
-        scope.launch { snackbar.showSnackbar(if (sensitive) "Copied · clipboard clears in 30 s" else "Copied") }
+    fun pickImage() { c.vaultSession.keepUnlockedOnce(); picker.launch("image/*") }
+    fun applyEdit(r: com.sappa.annals.core.text.RichText.Edit) {
+        body = androidx.compose.ui.text.input.TextFieldValue(r.text, androidx.compose.ui.text.TextRange(r.selStart, r.selEnd)); editing = true
     }
 
+    val images = d.sections.flatMap { it.fields }.filter { it.kind == FieldKind.IMAGE }
     val bg = paperColor(d.group.paper)
     val fieldColors = TextFieldDefaults.colors(
         focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
     )
+    val style = remember(bg) { NoteMarkdownStyle(Color.Gray.copy(alpha = 0.7f), Color(0xFF3E63DD)) }
     Scaffold(
         containerColor = bg,
         topBar = {
@@ -503,6 +522,8 @@ private fun NoteEditor(d: com.sappa.annals.data.repo.VaultGroupDetail, newMode: 
                 title = {},
                 navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
                 actions = {
+                    if (!editing) IconButton(onClick = { editing = true }, modifier = Modifier.testTag("note_edit")) { Icon(Icons.Outlined.Edit, "Edit") }
+                    else if (body.text.isNotBlank()) IconButton(onClick = { editing = false }) { Icon(Icons.Outlined.Check, "Done") }
                     IconButton(onClick = { scope.launch { c.vault.setPinned(id, !d.group.isFavorite) } }) {
                         Icon(if (d.group.isFavorite) Icons.Filled.PushPin else Icons.Outlined.PushPin, if (d.group.isFavorite) "Unpin" else "Pin")
                     }
@@ -515,210 +536,110 @@ private fun NoteEditor(d: com.sappa.annals.data.repo.VaultGroupDetail, newMode: 
             )
         },
         bottomBar = {
-            BottomAppBar(containerColor = bg, tonalElevation = 0.dp, modifier = Modifier.imePadding()) {
-                Box {
-                    IconButton(onClick = { addMenu = true }, modifier = Modifier.testTag("note_add")) { Icon(Icons.Outlined.AddBox, "Add") }
-                    DropdownMenu(addMenu, { addMenu = false }) {
-                        DropdownMenuItem(text = { Text("Heading") }, leadingIcon = { Icon(Icons.Outlined.Title, null) }, onClick = { addMenu = false; addingHeading = true }, modifier = Modifier.testTag("note_add_heading"))
-                        DropdownMenuItem(text = { Text("Checklist item") }, leadingIcon = { Icon(Icons.Outlined.CheckBox, null) }, onClick = { addMenu = false; editField = Triple(null, null, FieldKind.CHECK) })
-                        DropdownMenuItem(text = { Text("Detail (name and value)") }, leadingIcon = { Icon(Icons.Outlined.ShortText, null) }, onClick = { addMenu = false; editField = Triple(null, null, FieldKind.TEXT) })
-                        DropdownMenuItem(text = { Text("Image") }, leadingIcon = { Icon(Icons.Outlined.Image, null) }, onClick = { addMenu = false; pickImage(null) })
-                    }
+            Column(Modifier.imePadding()) {
+                if (editing) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
+                    val sel = body.selection
+                    fun wrap(m: String) = applyEdit(com.sappa.annals.core.text.RichText.wrap(body.text, sel.min, sel.max, m))
+                    fun prefix(p: String) = applyEdit(com.sappa.annals.core.text.RichText.toggleLinePrefix(body.text, sel.min, sel.max, p))
+                    IconButton(onClick = { prefix("- [ ] ") }, modifier = Modifier.testTag("fmt_check")) { Icon(Icons.Outlined.CheckBox, "Checkbox") }
+                    IconButton(onClick = { wrap("**") }, modifier = Modifier.testTag("fmt_bold")) { Icon(Icons.Outlined.FormatBold, "Bold") }
+                    IconButton(onClick = { wrap("_") }) { Icon(Icons.Outlined.FormatItalic, "Italic") }
+                    IconButton(onClick = { wrap("~~") }) { Icon(Icons.Outlined.FormatStrikethrough, "Strikethrough") }
+                    IconButton(onClick = { prefix("1. ") }, modifier = Modifier.testTag("fmt_numbered")) { Icon(Icons.Outlined.FormatListNumbered, "Numbered list") }
+                    IconButton(onClick = { prefix("- ") }) { Icon(Icons.Outlined.FormatListBulleted, "Bullet list") }
+                    IconButton(onClick = { prefix("## ") }) { Icon(Icons.Outlined.Title, "Heading") }
+                    IconButton(onClick = { prefix("> ") }) { Icon(Icons.Outlined.FormatQuote, "Quote") }
                 }
-                IconButton(onClick = { palette = true }) { Icon(Icons.Outlined.Palette, "Colour") }
-                Text(edited(d.group.modifiedAt), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                if (d.group.isLocked) Icon(Icons.Outlined.Lock, "Locked note", Modifier.padding(end = 4.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Box {
-                    IconButton(onClick = { moreMenu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
-                    DropdownMenu(moreMenu, { moreMenu = false }) {
-                        DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = {
-                            moreMenu = false; scope.launch { c.vault.trash(id); nav.back(); snackbar.showSnackbar("Note moved to Trash") }
-                        })
-                        DropdownMenuItem(text = { Text("Make a copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = {
-                            moreMenu = false; scope.launch { c.vault.duplicateGroup(id)?.let { nav.back(); nav.go("note/$it") } }
-                        })
-                        DropdownMenuItem(text = { Text("Send") }, leadingIcon = { Icon(Icons.Outlined.Share, null) }, onClick = {
-                            moreMenu = false
-                            c.vaultSession.keepUnlockedOnce()
-                            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, c.vault.shareText(d)), "Send note"))
-                        })
-                        DropdownMenuItem(text = { Text("Labels") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Label, null) }, onClick = { moreMenu = false; labelsDialog = true })
-                        DropdownMenuItem(
-                            text = { Text(if (d.group.isLocked) "Unlock note" else "Lock note") },
-                            leadingIcon = { Icon(if (d.group.isLocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock, null) },
-                            onClick = {
+                BottomAppBar(containerColor = bg, tonalElevation = 0.dp) {
+                    IconButton(onClick = { pickImage() }) { Icon(Icons.Outlined.Image, "Add image") }
+                    IconButton(onClick = { palette = true }) { Icon(Icons.Outlined.Palette, "Colour") }
+                    Text(edited(d.group.modifiedAt), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    if (d.group.isLocked) Icon(Icons.Outlined.Lock, "Locked note", Modifier.padding(end = 4.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box {
+                        IconButton(onClick = { moreMenu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
+                        DropdownMenu(moreMenu, { moreMenu = false }) {
+                            DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = {
+                                moreMenu = false; scope.launch { c.vault.trash(id); nav.back(); snackbar.showSnackbar("Note moved to Trash") }
+                            })
+                            DropdownMenuItem(text = { Text("Make a copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = {
+                                moreMenu = false; scope.launch { c.vault.setBody(id, body.text); c.vault.duplicateGroup(id)?.let { nav.back(); nav.go("note/$it") } }
+                            })
+                            DropdownMenuItem(text = { Text("Send") }, leadingIcon = { Icon(Icons.Outlined.Share, null) }, onClick = {
                                 moreMenu = false
-                                if (!d.group.isLocked && !c.lock.hasCredential()) scope.launch { snackbar.showSnackbar("Set an app PIN in Settings → Security first") }
-                                else scope.launch { c.vault.setLocked(id, !d.group.isLocked); if (!d.group.isLocked) c.vaultSession.unlock() }
-                            },
-                        )
-                        DropdownMenuItem(text = { Text("Remove empty lines") }, leadingIcon = { Icon(Icons.Outlined.UnfoldLess, null) }, onClick = {
-                            moreMenu = false; scope.launch { val (nf, ns) = c.vault.removeEmpty(id); snackbar.showSnackbar("Removed $nf empty lines and $ns empty headings") }
-                        })
+                                c.vaultSession.keepUnlockedOnce()
+                                ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, c.vault.shareText(title, body.text)), "Send note"))
+                            })
+                            DropdownMenuItem(text = { Text("Copy text") }, leadingIcon = { Icon(Icons.Outlined.ContentPaste, null) }, onClick = {
+                                moreMenu = false
+                                SecureClipboard.copy(ctx, "Note", c.vault.shareText(title, body.text), d.group.isLocked)
+                                scope.launch { snackbar.showSnackbar("Copied") }
+                            })
+                            DropdownMenuItem(text = { Text("Labels") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Label, null) }, onClick = { moreMenu = false; labelsDialog = true })
+                            DropdownMenuItem(
+                                text = { Text(if (d.group.isLocked) "Unlock note" else "Lock note") },
+                                leadingIcon = { Icon(if (d.group.isLocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock, null) },
+                                onClick = {
+                                    moreMenu = false
+                                    if (!d.group.isLocked && !c.lock.hasCredential()) scope.launch { snackbar.showSnackbar("Set an app PIN in Settings → Security first") }
+                                    else scope.launch { c.vault.setLocked(id, !d.group.isLocked); if (!d.group.isLocked) c.vaultSession.unlock() }
+                                },
+                            )
+                            DropdownMenuItem(text = { Text("Remove ticked items") }, leadingIcon = { Icon(Icons.Outlined.DeleteSweep, null) }, onClick = {
+                                moreMenu = false
+                                val kept = body.text.split('\n').filterNot { it.startsWith("- [x] ", ignoreCase = true) }.joinToString("\n")
+                                body = androidx.compose.ui.text.input.TextFieldValue(kept, androidx.compose.ui.text.TextRange(kept.length))
+                            })
+                        }
                     }
                 }
             }
         },
     ) { pad ->
-        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 24.dp)) {
-            item {
-                TextField(title, { title = it; c.vaultSession.touch() }, placeholder = { Text("Title", style = MaterialTheme.typography.headlineSmall) },
-                    textStyle = MaterialTheme.typography.headlineSmall, colors = fieldColors, modifier = Modifier.fillMaxWidth().testTag("note_title"))
-                TextField(body, { body = it; c.vaultSession.touch() }, placeholder = { Text("Note") },
-                    textStyle = MaterialTheme.typography.bodyLarge, colors = fieldColors, modifier = Modifier.fillMaxWidth().testTag("note_body"))
-            }
-            d.top?.let { top ->
-                items(top.fields, key = { it.id }) { f ->
-                    LineRow(f, f.id in revealed, d.group.isLocked,
-                        onToggle = { scope.launch { c.vault.toggleCheck(f.id) } },
-                        onReveal = { revealed = if (f.id in revealed) revealed - f.id else revealed + f.id },
-                        onCopy = { copy(f) }, onEdit = { editField = Triple(top.id, f, f.kind) },
-                        onDelete = { scope.launch { c.vault.deleteField(f.id) } })
+        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp).padding(bottom = 24.dp)) {
+            images.forEach { f ->
+                noteImage(f.label)?.let { bmp ->
+                    Image(bmp.asImageBitmap(), null, contentScale = ContentScale.FillWidth,
+                        modifier = Modifier.fillMaxWidth().padding(4.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(onClick = {}, onLongClick = { deleteImage = f }))
                 }
             }
-            items(d.headings, key = { it.id }) { s ->
-                HeadingCard(
-                    s, d.group.isLocked, revealed,
-                    onToggle = { c.vaultSession.touch(); scope.launch { c.vault.setExpanded(s.id, !s.expanded) } },
-                    onReveal = { f -> revealed = if (f.id in revealed) revealed - f.id else revealed + f.id },
-                    onCopy = ::copy,
-                    onCheck = { f -> scope.launch { c.vault.toggleCheck(f.id) } },
-                    onEditField = { f -> editField = Triple(s.id, f, f.kind) },
-                    onDeleteField = { f -> scope.launch { c.vault.deleteField(f.id) } },
-                    onAdd = { kind -> if (kind == FieldKind.IMAGE) pickImage(s.id) else editField = Triple(s.id, null, kind) },
-                    onRename = { headingDialog = s },
-                    onMove = { delta -> scope.launch { c.vault.moveSection(s.id, delta) } },
-                    onDelete = { deleteHeading = s },
-                    onMoveField = { f, delta -> scope.launch { c.vault.moveField(f.id, delta) } },
+            TextField(title, { title = it; c.vaultSession.touch() }, placeholder = { Text("Title", style = MaterialTheme.typography.headlineSmall) },
+                textStyle = MaterialTheme.typography.headlineSmall, colors = fieldColors, modifier = Modifier.fillMaxWidth().testTag("note_title"))
+            if (editing) {
+                TextField(
+                    body,
+                    { v ->
+                        c.vaultSession.touch()
+                        val cont = com.sappa.annals.core.text.RichText.continueList(body.text, v.text, v.selection.start)
+                        body = if (cont != null && v.selection.collapsed) androidx.compose.ui.text.input.TextFieldValue(cont.text, androidx.compose.ui.text.TextRange(cont.selStart, cont.selEnd)) else v
+                    },
+                    placeholder = { Text("Note") }, visualTransformation = style,
+                    textStyle = MaterialTheme.typography.bodyLarge, colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp).focusRequester(focus).testTag("note_body"),
                 )
+            } else {
+                Box(Modifier.fillMaxWidth().heightIn(min = 200.dp).clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { editing = true }
+                    .padding(horizontal = 16.dp, vertical = 8.dp).testTag("note_view")) {
+                    com.sappa.annals.ui.components.RichTextView(body.text, onToggleCheck = { line ->
+                        c.vaultSession.touch()
+                        val t = com.sappa.annals.core.text.RichText.toggleCheck(body.text, line)
+                        body = body.copy(text = t)
+                    })
+                }
             }
-            item {
-                Row(Modifier.padding(start = 8.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { addingHeading = true }) { Icon(Icons.Outlined.Title, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Add heading") }
-                    TextButton(onClick = { editField = Triple(null, null, FieldKind.CHECK) }) { Icon(Icons.Outlined.CheckBox, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Checklist item") }
-                }
-                if (d.group.labelList.isNotEmpty()) FlowRow(Modifier.padding(start = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    d.group.labelList.forEach { l -> Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.07f), modifier = Modifier.clickable { labelsDialog = true }) {
-                        Text(l, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) } }
-                }
+            if (d.group.labelList.isNotEmpty()) FlowRow(Modifier.padding(start = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                d.group.labelList.forEach { l -> Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.07f), modifier = Modifier.clickable { labelsDialog = true }) {
+                    Text(l, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) } }
             }
         }
     }
 
-    editField?.let { (sid, f, kind) ->
-        VaultFieldDialog(f, onDismiss = { editField = null }, onDelete = f?.let { { scope.launch { c.vault.deleteField(it.id) }; editField = null } }, initialKind = kind) { label, value, k ->
-            scope.launch { c.vault.saveField(sid ?: c.vault.topSection(id), f?.id, label, value, k) }
-            editField = null
-            // Checklist: the next item opens straight away, like Keep. Cancel stops.
-            if (f == null && k == FieldKind.CHECK) scope.launch { delay(150); editField = Triple(sid, null, FieldKind.CHECK) }
-        }
-    }
-    if (addingHeading) VaultSectionDialog(null, onDismiss = { addingHeading = false }) { name ->
-        addingHeading = false
-        scope.launch { val sid = c.vault.addSection(id, name); c.vault.setExpanded(sid, true); editField = Triple(sid, null, FieldKind.TEXT) }
-    }
-    headingDialog?.let { s -> VaultSectionDialog(s, onDismiss = { headingDialog = null }) { name -> scope.launch { c.vault.renameSection(s.id, name) }; headingDialog = null } }
-    deleteHeading?.let { s -> ConfirmDialog("Delete “${s.name}”?", "The heading and its ${s.fields.size} lines are removed.", "Delete",
-        onConfirm = { deleteHeading = null; scope.launch { c.vault.deleteSection(s.id) } }, onDismiss = { deleteHeading = null }, destructive = true) }
+    deleteImage?.let { f -> ConfirmDialog("Remove this image?", "The image is removed from the note.", "Remove",
+        onConfirm = { deleteImage = null; scope.launch { c.vault.deleteField(f.id) } }, onDismiss = { deleteImage = null }, destructive = true) }
     if (palette) PaletteSheet(d.group.paper, onDismiss = { palette = false }) { scope.launch { c.vault.setPaper(id, it) } }
     if (labelsDialog) LabelsDialog(d.group.labelList, onDismiss = { labelsDialog = false }) { scope.launch { c.vault.setLabels(id, it) }; labelsDialog = false }
     if (reminderDialog) NoteReminderDialog(id, title.ifBlank { "Note" }, d.group.reminderId, onDismiss = { reminderDialog = false })
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun HeadingCard(
-    s: VaultSection, locked: Boolean, revealed: Set<String>,
-    onToggle: () -> Unit, onReveal: (VaultField) -> Unit, onCopy: (VaultField) -> Unit, onCheck: (VaultField) -> Unit,
-    onEditField: (VaultField) -> Unit, onDeleteField: (VaultField) -> Unit, onAdd: (FieldKind) -> Unit,
-    onRename: () -> Unit, onMove: (Int) -> Unit, onDelete: () -> Unit, onMoveField: (VaultField, Int) -> Unit,
-) {
-    val rot by animateFloatAsState(if (s.expanded) 0f else -90f, label = "chev")
-    var menu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp).animateContentSize()) {
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onToggle).padding(vertical = 6.dp).testTag("note_heading_${s.name}"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Outlined.ExpandMore, if (s.expanded) "Collapse" else "Expand", Modifier.rotate(rot).padding(horizontal = 4.dp))
-            Text(s.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (!s.expanded && s.fields.isNotEmpty()) Text("${s.fields.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 4.dp))
-            Box {
-                IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) { Icon(Icons.Outlined.MoreVert, "Heading options", Modifier.size(20.dp)) }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(text = { Text("Add detail") }, onClick = { menu = false; onAdd(FieldKind.TEXT) })
-                    DropdownMenuItem(text = { Text("Add checklist item") }, onClick = { menu = false; onAdd(FieldKind.CHECK) })
-                    DropdownMenuItem(text = { Text("Add image") }, onClick = { menu = false; onAdd(FieldKind.IMAGE) })
-                    DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; onRename() })
-                    DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; onMove(-1) })
-                    DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; onMove(1) })
-                    DropdownMenuItem(text = { Text("Delete heading", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
-                }
-            }
-        }
-        AnimatedVisibility(s.expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            Column(Modifier.padding(start = 22.dp)) {
-                s.fields.forEachIndexed { i, f ->
-                    LineRow(f, f.id in revealed, locked, onToggle = { onCheck(f) }, onReveal = { onReveal(f) }, onCopy = { onCopy(f) }, onEdit = { onEditField(f) }, onDelete = { onDeleteField(f) },
-                        onMoveUp = if (i > 0) ({ onMoveField(f, -1) }) else null, onMoveDown = if (i < s.fields.lastIndex) ({ onMoveField(f, 1) }) else null)
-                }
-                TextButton(onClick = { onAdd(FieldKind.TEXT) }, modifier = Modifier.testTag("note_add_detail_${s.name}")) {
-                    Icon(Icons.Outlined.AddBox, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Add details")
-                }
-            }
-        }
-        HorizontalDivider(color = Color.Black.copy(alpha = 0.06f))
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun LineRow(
-    f: VaultField, revealed: Boolean, locked: Boolean,
-    onToggle: () -> Unit, onReveal: () -> Unit, onCopy: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
-    onMoveUp: (() -> Unit)? = null, onMoveDown: (() -> Unit)? = null,
-) {
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        when (f.kind) {
-            FieldKind.IMAGE -> noteImage(f.label)?.let { bmp ->
-                Image(bmp.asImageBitmap(), "Image", contentScale = ContentScale.FillWidth,
-                    modifier = Modifier.fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(onClick = {}, onLongClick = { menu = true }))
-            } ?: Box(Modifier.fillMaxWidth().height(120.dp))
-            FieldKind.CHECK, FieldKind.CHECKED -> Row(Modifier.fillMaxWidth().combinedClickable(onClick = onEdit, onLongClick = { menu = true }), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(f.kind == FieldKind.CHECKED, { onToggle() })
-                Text(f.value, style = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (f.kind == FieldKind.CHECKED) TextDecoration.LineThrough else null),
-                    color = if (f.kind == FieldKind.CHECKED) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-            }
-            else -> {
-                val masked = VaultFormat.maskedByDefault(f.kind)
-                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).combinedClickable(onClick = onEdit, onLongClick = { menu = true }).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (f.label.isNotBlank()) Text(f.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.42f).padding(end = 8.dp))
-                    Text(
-                        if (f.value.isEmpty()) "—" else VaultFormat.display(f.kind, f.value, revealed || !masked),
-                        style = MaterialTheme.typography.bodyLarge.copy(fontFamily = if (masked || f.kind == FieldKind.NUMBER) FontFamily.Monospace else MaterialTheme.typography.bodyLarge.fontFamily),
-                        fontWeight = if (f.label.isNotBlank()) FontWeight.Medium else FontWeight.Normal,
-                        modifier = Modifier.weight(if (f.label.isNotBlank()) 0.58f else 1f).testTag("vault_value_${f.label}"),
-                    )
-                    if (masked && f.value.isNotEmpty()) IconButton(onClick = onReveal, modifier = Modifier.size(40.dp)) {
-                        Icon(if (revealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (revealed) "Hide" else "Show", Modifier.size(20.dp))
-                    }
-                    if (f.value.isNotEmpty()) IconButton(onClick = onCopy, modifier = Modifier.size(40.dp).testTag("vault_copy_${f.label}")) { Icon(Icons.Outlined.ContentCopy, "Copy", Modifier.size(19.dp)) }
-                }
-            }
-        }
-        DropdownMenu(menu, { menu = false }) {
-            if (f.kind != FieldKind.IMAGE) DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
-            onMoveUp?.let { DropdownMenuItem(text = { Text("Move up") }, leadingIcon = { Icon(Icons.Outlined.KeyboardArrowUp, null) }, onClick = { menu = false; it() }) }
-            onMoveDown?.let { DropdownMenuItem(text = { Text("Move down") }, leadingIcon = { Icon(Icons.Outlined.KeyboardArrowDown, null) }, onClick = { menu = false; it() }) }
-            DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(Icons.Outlined.DeleteForever, null, tint = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
-        }
-    }
-}
-
-// ================================================================================== small dialogs
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun PaletteSheet(current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {

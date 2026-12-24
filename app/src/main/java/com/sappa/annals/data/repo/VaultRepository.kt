@@ -25,7 +25,7 @@ data class VaultGroupDetail(val group: VaultGroupEntity, val sections: List<Vaul
 }
 
 /** A note as shown in the grid. Locked notes carry no content until opened. */
-data class NoteCard(val group: VaultGroupEntity, val body: String, val sections: List<VaultSection>) {
+data class NoteCard(val group: VaultGroupEntity, val body: String, val images: List<VaultField>) {
     val id get() = group.id
     val locked get() = group.isLocked
 }
@@ -61,34 +61,79 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
     // ------------------------------------------------------------------ notes
 
     /** Every note, decrypted for the grid. Locked notes only show their title. */
-    fun observeNotes(): Flow<List<NoteCard>> = combine(dao.observeAllGroups(), dao.observeAllSections(), dao.observeAllFields()) { gs, ss, fs ->
-        val fByS = fs.groupBy { it.sectionId }
-        val sByG = ss.groupBy { it.groupId }
-        gs.map { g ->
-            if (g.isLocked) NoteCard(g, "", emptyList())
-            else NoteCard(g, bodyOf(g), sByG[g.id].orEmpty().map { sec -> VaultSection(sec.id, sec.name, sec.icon, sec.sortOrder, fByS[sec.id].orEmpty().map { decrypt(it) }, sec.isExpanded) })
-        }
+    fun observeNotes(): Flow<List<NoteCard>> = combine(dao.observeNoteGroups(), dao.observeNoteImages()) { gs, imgs ->
+        val byG = imgs.groupBy { it.groupId }
+        gs.map { g -> if (g.isLocked) NoteCard(g, "", emptyList()) else NoteCard(g, bodyOf(g), byG[g.id].orEmpty().map { decrypt(it) }) }
     }
 
-    /** Keep-style search: title and labels always; text, headings and details of unlocked notes. Secret values never. */
+    /** Keep-style search: title and labels always, the text of unlocked notes too. */
     fun matches(n: NoteCard, query: String): Boolean {
         val terms = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (terms.isEmpty()) return true
         val hay = buildString {
             append(n.group.name).append(' ').append(n.group.labelList.joinToString(" "))
-            if (!n.locked) {
-                append(' ').append(n.body)
-                n.sections.forEach { s -> append(' ').append(s.name); s.fields.forEach { f -> append(' ').append(if (f.kind == FieldKind.IMAGE) "" else f.label); if (!f.kind.secret && f.kind != FieldKind.IMAGE) append(' ').append(f.value) } }
-            }
+            if (!n.locked) append(' ').append(com.sappa.annals.core.text.RichText.toPlain(n.body))
         }.lowercase()
         return terms.all { it in hay }
+    }
+
+    /** Ticks or unticks the checklist line [lineIndex] of a note's text. */
+    suspend fun toggleNoteCheck(id: String, lineIndex: Int) {
+        val g = dao.group(id) ?: return
+        setBody(id, com.sappa.annals.core.text.RichText.toggleCheck(bodyOf(g), lineIndex))
+    }
+
+    /**
+     * 1.4 kept checklists and details as separate lines. 1.5 notes are formatted text, so those lines are
+     * folded into the note text. A 1.4 note built like a Vault group (headings with details) moves to the
+     * Vault instead. Safe to run at every start: a converted note has nothing left to convert.
+     */
+    suspend fun convertLegacyNotes(): Int = db.withTransaction {
+        var n = 0
+        for (g in dao.groupsIn("note")) {
+            val secs = dao.sections(g.id)
+            val fields = dao.fields(g.id).filter { FieldKind.of(it.kind) != FieldKind.IMAGE }
+            if (fields.isEmpty() && secs.none { it.name.isNotEmpty() }) continue
+            val named = secs.filter { it.name.isNotEmpty() }
+            val structured = g.trashedAt == null && named.any { s -> fields.any { it.sectionId == s.id } }
+            if (structured) {
+                secs.filter { it.name.isEmpty() }.forEach { top -> if (fields.any { it.sectionId == top.id }) dao.upsertSection(top.copy(name = "Details")) }
+                dao.upsertGroup(g.copy(space = "vault", icon = "folder", isArchived = false, isLocked = false, labels = "", reminderId = null))
+            } else {
+                val byS = fields.groupBy { it.sectionId }
+                val text = buildString {
+                    append(bodyOf(g).trimEnd())
+                    for (s in secs.sortedBy { it.sortOrder }) {
+                        val fs = byS[s.id].orEmpty().sortedBy { it.sortOrder }
+                        if (fs.isEmpty() && s.name.isEmpty()) continue
+                        if (isNotEmpty()) append("\n\n")
+                        if (s.name.isNotEmpty()) append("## ").append(s.name).append('\n')
+                        fs.forEachIndexed { i, f ->
+                            val v = decrypt(f)
+                            if (i > 0) append('\n')
+                            append(when (v.kind) {
+                                FieldKind.CHECK -> "- [ ] " + v.value
+                                FieldKind.CHECKED -> "- [x] " + v.value
+                                else -> if (v.label.isBlank()) v.value else "${v.label}: ${v.value}"
+                            })
+                        }
+                    }
+                }.trimEnd()
+                fields.forEach { dao.deleteField(it.id) }
+                val imgSections = dao.fields(g.id).map { it.sectionId }.toSet()
+                secs.filter { it.id !in imgSections }.forEach { dao.deleteSection(it.id) }
+                dao.upsertGroup(g.copy(bodyEnc = if (text.isEmpty()) "" else cipher.encrypt("body:${g.id}", text), note = ""))
+            }
+            n++
+        }
+        n
     }
 
     suspend fun createNote(title: String = "", body: String = "", paper: String = "default", locked: Boolean = false, labels: List<String> = emptyList()): String {
         val now = System.currentTimeMillis()
         val id = newId()
         dao.upsertGroup(VaultGroupEntity(id, title.trim(), "note", 0xFF455A64, "", false, now, now, now,
-            bodyEnc = if (body.isEmpty()) "" else cipher.encrypt("body:$id", body), paper = paper, isLocked = locked, labels = labels.joinToString("\u001F")))
+            bodyEnc = if (body.isEmpty()) "" else cipher.encrypt("body:$id", body), paper = paper, isLocked = locked, labels = labels.joinToString("\u001F"), space = "note"))
         return id
     }
 
@@ -114,7 +159,7 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
         dao.trashedBefore(System.currentTimeMillis() - days * 86_400_000L).forEach { deleteGroup(it) }
     }
 
-    suspend fun allLabels(): List<String> = dao.allGroups().flatMap { it.labelList }.distinct().sortedBy { it.lowercase() }
+    suspend fun allLabels(): List<String> = dao.groupsIn("note").flatMap { it.labelList }.distinct().sortedBy { it.lowercase() }
 
     suspend fun setExpanded(sectionId: String, v: Boolean) { dao.section(sectionId)?.let { dao.upsertSection(it.copy(isExpanded = v)) } }
 
@@ -144,21 +189,9 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
     }
 
     /** Plain-text version of a note for the Android share sheet. */
-    fun shareText(d: VaultGroupDetail): String = buildString {
-        if (d.group.name.isNotBlank()) appendLine(d.group.name)
-        if (d.body.isNotBlank()) { appendLine(); appendLine(d.body) }
-        d.sections.forEach { s ->
-            appendLine()
-            if (!s.isTop) appendLine(s.name)
-            s.fields.forEach { f ->
-                when (f.kind) {
-                    FieldKind.IMAGE -> {}
-                    FieldKind.CHECK -> appendLine("☐ " + f.value)
-                    FieldKind.CHECKED -> appendLine("☑ " + f.value)
-                    else -> appendLine(if (f.label.isBlank()) f.value else "${f.label}: ${f.value}")
-                }
-            }
-        }
+    fun shareText(title: String, body: String): String = buildString {
+        if (title.isNotBlank()) appendLine(title)
+        if (body.isNotBlank()) { if (isNotEmpty()) appendLine(); append(com.sappa.annals.core.text.RichText.toPlain(body).trim()) }
     }.trim()
 
     private fun decrypt(f: VaultFieldEntity) = VaultField(
@@ -190,7 +223,8 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
 
     suspend fun updateGroup(id: String, name: String, icon: String, color: Long, note: String) {
         val g = dao.group(id) ?: return
-        dao.upsertGroup(g.copy(name = name.trim().ifEmpty { g.name }, icon = icon, color = color, note = note, modifiedAt = System.currentTimeMillis()))
+        dao.upsertGroup(g.copy(name = name.trim().ifEmpty { g.name }, icon = icon, color = color, note = note,
+            bodyEnc = "", modifiedAt = System.currentTimeMillis()))
     }
 
     suspend fun setFavorite(id: String, fav: Boolean) {
@@ -218,7 +252,7 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
      * [groupId] null tidies the whole Vault. Returns (fields removed, sub-groups removed).
      */
     suspend fun removeEmpty(groupId: String? = null): Pair<Int, Int> = db.withTransaction {
-        val groups = groupId?.let { listOf(it) } ?: dao.allGroups().map { it.id }
+        val groups = groupId?.let { listOf(it) } ?: dao.groupsIn("vault").map { it.id }
         var nf = 0; var ns = 0
         for (g in groups) {
             val fields = dao.fields(g)
@@ -234,7 +268,7 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
 
     /** How many blank fields the Vault (or one group) holds, to offer a clean-up. */
     suspend fun countEmpty(groupId: String? = null): Int {
-        val fields = groupId?.let { dao.fields(it) } ?: dao.allFields()
+        val fields = groupId?.let { dao.fields(it) } ?: dao.groupsIn("vault").flatMap { dao.fields(it.id) }
         return fields.count { runCatching { cipher.decrypt(it.id, it.valueEnc) }.getOrDefault("x").isEmpty() }
     }
 
@@ -317,7 +351,7 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
             out += JSONObject().put("t", "vg").put("id", g.id).put("name", g.name).put("icon", g.icon).put("color", g.color).put("note", g.note)
                 .put("fav", g.isFavorite).put("c", g.createdAt).put("m", g.modifiedAt)
                 .put("body", bodyOf(g)).put("paper", g.paper).put("arch", g.isArchived).put("trash", g.trashedAt ?: JSONObject.NULL)
-                .put("lock", g.isLocked).put("labels", g.labels)
+                .put("lock", g.isLocked).put("labels", g.labels).put("sp", g.space)
         }
         dao.allSections().forEach { s -> out += JSONObject().put("t", "vs").put("id", s.id).put("g", s.groupId).put("name", s.name).put("icon", s.icon).put("o", s.sortOrder).put("x", s.isExpanded) }
         dao.allFields().forEach { f ->
@@ -351,8 +385,8 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
                 g.optBoolean("fav"), g.optLong("c"), g.optLong("m"), null,
                 bodyEnc = if (body.isEmpty()) "" else cipher.encrypt("body:$id", body), paper = g.optString("paper", "default"),
                 isArchived = g.optBoolean("arch"), trashedAt = if (g.isNull("trash") || !g.has("trash")) null else g.optLong("trash"),
-                // Backups from the Vault era have no "lock" flag: keep them locked.
-                isLocked = if (g.has("lock")) g.getBoolean("lock") else true, labels = g.optString("labels")))
+                isLocked = g.optBoolean("lock"), labels = g.optString("labels"),
+                space = g.optString("sp", if (g.optString("icon") == "note") "note" else "vault")))
             for (s in sectionsByG[id].orEmpty()) {
                 val sid = s.getString("id")
                 dao.upsertSection(VaultSectionEntity(sid, id, s.getString("name"), s.optString("icon", "folder"), s.optInt("o"), s.optBoolean("x")))

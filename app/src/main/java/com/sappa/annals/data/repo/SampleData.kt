@@ -73,27 +73,46 @@ object SampleData {
     }
 
     /** Demo notes for screenshots in debug builds. Every value is made up. */
-    suspend fun insertNotes(vault: VaultRepository): String {
-        val existing = vault.observeNotes().first().firstOrNull { it.group.name == "HDFC" }
+    suspend fun insertVault(vault: VaultRepository): String {
+        val existing = vault.observeGroups().first().firstOrNull { it.name == "HDFC" }
         if (existing != null) return existing.id
-        val id = vault.createNote("HDFC", "Sample data. Home branch: MG Road.", paper = "fog", locked = true, labels = listOf("Banking"))
-        suspend fun heading(name: String, open: Boolean, vararg lines: Pair<String, String>) {
-            val sid = vault.addSection(id, name)
-            if (open) vault.setExpanded(sid, true)
-            lines.forEach { (l, v) -> vault.saveField(sid, null, l, v, K.guess(l)) }
+        suspend fun group(name: String, icon: String, color: Long, note: String, vararg sections: Pair<String, List<Pair<String, String>>>): String {
+            val g = vault.createGroup(name, icon, color, note)
+            for ((sname, fields) in sections) {
+                val sid = vault.addSection(g, sname)
+                fields.forEach { (l, v) -> vault.saveField(sid, null, l, v, K.guess(l)) }
+            }
+            return g
         }
-        heading("Current account", true, "Account number" to "001234567890", "IFSC code" to "HDFC0001234", "Customer ID" to "88812345")
-        heading("Net banking", true, "User ID" to "sample.user", "Login password" to "Demo#Pass42")
-        heading("Debit card", false, "Card number" to "4111111111111111", "Expiry" to "08/29", "CVV" to "123")
+        val id = group("HDFC", "bank", 0xFF1F4E79, "Sample data. Home branch: MG Road.",
+            "Current account" to listOf("Account number" to "001234567890", "IFSC code" to "HDFC0001234", "Customer ID" to "88812345"),
+            "Net banking" to listOf("User ID" to "sample.user", "Login password" to "Demo#Pass42"),
+            "Debit card" to listOf("Card number" to "4111111111111111", "Expiry" to "08/29", "CVV" to "123", "ATM PIN" to "4321"))
+        group("Home Wi-Fi", "wifi", 0xFF0277BD, "", "Network" to listOf("Name" to "HomeNet-5G", "Password" to "correct-horse-battery"))
+        group("Health insurance", "shield", 0xFF2E7D32, "Renews every March", "Policy" to listOf("Policy number" to "HP-99887766"))
+        vault.setFavorite(id, true)
+        return id
+    }
+
+    suspend fun insertNotes(vault: VaultRepository): String {
+        val existing = vault.observeNotes().first().firstOrNull { it.group.name == "Weekend plan" }
+        if (existing != null) return existing.id
+        val id = vault.createNote("Weekend plan", """Sample data.
+
+## Saturday
+1. **Car service** at 10 AM
+2. Pick up the _dry cleaning_
+3. Call the plumber
+
+## To pack
+- [x] Charger
+- [ ] Water bottle
+- [ ] Umbrella""", paper = "sand", labels = listOf("Home"))
         vault.setPinned(id, true)
-        val list = vault.createNote("Groceries", paper = "sand", labels = listOf("Home"))
-        val top = vault.topSection(list)
-        listOf("Milk", "Bread", "Coffee beans").forEach { vault.saveField(top, null, "", it, K.CHECK) }
-        vault.saveField(top, null, "", "Rice", K.CHECKED)
-        vault.createNote("Car service", "Next service at 45,000 km. Ask about the rear tyres.", paper = "mint", labels = listOf("Vehicle"))
-        val wifi = vault.createNote("Home Wi-Fi", paper = "dusk", locked = true)
-        val w = vault.addSection(wifi, "Network"); vault.saveField(w, null, "Name", "HomeNet-5G", K.TEXT); vault.saveField(w, null, "Password", "correct-horse-battery", K.SECRET)
-        vault.createNote("Gift ideas", "Mom: gardening book\nDad: watch strap")
+        vault.createNote("Groceries", "- [ ] Milk\n- [ ] Bread\n- [ ] Coffee beans\n- [x] Rice", paper = "mint", labels = listOf("Home"))
+        vault.createNote("Book list", "- **The Pragmatic Programmer**\n- Atomic Habits\n- ~~Deep Work~~ (finished)", paper = "fog")
+        vault.createNote("Gift ideas", "Mom: gardening book\nDad: watch strap", labels = listOf("Family"))
+        vault.createNote("Diary", "Kept private.", paper = "dusk", locked = true)
         return id
     }
 }

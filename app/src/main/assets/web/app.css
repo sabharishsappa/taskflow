@@ -260,3 +260,17 @@ html[data-theme=dark] .vault .badge{filter:brightness(1.7) saturate(.9)}
 .swatch{width:30px;height:30px;border-radius:50%;border:2px solid var(--line);background:var(--card);cursor:pointer}
 .swatch.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 .notedlg .vlock{margin:2vh auto;padding:20px}
+/* Notes 1.5: formatted text */
+.ndview{min-height:140px;padding:6px 2px;cursor:text;line-height:1.5}
+.notedlg .fmtbar{display:flex;align-items:center;gap:2px;margin:6px 0;flex-wrap:wrap}
+.notedlg .fmtbar .spacer{flex:1}
+.notedlg .bodytext ul.tasks,.ntile .bodytext ul.tasks{list-style:none;padding-left:2px}
+.bodytext li.task.done{text-decoration:line-through;opacity:.6}
+.bodytext li.task input{margin-right:6px;vertical-align:-2px}
+.bodytext .gap{height:.6em}
+.ntile .bodytext{font-size:14px;max-height:22em;overflow:hidden}
+.ntile .bodytext h3{font-size:15px;margin:6px 0 2px}
+.ntile .bodytext p,.ntile .bodytext ul,.ntile .bodytext ol{margin:2px 0}
+.ntile .bodytext ul,.ntile .bodytext ol{padding-left:20px}
+#ndImages .ndimg{margin-bottom:8px}
+.notedlg .bodytext li.task,.ntile .bodytext li.task{margin-left:0}

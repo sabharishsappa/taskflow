@@ -12,6 +12,18 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 
 class LogicTest {
+    @Test fun listsContinueOnEnter() {
+        fun enter(text: String): RichText.Edit? = RichText.continueList(text, text + "\n", text.length + 1)
+        assertEquals("1. Milk\n2. ", enter("1. Milk")!!.text)
+        assertEquals("- [x] Done\n- [ ] ", enter("- [x] Done")!!.text)
+        assertEquals("- a\n- ", enter("- a")!!.text)
+        assertEquals("ending an empty item ends the list", "- a\n", enter("- a\n- ")!!.text)
+        assertNull("plain lines are left alone", enter("hello"))
+        assertNull("not a single newline", RichText.continueList("1. a", "1. ab", 5))
+        val mid = RichText.continueList("1. a\n2. b", "1. a\n\n2. b", 5)!!
+        assertEquals("1. a\n2. \n2. b", mid.text); assertEquals(8, mid.selStart)
+    }
+
     @Test fun markdownParsesBlocksAndSpans() {
         val blocks = RichText.parse("# Visit\n**Dr. Rao** said _rest_\n- [x] Blood test\n- Paracetamol\n1. Morning")
         assertTrue(blocks[0] is RichText.Block.Heading)

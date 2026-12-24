@@ -107,36 +107,49 @@ Bottom navigation: **Home, Timeline, Tags, Calendar, Settings**.
 * Auto-stop after 5 to 60 idle minutes, from the notification, or from the app.
 * The browser UI (`assets/web`) mirrors the app: timeline grouped by year and month with a day rail and category icons, On this day, upcoming reminders, year jump, filters, tag history, full editor with formatting bar, attachments upload/download, copy entry, yearly reminders, dark mode and keyboard shortcuts (/ search, N new, Esc close).
 
-## Notes (Keep style, formerly the Vault)
+## Vault and Notes (two tabs since 1.5)
 
-Since 1.4 the Vault is a **Notes** tab that works like Google Keep. A note has a title, free text, its own checklist
-items and images, and any number of **headings** (e.g. "Current account" inside a note titled "HDFC") with details
-under them. Tapping a heading opens or closes it, and that state is saved (`vault_sections.isExpanded`).
-Tables stay `vault_groups` (note) → `vault_sections` (heading; the unnamed section holds the note's own lines) →
-`vault_fields` (detail: optional label + value; kinds add `CHECK`, `CHECKED`, `IMAGE`). DB v4, `MIGRATION_3_4`.
+Both live in `vault_groups` → `vault_sections` → `vault_fields`, told apart by `vault_groups.space`
+(`vault` or `note`, DB v5, `MIGRATION_4_5`). The Vault API never returns notes and the Notes API never returns
+Vault groups.
 
-- **Keep features**: grid or list, pinned and others, 12 paper colours with light and dark shades, labels, reminders
-  (a `ReminderEntity` whose note is `annals-note:<id>`, opened from the notification), archive, trash (emptied after
-  7 days), make a copy, send via the share sheet, search across title, labels, text, headings and details,
-  checklists that chain the next item, images (stored encrypted like journal attachments, counted as used blobs).
-- **Encryption**: the note text (AAD `body:<id>`) and every value are AES-256-GCM encrypted with the Keystore-wrapped
-  `vault_key` (`core/vault/VaultCipher`) on top of SQLCipher.
-- **Locked notes**: any note can be locked (needs an app PIN). Every note carried over from the 1.3 Vault is locked by
-  the migration. A locked note shows only its title in the grid, is left out of content search, and opening it needs
-  the app PIN/password or biometrics (`core/security/VaultSession`: 3 idle minutes, locks when the app leaves the
-  screen). Ordinary notes open straight away.
-- **Detail types** (text, password/PIN, number, card number, website, email, phone, date, note). Labels like
+### Vault
+Three levels: **group** (e.g. "HDFC") → **sub-group** ("Current account", "Debit card") → **field** (label + value).
+No predefined layouts: a new group starts empty and the person adds their own sub-groups and fields.
+
+- **Second layer of encryption.** Each value is AES-256-GCM encrypted with its own Keystore-wrapped `vault_key`
+  (`core/vault/VaultCipher`), with the field id as associated data, on top of SQLCipher.
+- **Separate unlock.** The Vault tab needs the app PIN/password or biometrics even when the app is already open,
+  locks after 3 idle minutes and whenever the app leaves the screen (`core/security/VaultSession`).
+- **Field types** (text, password/PIN, number, card number, website, email, phone, date, note). Labels like
   password, PIN, CVV, MPIN, OTP are marked secret automatically. Secrets and card numbers are masked until revealed,
-  revealed values hide again after 20 s, copies are marked sensitive and cleared after 30 s. Secret values are never
-  searched and never shown in the grid.
-- **Clean up** removes blank lines and headings left empty, never anything with a value.
-- **Backups**: included in encrypted `.annals` backups (`vg`/`vs`/`vf` with body, paper, labels, archive, trash, lock,
-  expanded); a backup from 1.3 restores as locked notes.
-- **Web**: ordinary notes work in the paired browser like Keep (card grid, colours, labels, pin, archive, trash, copy,
-  headings that open and close, checklists, details with copy). Locked notes need "Allow locked notes in the browser"
-  (off every time web access starts) plus the app PIN (checked on the phone, 5 tries then a 5-minute lockout), and
-  close again after 5 idle minutes. Secret values are fetched one at a time with
-  `POST /api/vault/fields/{id}/reveal`; saving a detail without a value keeps the stored one.
+  revealed values hide again after 20 s, copies are marked sensitive and cleared after 30 s.
+- **Search** covers group, sub-group and field names, never values. "Clean up" removes blank fields and empty
+  sub-groups. Password generator with strength meter.
+
+### Notes
+Simple notes in a Keep-style grid. The text is the same small Markdown subset as journal entries (`core/text/RichText`):
+checkboxes `- [ ]`, **bold**, _italic_, ~~strike~~, numbered and bullet lists, headings, quotes. The editor styles it
+as you type (markers stay visible but faint), keeps lists going on Enter (numbers count up, Enter on an empty item
+ends the list), and opens existing notes for reading so checkboxes can be ticked with one tap.
+
+- Pin, 12 paper colours (light and dark shades), labels, reminders (`ReminderEntity.note = "annals-note:<id>"`),
+  archive, trash (emptied after 7 days), images, make a copy, send, copy text, remove ticked items, grid or list.
+- Text is encrypted with `vault_key` (AAD `body:<id>`). A note can be **locked**: it then shows only its title, is
+  left out of text search, and opening it needs the same unlock as the Vault.
+
+### Moving from 1.4
+1.4 had merged the Vault into Keep-style notes. `MIGRATION_4_5` sends every group that was not created as a 1.4
+note back to the Vault (and out of any 1.4 trash or archive). `VaultRepository.convertLegacyNotes()` runs at start
+and after a restore: a 1.4 note with headings and details moves to the Vault; any other 1.4 note has its checklist
+items and details folded into its text. Nothing is deleted; images stay with their note.
+
+### Backups and web
+Both are in encrypted `.annals` backups (`vg`/`vs`/`vf`, with `sp` for the space). In the browser, Journal, Vault and
+Notes are three views. Ordinary notes work right after pairing. The Vault and locked notes need "Allow Vault and locked
+notes in the browser" (off every time web access starts) plus the app PIN (checked on the phone, 5 tries then a
+5-minute lockout) and close again after 5 idle minutes. Secret values are fetched one at a time with
+`POST /api/vault/fields/{id}/reveal`; saving a field without a value keeps the stored one.
 
 ## On this day
 

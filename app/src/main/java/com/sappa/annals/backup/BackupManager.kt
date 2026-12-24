@@ -303,6 +303,7 @@ class BackupManager(
             vault?.restore(vaultIn, replace = mode == Mode.REPLACE)
         }
         progress(0.95f)
+        vault?.let { v -> runCatching { v.convertLegacyNotes() } }
         repo.reindexAll()
         blobs.forEach { repo.store.ensureThumbnail(it.hash, it.mime) }
         repo.collectGarbage()
