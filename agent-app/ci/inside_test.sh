@@ -115,3 +115,4 @@ adb logcat -d -v time | grep -E "FATAL|AndroidRuntime" > "$OUT/logcat.txt"
 exit 0
 # Version 1.4: floating mic button.
 # Version 1.5: live listening.
+# Version 1.6: second recogniser for Indian accents.
