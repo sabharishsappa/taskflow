@@ -2,6 +2,7 @@ package com.sappa.plume.agent.control
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -39,6 +40,7 @@ import com.sappa.plume.agent.core.Target
 import com.sappa.plume.agent.core.Text
 import com.sappa.plume.agent.core.UiNode
 import com.sappa.plume.agent.data.Store
+import com.sappa.plume.agent.ui.AgentActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -60,13 +62,29 @@ class ControlService : AccessibilityService() {
     private var job: Job? = null
     private var bar: LinearLayout? = null
 
-    override fun onServiceConnected() { super.onServiceConnected(); instance = this; on = true }
+    override fun onServiceConnected() { super.onServiceConnected(); instance = this; on = true; updateMic() }
     override fun onUnbind(i: android.content.Intent?): Boolean { gone(); return super.onUnbind(i) }
     override fun onDestroy() { gone(); scope.cancel(); super.onDestroy() }
-    private fun gone() { if (instance === this) { instance = null; on = false }; hideBar() }
+    private fun gone() { if (instance === this) { instance = null; on = false }; hideBar(); mic.remove() }
 
-    /** Nothing is watched in the background. */
-    override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
+    /** Another app came to the front. Only its name is looked at, to keep the button off payment and bank apps. */
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) { updateMic() }
+    override fun onConfigurationChanged(c: android.content.res.Configuration) { super.onConfigurationChanged(c); mic.remove(); updateMic() }
+
+    private val mic by lazy { FloatingMic(this) { startActivity(AgentActivity.intent(this)) } }
+    /** Working on something, as opposed to showing how it went. */
+    private var busy = false
+    /** The listening sheet is on screen. */
+    private var sheetOpen = false
+
+    fun sheet(open: Boolean) { sheetOpen = open; updateMic() }
+
+    fun updateMic() {
+        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        // Out of the way while the app works on something: the bar at the top has Stop.
+        val wanted = Store.micButton && on && !sheetOpen && !locked && !busy
+        mic.show(wanted && appInFront()?.let { isMoney(it) } != true)
+    }
     override fun onInterrupt() { job?.cancel() }
 
     // ---- Looking ----
@@ -187,6 +205,7 @@ class ControlService : AccessibilityService() {
         job?.cancel()
         job = scope.launch {
             showBar("Working")
+            busy = true; updateMic()
             val r = try {
                 delay(350) // let the sheet slide away
                 work()
@@ -196,11 +215,12 @@ class ControlService : AccessibilityService() {
                 if (!r.done) runCatching { look().screen.nodes.filter { it.text + it.desc + it.hint != "" || it.editable }.take(60).forEach { Log.i(TAG, "  $it") } }
             }
             then(r)
+            busy = false; updateMic()
             showBar(r.text, r.done)
             // An answer to a question needs time to be read.
             delay(if (!r.done) 5000 else 1800L + r.text.length * 60)
             hideBar()
-        }
+        }.also { j -> j.invokeOnCompletion { scope.launch { if (job === j) { busy = false; updateMic() } } } }
     }
 
     // ---- Goals: the on-device model picks the steps ----
@@ -474,6 +494,7 @@ class ControlService : AccessibilityService() {
     fun sendWhatsApp(name: String, text: String, open: () -> Actions.Result, then: (Actions.Result) -> Unit) {
         job?.cancel()
         job = scope.launch {
+            busy = true; updateMic()
             val r = try {
                 val opened = open()
                 if (!opened.done) opened else {
@@ -486,8 +507,8 @@ class ControlService : AccessibilityService() {
                     else { click(found.first, found.second); Actions.Result(true, "Sent to $name on WhatsApp") }
                 }
             } catch (e: Stop) { Actions.Result(false, e.why) }
-            then(r); showBar(r.text, r.done); delay(2000); hideBar()
-        }
+            then(r); busy = false; updateMic(); showBar(r.text, r.done); delay(2000); hideBar()
+        }.also { j -> j.invokeOnCompletion { scope.launch { if (job === j) { busy = false; updateMic() } } } }
     }
 
     // ---- The small bar at the top: says what is happening, with Stop ----

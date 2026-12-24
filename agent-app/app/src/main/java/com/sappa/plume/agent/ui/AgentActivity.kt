@@ -51,6 +51,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.sappa.plume.agent.BuildConfig
 import com.sappa.plume.agent.assistant.WakeService
+import com.sappa.plume.agent.control.ControlService
 import com.sappa.plume.agent.ui.Agent.State
 
 /** The listening sheet at the bottom of the screen. */
@@ -78,13 +79,14 @@ class AgentActivity : ComponentActivity() {
     /** Asked for again while the sheet is open: start over. */
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); typing = false; if (!agent.micOn) begin() }
 
-    override fun onStart() { super.onStart(); WakeService.sheet(true) }
+    override fun onStart() { super.onStart(); WakeService.sheet(true); ControlService.instance?.sheet(true) }
 
     override fun onStop() {
         super.onStop()
         // Never keep listening out of sight.
         agent.stop()
         WakeService.sheet(false)
+        ControlService.instance?.sheet(false)
         if (!isChangingConfigurations) finish()
     }
 

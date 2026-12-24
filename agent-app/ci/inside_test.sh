@@ -72,6 +72,14 @@ adb shell am start -a android.app.action.SET_NEW_PASSWORD; sleep 4
 say 41_pin_list "tap pin" 8
 say 42_pin_screen "type 1234" 8
 home
+# The floating mic button: tap it over YouTube, speak, drag it.
+adb shell am start -n com.google.android.youtube/.HomeActivity || adb shell monkey -p com.google.android.youtube 1; sleep 5; shot 60_mic_over_youtube
+mic() { adb shell dumpsys window windows | grep -A25 "Window #.*u0 $PKG}" | grep -m1 -oE "[^a-zA-Z]frame=\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]" | grep -oE "[0-9]+" | tr '\n' ' '; }
+set -- $(mic); note "mic button at: $*"
+adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); sleep 3; shot 61_mic_tapped; note "tapped the mic over YouTube -> $(top)"
+tail -c +45 "$(dirname "$0")/audio/open_settings.wav" > /tmp/say.pcm; adb push /tmp/say.pcm /sdcard/Android/data/$PKG/files/say.pcm >/dev/null; sleep 9
+note "then SPOKEN \"open settings\" -> $(top)"; sleep 2; shot 62_mic_after
+set -- $(mic); adb shell input swipe $((($1 + $3) / 2)) $((($2 + $4) / 2)) 200 700 600; sleep 1; note "dragged from $* to: $(mic)"; shot 63_mic_dragged
 adb shell am start -n $PKG/.ui.HomeActivity --es page log; sleep 3; shot 50_log
 adb logcat -d -v time | grep -E "FATAL|AndroidRuntime" > "$OUT/logcat.txt"
 exit 0

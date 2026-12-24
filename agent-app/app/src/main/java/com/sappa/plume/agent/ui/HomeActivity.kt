@@ -191,6 +191,12 @@ class HomeActivity : ComponentActivity() {
             Button({ startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Open accessibility settings") }
             if (!ControlService.on) OutlinedButton({ appInfo() }) { Text("App info") }
         }
+        if (ControlService.on) Card("Mic button") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("Show a mic button on top of apps"); Small("Tap it and speak. Drag it to move it. It hides in payment and bank apps.") }
+                Switch(Store.micButton, { Store.updateMicButton(it); ControlService.instance?.updateMic() })
+            }
+        }
         Card("What it can see and do") {
             Small("It can read the screen and tap, type and scroll. It does so only while carrying out a command, keeps nothing it reads, and can't send it anywhere because the app has no internet permission.")
             Small("It leaves payment, bank and password apps alone, and stops at any screen that asks for a PIN, password or code. It asks you before buttons such as Send, Buy or Delete.")

@@ -24,6 +24,9 @@ object Store {
         speech = runCatching { Speech.valueOf(prefs.getString("speech", "AUTO")!!) }.getOrDefault(Speech.AUTO)
         language = prefs.getString("language", "en-IN")!!
         voiceConfirm = prefs.getBoolean("voiceConfirm", true)
+        micButton = prefs.getBoolean("micButton", true)
+        micRight = prefs.getBoolean("micRight", true)
+        micHeight = prefs.getFloat("micHeight", 0.6f)
         brainGpu = prefs.getBoolean("brainGpu", false)
         brainTrying = prefs.getBoolean("brainTrying", false)
         words = array("words").map { MyWord(it.getString("p"), it.getString("m")) }
@@ -37,6 +40,10 @@ object Store {
     var language by mutableStateOf("en-IN"); private set
     /** Whether "yes" or "cancel" can be spoken on a confirmation card. */
     var voiceConfirm by mutableStateOf(true); private set
+    /** The mic button on top of other apps, and where it was dragged to: which side, and how far down (0..1). */
+    var micButton by mutableStateOf(true); private set
+    var micRight = true; private set
+    var micHeight = 0.6f; private set
     /** Smart mode on the graphics chip: faster on some phones, unsupported on others. */
     var brainGpu by mutableStateOf(false); private set
     /** Set while the graphics chip is starting, so that a crash there is noticed next time. */
@@ -48,6 +55,8 @@ object Store {
     fun updateWakePhrase(v: String) { wakePhrase = v; prefs.edit().putString("wakePhrase", v).apply() }
     fun updateSpeech(v: Speech) { speech = v; prefs.edit().putString("speech", v.name).apply() }
     fun updateLanguage(v: String) { language = v; prefs.edit().putString("language", v).apply() }
+    fun updateMicButton(v: Boolean) { micButton = v; prefs.edit().putBoolean("micButton", v).apply() }
+    fun updateMicPlace(right: Boolean, height: Float) { micRight = right; micHeight = height; prefs.edit().putBoolean("micRight", right).putFloat("micHeight", height).apply() }
     fun updateBrainGpu(v: Boolean) { brainGpu = v; prefs.edit().putBoolean("brainGpu", v).apply() }
     // Written at once: the app may crash right after.
     fun updateBrainTrying(v: Boolean) { brainTrying = v; prefs.edit().putBoolean("brainTrying", v).commit() }
