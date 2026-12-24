@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smart mode on an emulator: the language model reads the screen and works towards a goal by itself.
+# Smart mode on an emulator: the language model reads the screen and works towards a goal by itself. Slow computers need about five seconds a step.
 set -x
 APK="$1"; OUT="$2"
 mkdir -p "$OUT"
