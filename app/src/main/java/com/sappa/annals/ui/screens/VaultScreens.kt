@@ -52,6 +52,7 @@ import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
@@ -127,6 +128,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -368,10 +370,10 @@ private fun VaultHome() {
                     value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().testTag("vault_search"),
                     placeholder = { Text("Search banks, cards, logins…") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true,
                     shape = RoundedCornerShape(50),
-                    trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Refresh, "Clear") } },
+                    trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, "Clear") } },
                 )
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(filter == "all", { filter = "all" }, label = { Text("All ${groups?.size ?: 0}") })
+                    FilterChip(filter == "all", { filter = "all" }, label = { Text("All · ${groups?.size ?: 0}") })
                     FilterChip(filter == "fav", { filter = "fav" }, label = { Text("Favourites") }, leadingIcon = { Icon(Icons.Outlined.Star, null, Modifier.size(16.dp)) })
                     FilterChip(filter == "recent", { filter = "recent" }, label = { Text("Recently opened") })
                 }
@@ -504,7 +506,9 @@ private fun VaultGroupDetailScreen(groupId: String, isNew: Boolean) {
     val scope = rememberCoroutineScope()
     val detail by remember(groupId) { c.vault.observeDetail(groupId) }.collectAsState(initial = null)
     var loaded by remember { mutableStateOf(false) }
-    var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
+    // Which sub-groups are open is remembered between visits (stored with the sub-group).
+    val expanded = detail?.sections?.filter { it.expanded }?.map { it.id }?.toSet() ?: emptySet()
+    fun setOpen(ids: Collection<String>, open: Boolean) { scope.launch { ids.forEach { c.vault.setExpanded(it, open) } } }
     var revealed by remember { mutableStateOf(setOf<String>()) }
     var editField by remember { mutableStateOf<Pair<String, VaultField?>?>(null) }
     var sectionDialog by remember { mutableStateOf<VaultSection?>(null) }
@@ -521,7 +525,7 @@ private fun VaultGroupDetailScreen(groupId: String, isNew: Boolean) {
         if (!loaded) {
             loaded = true
             // A single sub-group opens straight away; a brand-new group asks for its first sub-group.
-            if (d.sections.size == 1) d.sections.firstOrNull()?.let { expanded = expanded + it.id }
+            if (d.sections.size == 1 && !d.sections.first().expanded) setOpen(listOf(d.sections.first().id), true)
             if (isNew && d.sections.isEmpty()) addingSection = true
         }
     }
@@ -540,7 +544,7 @@ private fun VaultGroupDetailScreen(groupId: String, isNew: Boolean) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(d?.group?.name ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {},
                 navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
                 actions = {
                     if (d != null) {
@@ -548,7 +552,7 @@ private fun VaultGroupDetailScreen(groupId: String, isNew: Boolean) {
                             if (d.group.isFavorite) Icon(Icons.Filled.Star, "Unfavourite", tint = LocalAnnalsColors.current.gold) else Icon(Icons.Outlined.StarBorder, "Favourite")
                         }
                         val all = d.sections.isNotEmpty() && expanded.containsAll(d.sections.map { it.id })
-                        IconButton(onClick = { expanded = if (all) emptySet() else d.sections.map { it.id }.toSet(); c.vaultSession.touch() }) {
+                        IconButton(onClick = { setOpen(d.sections.map { it.id }, !all); c.vaultSession.touch() }) {
                             Icon(if (all) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore, if (all) "Collapse all" else "Expand all")
                         }
                         Box {
@@ -578,16 +582,19 @@ private fun VaultGroupDetailScreen(groupId: String, isNew: Boolean) {
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    VaultBadge(d.group.icon, d.group.color, 56)
-                    Spacer(Modifier.width(16.dp))
+                    VaultBadge(d.group.icon, d.group.color, 52)
+                    Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(d.group.name, style = MaterialTheme.typography.headlineSmall)
+                        Text(d.group.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(2.dp))
                         val fields = d.sections.sumOf { it.fields.size }
                         Text("${d.sections.size} sub-group${if (d.sections.size == 1) "" else "s"} · $fields field${if (fields == 1) "" else "s"} · updated ${fmtDate(d.group.modifiedAt)}",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                if (d.body.isNotBlank()) Text(d.body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 4.dp, top = 8.dp, end = 4.dp))
+                if (d.body.isNotBlank()) Surface(shape = MaterialTheme.shapes.medium, color = d.group.color.asColor().copy(alpha = 0.07f), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    Text(d.body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                }
             }
             if (d.sections.isEmpty()) item {
                 EmptyState(Icons.Outlined.Folder, "No sub-groups yet", "Add your own, for example Savings account or Debit card. Then add field names and values inside it.") {
@@ -597,7 +604,7 @@ private fun VaultGroupDetailScreen(groupId: String, isNew: Boolean) {
             items(d.sections, key = { it.id }) { s ->
                 VaultSectionCard(
                     s, color = d.group.color.asColor(), expanded = s.id in expanded, revealed = revealed,
-                    onToggle = { c.vaultSession.touch(); expanded = if (s.id in expanded) expanded - s.id else expanded + s.id },
+                    onToggle = { c.vaultSession.touch(); setOpen(listOf(s.id), s.id !in expanded) },
                     onReveal = { f -> c.vaultSession.touch(); revealed = if (f.id in revealed) revealed - f.id else revealed + f.id },
                     onCopy = ::copy,
                     onEditField = { f -> c.vaultSession.touch(); editField = s.id to f },
@@ -625,7 +632,7 @@ private fun VaultGroupDetailScreen(groupId: String, isNew: Boolean) {
     if (addingSection) VaultSectionDialog(null, onDismiss = { addingSection = false }) { name ->
         addingSection = false
         // Straight on to the first field of the new sub-group.
-        scope.launch { val id = c.vault.addSection(groupId, name); expanded = expanded + id; editField = id to null }
+        scope.launch { val id = c.vault.addSection(groupId, name); c.vault.setExpanded(id, true); editField = id to null }
     }
     sectionDialog?.let { s -> VaultSectionDialog(s, onDismiss = { sectionDialog = null }) { name -> scope.launch { c.vault.renameSection(s.id, name) }; sectionDialog = null } }
     if (editGroup && d != null) VaultGroupEditDialog(d.group.name, d.group.icon, d.group.color, d.body, onDismiss = { editGroup = false }) { n, i, col, note ->
@@ -646,7 +653,7 @@ private fun VaultSectionCard(
     onToggle: () -> Unit, onReveal: (VaultField) -> Unit, onCopy: (VaultField) -> Unit, onEditField: (VaultField) -> Unit, onAddField: () -> Unit,
     onRename: () -> Unit, onMove: (Int) -> Unit, onDelete: () -> Unit, onMoveField: (VaultField, Int) -> Unit,
 ) {
-    val rot by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
+    val rot by animateFloatAsState(if (expanded) 90f else 0f, label = "chevron")
     var menu by remember { mutableStateOf(false) }
     Surface(
         shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -655,17 +662,14 @@ private fun VaultSectionCard(
     ) {
         Column {
             Row(
-                Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp).testTag("vault_section_${s.name}"),
+                Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 6.dp).testTag("vault_section_${s.name}"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                    Icon(vaultIcon(s.icon), null, tint = color, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(s.name, style = MaterialTheme.typography.titleMedium)
-                    Text(if (expanded) "${s.fields.size} field${if (s.fields.size == 1) "" else "s"}" else s.fields.take(3).joinToString(" · ") { it.label }.ifEmpty { "No fields yet" },
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(Icons.Outlined.ExpandMore, if (expanded) "Collapse" else "Expand", tint = color, modifier = Modifier.padding(horizontal = 10.dp).size(22.dp).rotate(rot - 90f))
+                Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                    Text(s.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (expanded || s.fields.isEmpty()) "${s.fields.size} field${if (s.fields.size == 1) "" else "s"}" else s.fields.take(3).joinToString(" · ") { it.label },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Sub-group options", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -678,17 +682,16 @@ private fun VaultSectionCard(
                         DropdownMenuItem(text = { Text("Delete sub-group", color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
                     }
                 }
-                Icon(Icons.Outlined.ExpandMore, if (expanded) "Collapse" else "Expand", modifier = Modifier.rotate(rot).padding(end = 8.dp))
             }
             AnimatedVisibility(expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 Column(Modifier.padding(bottom = 6.dp)) {
                     HorizontalDivider(color = LocalAnnalsColors.current.cardBorder)
                     s.fields.forEachIndexed { i, f ->
-                        VaultFieldRow(f, f.id in revealed, onReveal = { onReveal(f) }, onCopy = { onCopy(f) }, onEdit = { onEditField(f) },
+                        VaultFieldRow(color,f, f.id in revealed, onReveal = { onReveal(f) }, onCopy = { onCopy(f) }, onEdit = { onEditField(f) },
                             onMoveUp = if (i > 0) ({ onMoveField(f, -1) }) else null, onMoveDown = if (i < s.fields.lastIndex) ({ onMoveField(f, 1) }) else null)
-                        if (i < s.fields.lastIndex) HorizontalDivider(Modifier.padding(start = 14.dp), color = LocalAnnalsColors.current.cardBorder.copy(alpha = 0.6f))
+                        if (i < s.fields.lastIndex) HorizontalDivider(Modifier.padding(start = 18.dp), color = LocalAnnalsColors.current.cardBorder.copy(alpha = 0.6f))
                     }
-                    TextButton(onClick = onAddField, modifier = Modifier.padding(start = 6.dp)) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Add field") }
+                    TextButton(onClick = onAddField, modifier = Modifier.padding(start = 6.dp, top = 2.dp)) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Add field") }
                 }
             }
         }
@@ -697,32 +700,34 @@ private fun VaultSectionCard(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun VaultFieldRow(f: VaultField, revealed: Boolean, onReveal: () -> Unit, onCopy: () -> Unit, onEdit: () -> Unit, onMoveUp: (() -> Unit)?, onMoveDown: (() -> Unit)?) {
+private fun VaultFieldRow(accent: Color, f: VaultField, revealed: Boolean, onReveal: () -> Unit, onCopy: () -> Unit, onEdit: () -> Unit, onMoveUp: (() -> Unit)?, onMoveDown: (() -> Unit)?) {
     var menu by remember { mutableStateOf(false) }
     val masked = VaultFormat.maskedByDefault(f.kind)
     Box {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).combinedClickable(onClick = onEdit, onLongClick = { menu = true }).padding(start = 14.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().heightIn(min = 60.dp).combinedClickable(onClick = onEdit, onLongClick = { menu = true }).padding(start = 18.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Column 1: field name
-            Text(f.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.42f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            // Column 2: value
-            val shown = VaultFormat.display(f.kind, f.value, revealed || !masked)
-            if (f.value.isEmpty()) Text("Add", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f), modifier = Modifier.weight(0.58f))
-            else Text(
-                shown, modifier = Modifier.weight(0.58f).testTag("vault_value_${f.label}"),
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontFamily = if (f.kind.secret || f.kind == FieldKind.CARD || f.kind == FieldKind.NUMBER) FontFamily.Monospace else MaterialTheme.typography.bodyLarge.fontFamily,
-                    letterSpacing = if (f.kind.secret && !revealed) MaterialTheme.typography.bodyLarge.letterSpacing else MaterialTheme.typography.bodyLarge.letterSpacing,
-                ),
-                fontWeight = FontWeight.Medium, maxLines = if (f.kind == FieldKind.NOTE) 6 else 2, overflow = TextOverflow.Ellipsis,
-            )
-            if (masked && f.value.isNotEmpty()) IconButton(onClick = onReveal, modifier = Modifier.size(40.dp)) {
+            Column(Modifier.weight(1f).padding(end = 6.dp)) {
+                Text(f.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                val shown = VaultFormat.display(f.kind, f.value, revealed || !masked)
+                if (f.value.isEmpty()) Text("Tap to add", style = MaterialTheme.typography.bodyLarge, color = accent.copy(alpha = 0.75f))
+                else Text(
+                    shown, modifier = Modifier.testTag("vault_value_${f.label}"),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        // Tabular figures keep account and card numbers aligned without a typewriter font.
+                        fontFeatureSettings = "tnum",
+                        letterSpacing = if ((f.kind.secret || f.kind == FieldKind.CARD) && !revealed) 1.5.sp else 0.2.sp,
+                    ),
+                    fontWeight = FontWeight.Medium, maxLines = if (f.kind == FieldKind.NOTE) 8 else 3, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (masked && f.value.isNotEmpty()) IconButton(onClick = onReveal, modifier = Modifier.size(44.dp)) {
                 Icon(if (revealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (revealed) "Hide" else "Show", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else Spacer(Modifier.width(40.dp))
-            IconButton(onClick = onCopy, enabled = f.value.isNotEmpty(), modifier = Modifier.size(40.dp).testTag("vault_copy_${f.label}")) {
-                Icon(Icons.Outlined.ContentCopy, "Copy ${f.label}", modifier = Modifier.size(19.dp))
+            }
+            if (f.value.isNotEmpty()) IconButton(onClick = onCopy, modifier = Modifier.size(44.dp).testTag("vault_copy_${f.label}")) {
+                Icon(Icons.Outlined.ContentCopy, "Copy ${f.label}", modifier = Modifier.size(19.dp), tint = accent)
             }
         }
         DropdownMenu(menu, { menu = false }) {

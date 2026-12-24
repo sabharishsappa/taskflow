@@ -151,6 +151,12 @@ notes in the browser" (off every time web access starts) plus the app PIN (check
 5-minute lockout) and close again after 5 idle minutes. Secret values are fetched one at a time with
 `POST /api/vault/fields/{id}/reveal`; saving a field without a value keeps the stored one.
 
+## Typography
+
+Inter (text) and Lora (titles) ship as static Regular, Medium, SemiBold and Bold files in `res/font`, cut from the
+variable Google Fonts sources and subset to Latin, punctuation, currency and symbols. Before 1.6 every weight pointed
+at the Regular file, so bold text and headings rendered at normal weight. Numbers in the Vault use tabular figures.
+
 ## On this day
 
 `EntryQuery.onThisDay` finds finished entries with the same month and day in earlier years (29 Feb shows on 28 Feb in other years). The timeline shows them as a strip, a dedicated screen lets you step through days, and `MemoriesWorker` posts one private-by-default notification per day at a chosen time. "Remind me every year" on any entry creates a yearly reminder on its anniversary.

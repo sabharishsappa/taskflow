@@ -354,9 +354,9 @@ private fun NoteTile(n: NoteCard, onClick: () -> Unit) {
     ) {
         Column {
             n.images.firstOrNull()?.let { f -> noteImage(f.label, 480)?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp)) } }
-            Column(Modifier.padding(14.dp)) {
+            Column(Modifier.padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 16.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
-                    if (g.name.isNotBlank()) Text(g.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (g.name.isNotBlank()) Text(g.name, style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.sappa.annals.ui.theme.Sans), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     else Spacer(Modifier.weight(1f))
                     if (g.isFavorite) Icon(Icons.Filled.PushPin, "Pinned", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -366,8 +366,10 @@ private fun NoteTile(n: NoteCard, onClick: () -> Unit) {
                         Spacer(Modifier.width(6.dp)); Text("Locked note", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else if (n.body.isNotBlank()) {
-                    val preview = remember(n.body) { n.body.lines().take(12).joinToString("\n") }
-                    Box(Modifier.padding(top = 2.dp).heightIn(max = 260.dp).clip(RoundedCornerShape(2.dp))) { com.sappa.annals.ui.components.RichTextView(preview) }
+                    if (g.name.isNotBlank()) Spacer(Modifier.height(6.dp))
+                    com.sappa.annals.ui.components.RichTextView(n.body, compact = true, maxBlocks = 10)
+                    if (com.sappa.annals.core.text.RichText.parse(n.body).count { it !is com.sappa.annals.core.text.RichText.Block.Blank } > 10)
+                        Text("…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else if (g.name.isBlank() && n.images.isEmpty()) Text("Empty note", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (g.labelList.isNotEmpty() || g.reminderId != null) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (g.reminderId != null) Pill(Icons.Outlined.NotificationsActive, "Reminder")
@@ -470,14 +472,18 @@ private fun NoteEditor(d: com.sappa.annals.data.repo.VaultGroupDetail, newMode: 
     var reminderDialog by remember { mutableStateOf(false) }
     var deleteImage by remember { mutableStateOf<VaultField?>(null) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val titleFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     if (d.group.isLocked) rememberVaultCountdown()
 
-    // Ticking a box in reading mode changes the stored text; keep the editor in step.
-    LaunchedEffect(d.body) { if (!editing && d.body != body.text) body = body.copy(text = d.body, selection = androidx.compose.ui.text.TextRange(d.body.length)) }
     LaunchedEffect(title) { delay(350); if (title != d.group.name) c.vault.setTitle(id, title) }
     LaunchedEffect(body.text) { delay(350); if (body.text != d.body) c.vault.setBody(id, body.text) }
     LaunchedEffect(Unit) { c.vault.touch(id) }
-    LaunchedEffect(editing) { if (editing && newMode == "check") runCatching { focus.requestFocus() } }
+    // Open the keyboard where the person will type: the title for a new note, otherwise the text.
+    LaunchedEffect(editing) {
+        if (!editing) return@LaunchedEffect
+        delay(120)
+        runCatching { if (newMode == "1" && title.isEmpty() && body.text.isEmpty()) titleFocus.requestFocus() else focus.requestFocus() }
+    }
     val latestTitle by androidx.compose.runtime.rememberUpdatedState(title)
     val latestBody by androidx.compose.runtime.rememberUpdatedState(body.text)
     DisposableEffect(id) {
@@ -603,7 +609,9 @@ private fun NoteEditor(d: com.sappa.annals.data.repo.VaultGroupDetail, newMode: 
                 }
             }
             TextField(title, { title = it; c.vaultSession.touch() }, placeholder = { Text("Title", style = MaterialTheme.typography.headlineSmall) },
-                textStyle = MaterialTheme.typography.headlineSmall, colors = fieldColors, modifier = Modifier.fillMaxWidth().testTag("note_title"))
+                textStyle = MaterialTheme.typography.headlineSmall, colors = fieldColors, modifier = Modifier.fillMaxWidth().focusRequester(titleFocus).testTag("note_title"),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, imeAction = androidx.compose.ui.text.input.ImeAction.Next),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onNext = { editing = true; runCatching { focus.requestFocus() } }))
             if (editing) {
                 TextField(
                     body,
@@ -613,6 +621,7 @@ private fun NoteEditor(d: com.sappa.annals.data.repo.VaultGroupDetail, newMode: 
                         body = if (cont != null && v.selection.collapsed) androidx.compose.ui.text.input.TextFieldValue(cont.text, androidx.compose.ui.text.TextRange(cont.selStart, cont.selEnd)) else v
                     },
                     placeholder = { Text("Note") }, visualTransformation = style,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
                     textStyle = MaterialTheme.typography.bodyLarge, colors = fieldColors,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp).focusRequester(focus).testTag("note_body"),
                 )

@@ -1,5 +1,8 @@
 package com.sappa.annals.ui.components
 
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.CheckBox
 import android.graphics.Bitmap
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
@@ -328,8 +331,11 @@ fun AttachmentRow(store: AttachmentStore, a: AttachmentEntity, onClick: () -> Un
 
 /** Renders the Markdown subset with Material typography. */
 @Composable
-fun RichTextView(markdown: String, modifier: Modifier = Modifier, highlightTerms: List<String> = emptyList(), onToggleCheck: ((Int) -> Unit)? = null) {
-    val blocks = remember(markdown) { RichText.parse(markdown) }
+fun RichTextView(markdown: String, modifier: Modifier = Modifier, highlightTerms: List<String> = emptyList(), onToggleCheck: ((Int) -> Unit)? = null, compact: Boolean = false, maxBlocks: Int = Int.MAX_VALUE) {
+    val blocks = remember(markdown, maxBlocks) { RichText.parse(markdown).let { all -> if (all.size > maxBlocks) all.take(maxBlocks) else all }.dropLastWhile { it is RichText.Block.Blank } }
+    val body = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
+    val gutter = if (compact) 22.dp else 28.dp
+    val boxSize = if (compact) 16.dp else 20.dp
     val colors = MaterialTheme.colorScheme
     val hlBg = colors.tertiaryContainer
     Column(modifier.animateContentSize()) {
@@ -351,30 +357,46 @@ fun RichTextView(markdown: String, modifier: Modifier = Modifier, highlightTerms
                 val full = toString()
                 RichText.matchRanges(full, highlightTerms).forEach { r -> addStyle(SpanStyle(background = hlBg), r.first, r.last + 1) }
             }
+            val first = index == 0
             when (b) {
-                is RichText.Block.Heading -> Text(spans(b.spans), style = when (b.level) { 1 -> MaterialTheme.typography.headlineSmall; 2 -> MaterialTheme.typography.titleLarge; else -> MaterialTheme.typography.titleMedium }, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
-                is RichText.Block.Paragraph -> Text(spans(b.spans), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 2.dp))
-                is RichText.Block.Bullet -> Row(Modifier.padding(vertical = 2.dp)) {
-                    Text("•", style = MaterialTheme.typography.bodyLarge, color = colors.primary, modifier = Modifier.width(18.dp))
-                    Text(spans(b.spans), style = MaterialTheme.typography.bodyLarge)
+                is RichText.Block.Heading -> Text(
+                    spans(b.spans),
+                    style = (if (compact) MaterialTheme.typography.titleSmall else when (b.level) { 1 -> MaterialTheme.typography.titleLarge; else -> MaterialTheme.typography.titleMedium })
+                        .copy(fontFamily = com.sappa.annals.ui.theme.Sans, fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier.padding(top = if (first) 0.dp else if (compact) 6.dp else 12.dp, bottom = if (compact) 2.dp else 4.dp),
+                )
+                is RichText.Block.Paragraph -> Text(spans(b.spans), style = body, modifier = Modifier.padding(vertical = if (compact) 1.dp else 2.dp))
+                is RichText.Block.Bullet -> Row(Modifier.padding(vertical = if (compact) 1.dp else 3.dp)) {
+                    Text("•", style = body, color = colors.primary, fontWeight = FontWeight.Bold, modifier = Modifier.width(gutter).padding(start = 4.dp))
+                    Text(spans(b.spans), style = body, modifier = Modifier.weight(1f))
                 }
-                is RichText.Block.Numbered -> Row(Modifier.padding(vertical = 2.dp)) {
-                    Text("${b.number}.", style = MaterialTheme.typography.bodyLarge, color = colors.primary, modifier = Modifier.width(26.dp))
-                    Text(spans(b.spans), style = MaterialTheme.typography.bodyLarge)
+                is RichText.Block.Numbered -> Row(Modifier.padding(vertical = if (compact) 1.dp else 3.dp)) {
+                    Text("${b.number}.", style = body.copy(fontFeatureSettings = "tnum"), color = colors.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(gutter))
+                    Text(spans(b.spans), style = body, modifier = Modifier.weight(1f))
                 }
                 is RichText.Block.Check -> Row(
-                    Modifier.padding(vertical = 2.dp).then(if (onToggleCheck != null) Modifier.clickable { onToggleCheck(index) } else Modifier),
-                    verticalAlignment = Alignment.CenterVertically,
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                        .then(if (onToggleCheck != null) Modifier.clickable { onToggleCheck(index) } else Modifier)
+                        .padding(vertical = if (compact) 1.dp else 4.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Text(if (b.checked) "☑" else "☐", style = MaterialTheme.typography.titleMedium, color = colors.primary, modifier = Modifier.width(26.dp))
-                    Text(spans(b.spans), style = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (b.checked) androidx.compose.ui.text.style.TextDecoration.LineThrough else null), color = if (b.checked) colors.onSurfaceVariant else colors.onSurface)
+                    val lineH = with(androidx.compose.ui.platform.LocalDensity.current) { body.lineHeight.toDp() }
+                    Box(Modifier.width(gutter).height(lineH), contentAlignment = Alignment.CenterStart) {
+                        Icon(
+                            if (b.checked) androidx.compose.material.icons.Icons.Filled.CheckBox else androidx.compose.material.icons.Icons.Outlined.CheckBoxOutlineBlank,
+                            if (b.checked) "Ticked" else "Not ticked", Modifier.size(boxSize),
+                            tint = if (b.checked) colors.primary.copy(alpha = 0.7f) else colors.onSurfaceVariant,
+                        )
+                    }
+                    Text(spans(b.spans), style = body.copy(textDecoration = if (b.checked) androidx.compose.ui.text.style.TextDecoration.LineThrough else null),
+                        color = if (b.checked) colors.onSurfaceVariant.copy(alpha = 0.8f) else colors.onSurface, modifier = Modifier.weight(1f))
                 }
-                is RichText.Block.Quote -> Row(Modifier.padding(vertical = 4.dp).heightIn(min = 24.dp)) {
-                    Box(Modifier.width(3.dp).fillMaxHeight().heightIn(min = 22.dp).background(LocalAnnalsColors.current.gold))
+                is RichText.Block.Quote -> Row(Modifier.padding(vertical = 4.dp).height(IntrinsicSize.Min)) {
+                    Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(LocalAnnalsColors.current.gold))
                     Spacer(Modifier.width(10.dp))
-                    Text(spans(b.spans), style = MaterialTheme.typography.bodyLarge.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), color = colors.onSurfaceVariant)
+                    Text(spans(b.spans), style = body.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), color = colors.onSurfaceVariant)
                 }
-                RichText.Block.Blank -> Spacer(Modifier.height(8.dp))
+                RichText.Block.Blank -> Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
             }
         }
     }

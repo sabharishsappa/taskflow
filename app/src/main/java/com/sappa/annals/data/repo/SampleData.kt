@@ -91,6 +91,7 @@ object SampleData {
         group("Home Wi-Fi", "wifi", 0xFF0277BD, "", "Network" to listOf("Name" to "HomeNet-5G", "Password" to "correct-horse-battery"))
         group("Health insurance", "shield", 0xFF2E7D32, "Renews every March", "Policy" to listOf("Policy number" to "HP-99887766"))
         vault.setFavorite(id, true)
+        vault.detail(id)?.sections?.take(2)?.forEach { vault.setExpanded(it.id, true) }
         return id
     }
 

@@ -46,7 +46,7 @@ class AnnalsWebServer(private val app: AnnalsApp, port: Int) : NanoHTTPD(port) {
     private fun route(s: IHTTPSession, uri: String, ip: String): Response {
         // Static single-page app.
         if (s.method == Method.GET && !uri.startsWith("/api/")) {
-            val name = when (uri) { "/", "/index.html" -> "index.html"; "/app.js" -> "app.js"; "/notes.js" -> "notes.js"; "/vault.js" -> "vault.js"; "/app.css" -> "app.css"; "/icon.svg" -> "icon.svg"; "/fonts/lora.ttf" -> "lora.ttf"; "/fonts/inter.ttf" -> "inter.ttf"; else -> null }
+            val name = when (uri) { "/", "/index.html" -> "index.html"; "/app.js" -> "app.js"; "/notes.js" -> "notes.js"; "/vault.js" -> "vault.js"; "/app.css" -> "app.css"; "/icon.svg" -> "icon.svg"; "/fonts/lora.ttf" -> "lora.ttf"; "/fonts/inter.ttf" -> "inter.ttf"; "/fonts/inter600.ttf" -> "inter600.ttf"; "/fonts/inter700.ttf" -> "inter700.ttf"; "/fonts/lora600.ttf" -> "lora600.ttf"; else -> null }
                 ?: return text(Response.Status.NOT_FOUND, "Not found")
             val mime = when { name.endsWith(".ttf") -> "font/ttf"; name.endsWith(".js") -> "text/javascript"; name.endsWith(".css") -> "text/css"; name.endsWith(".svg") -> "image/svg+xml"; else -> "text/html" }
             val bytes = app.assets.open("web/$name").use { it.readBytes() }

@@ -103,8 +103,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp out/Annals.apk Annals-1.5.0.apk
+          cp out/Annals.apk Annals-1.6.0.apk
           gh release delete annals-latest --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
-          gh release create annals-latest Annals-1.5.0.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Annals 1.5.0" \
-            --notes "Annals: private offline journal and life events manager for Android 8.0 and newer. Open this page on your phone, download Annals-1.5.0.apk and open it. Allow installs from your browser or Files app if Android asks."
+          gh release create annals-latest Annals-1.6.0.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Annals 1.6.0" \
+            --notes "Annals: private offline journal and life events manager for Android 8.0 and newer. Open this page on your phone, download Annals-1.6.0.apk and open it. Allow installs from your browser or Files app if Android asks."
