@@ -1,0 +1,260 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sable</string>
+    <string name="settings_entry">Sable settings</string>
+
+    <!-- Shared -->
+    <string name="open">Open</string>
+    <string name="back">Back</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="undo">Undo</string>
+    <string name="restore">Restore</string>
+    <string name="drag">Drag to move</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="remove_app">Remove %1$s</string>
+    <string name="not_available">Not available on this phone</string>
+    <string name="work_mark">work</string>
+    <string name="work_app">%1$s, work</string>
+    <string name="manage_app">More options</string>
+
+    <!-- Home -->
+    <string name="clock_description">Time, %1$s</string>
+    <string name="home_empty">Choose your apps</string>
+    <string name="rest_hint">Tap to wake</string>
+    <string name="rest_wake">Wake</string>
+
+    <!-- Welcome -->
+    <string name="welcome_intro">A quiet home screen. Everything you need is a gesture away.</string>
+    <string name="welcome_up">Swipe up</string>
+    <string name="welcome_up_does">All apps</string>
+    <string name="welcome_down">Swipe down</string>
+    <string name="welcome_down_does">Search</string>
+    <string name="welcome_hold">Hold empty space</string>
+    <string name="welcome_hold_does">Settings</string>
+    <string name="welcome_hold_app">Hold an app</string>
+    <string name="welcome_hold_app_does">Pin, rename or hide it</string>
+    <string name="welcome_start">Start</string>
+    <string name="welcome_later">Try it first</string>
+    <string name="set_default">Make Sable your home screen</string>
+    <string name="set_default_note">Android will ask you to confirm</string>
+    <string name="change_default">Change home app</string>
+    <string name="change_default_note">Opens Android\'s home app setting</string>
+
+    <!-- Drawer -->
+    <string name="search_hint">Search</string>
+    <string name="search_clear">Clear search</string>
+    <string name="search_none">No app with that name</string>
+    <string name="search_web">Search the web for “%1$s”</string>
+    <string name="drawer_recent">Recent</string>
+    <string name="drawer_frequent">Most used</string>
+    <string name="drawer_all">All apps</string>
+
+    <!-- App menu -->
+    <string name="menu_open">Open</string>
+    <string name="menu_pin">Pin to Home</string>
+    <string name="menu_unpin">Remove from Home</string>
+    <string name="menu_rearrange">Rearrange home apps</string>
+    <string name="menu_rename">Rename</string>
+    <string name="menu_hide">Hide</string>
+    <string name="menu_restore">Stop hiding</string>
+    <string name="menu_info">App information</string>
+    <string name="menu_uninstall">Uninstall</string>
+    <string name="pinned">%1$s is on your home screen</string>
+    <string name="hidden">%1$s is hidden</string>
+    <string name="rename_title">Rename %1$s</string>
+    <string name="rename_field">New name</string>
+    <string name="rename_reset">Use original</string>
+
+    <!-- Settings: front page -->
+    <string name="settings_home">Home screen</string>
+    <string name="settings_home_note">Apps, clock, shortcuts</string>
+    <string name="settings_drawer">App drawer</string>
+    <string name="settings_drawer_note">Order, size, search</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_note">Theme, colours, type</string>
+    <string name="settings_gestures">Gestures</string>
+    <string name="settings_gestures_note">Swipes, taps and holds</string>
+    <string name="settings_behaviour">Behaviour</string>
+    <string name="settings_behaviour_note">Touch feedback, animation, buttons</string>
+    <string name="settings_hidden">Hidden apps</string>
+    <string name="settings_backup">Backup</string>
+    <string name="settings_backup_note">Save your setup to a file</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_privacy_note">Works entirely offline</string>
+    <string name="version">Version %1$s</string>
+
+    <!-- Settings: home -->
+    <string name="section_apps">Apps</string>
+    <string name="favourites">Home apps</string>
+    <string name="favourites_none">None chosen</string>
+    <string name="favourites_add">Add apps</string>
+    <string name="home_slots">Apps shown</string>
+    <string name="home_scroll">Scroll to more apps</string>
+    <string name="home_scroll_note">Apps beyond that number stay in a scrolling list</string>
+    <string name="display">Show apps as</string>
+    <string name="display_text">Text</string>
+    <string name="display_icons">Icon and text</string>
+    <string name="alignment">Alignment</string>
+    <string name="align_start">Left</string>
+    <string name="align_center">Centre</string>
+    <string name="align_end">Right</string>
+    <string name="text_size">Text size</string>
+    <string name="spacing">Spacing</string>
+    <string name="position">Vertical position</string>
+    <string name="section_clock">Clock</string>
+    <string name="clock_format">Format</string>
+    <string name="clock_24">24-hour</string>
+    <string name="clock_12">12-hour</string>
+    <string name="clock_seconds">Show seconds</string>
+    <string name="show_date">Show date</string>
+    <string name="clock_size">Clock size</string>
+    <string name="clock_weight">Clock weight</string>
+    <string name="section_quick">Quick actions</string>
+    <string name="show_quick">Show quick actions</string>
+    <string name="quick_start">Left action</string>
+    <string name="quick_end">Right action</string>
+
+    <!-- Settings: drawer -->
+    <string name="sort">Sort by</string>
+    <string name="sort_name">A to Z</string>
+    <string name="sort_name_reversed">Z to A</string>
+    <string name="sort_used">Most used</string>
+    <string name="sort_newest">Newest</string>
+    <string name="sort_custom">Custom</string>
+    <string name="order_edit">Arrange apps</string>
+    <string name="order_edit_note">Drag apps into your own order</string>
+    <string name="row_spacing">Row spacing</string>
+    <string name="show_index">Letter index</string>
+    <string name="show_index_note">For lists sorted by name</string>
+    <string name="section_shortcuts">Above the list</string>
+    <string name="show_recent">Recent apps</string>
+    <string name="show_frequent">Most used apps</string>
+    <string name="counts_note">Counted only from apps you open in Sable, and only while one of these or the most used order is on. Turning them all off deletes the counts.</string>
+    <string name="section_search">Search</string>
+    <string name="search_keyboard">Open keyboard for search</string>
+    <string name="drawer_keyboard">Open keyboard with the app drawer</string>
+    <string name="auto_launch">Open the only match</string>
+    <string name="auto_launch_note">Starts an app as soon as it is the only result</string>
+    <string name="search_hidden">Find hidden apps in search</string>
+
+    <!-- Settings: appearance -->
+    <string name="theme">Theme</string>
+    <string name="theme_amoled">AMOLED black</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_system">System</string>
+    <string name="theme_system_note">Light by day and AMOLED black at night, following your phone.</string>
+    <string name="section_colours">Colours</string>
+    <string name="color_accent">Accent</string>
+    <string name="color_background">Background</string>
+    <string name="color_text">Text</string>
+    <string name="color_theme">From theme</string>
+    <string name="color_reset">Use the theme\'s colour</string>
+    <string name="color_reset_note">Removes your custom colour</string>
+    <string name="contrast_low">These colours are close together and may be hard to read.</string>
+    <string name="hex_code">Hex code</string>
+    <string name="hue">Hue</string>
+    <string name="saturation">Saturation</string>
+    <string name="brightness">Brightness</string>
+    <string name="wallpaper">Wallpaper visibility</string>
+    <string name="wallpaper_note">Lets your wallpaper show through the background. At 0% it isn\'t drawn at all, which saves power.</string>
+    <string name="section_type">Type</string>
+    <string name="font">Font</string>
+    <string name="font_weight">Weight</string>
+    <string name="font_scale">Overall size</string>
+    <string name="line_spacing">Line spacing</string>
+    <string name="type_note">Sizes for the clock, home apps and the app drawer are in their own sections.</string>
+    <string name="section_details">Details</string>
+    <string name="grey_icons">Greyscale icons</string>
+    <string name="grey_icons_note">Where icons are shown</string>
+    <string name="show_status_bar">Show status bar</string>
+
+    <!-- Settings: gestures -->
+    <string name="gesture_up">Swipe up</string>
+    <string name="gesture_down">Swipe down</string>
+    <string name="gesture_left">Swipe left</string>
+    <string name="gesture_right">Swipe right</string>
+    <string name="gesture_double">Double tap</string>
+    <string name="gesture_long">Hold empty space</string>
+    <string name="gesture_clock">Tap the clock</string>
+    <string name="gesture_date">Tap the date</string>
+    <string name="gesture_app">Hold an app</string>
+    <string name="gesture_app_does">App menu (always)</string>
+    <string name="gesture_note">Swipes that start at the very top or bottom of the screen belong to Android.</string>
+    <string name="gesture_settings_note">Settings always stay in the app drawer, as “Sable settings”.</string>
+    <string name="action_none">Nothing</string>
+    <string name="action_drawer">App drawer</string>
+    <string name="action_search">Search</string>
+    <string name="action_notifications">Notifications</string>
+    <string name="action_quick_settings">Quick settings</string>
+    <string name="action_panel_note">May not work on every phone</string>
+    <string name="action_rest">Rest screen</string>
+    <string name="action_rest_note">Fully black at lowest brightness. Your phone then locks at its usual time.</string>
+    <string name="action_phone">Phone</string>
+    <string name="action_camera">Camera</string>
+    <string name="action_clock">Clock</string>
+    <string name="action_calendar">Calendar</string>
+    <string name="action_torch">Torch</string>
+    <string name="action_phone_settings">Phone settings</string>
+    <string name="action_launcher_settings">Sable settings</string>
+    <string name="action_open_app">Open an app</string>
+    <string name="action_missing_app">App not installed</string>
+
+    <!-- Settings: behaviour -->
+    <string name="haptics">Touch feedback</string>
+    <string name="haptics_note">Also needs touch feedback turned on in your phone\'s settings</string>
+    <string name="animations">Animations</string>
+    <string name="animation_speed">Animation speed</string>
+    <string name="speed_slow">Slow</string>
+    <string name="speed_normal">Normal</string>
+    <string name="speed_fast">Fast</string>
+    <string name="rotate">Rotate home screen</string>
+    <string name="rotate_note">Turns with your phone if auto-rotate is on. Large screens always rotate.</string>
+    <string name="section_buttons">On the home screen</string>
+    <string name="back_button">Back button</string>
+    <string name="home_button">Home button</string>
+
+    <!-- Settings: hidden apps -->
+    <string name="hidden_none">None</string>
+    <string name="hidden_empty">No hidden apps yet.</string>
+    <string name="hidden_add">Hide apps</string>
+    <string name="hidden_lock">Ask for screen lock</string>
+    <string name="hidden_lock_note">Uses your phone\'s PIN, pattern, password or fingerprint to open this page</string>
+    <string name="hidden_unlock">Confirm it\'s you to see hidden apps</string>
+    <string name="hidden_note">Hiding only affects Sable. The apps stay installed and still show in Android\'s settings.</string>
+    <plurals name="hidden_count">
+        <item quantity="one">%d app</item>
+        <item quantity="other">%d apps</item>
+    </plurals>
+
+    <!-- Settings: backup -->
+    <string name="backup_save">Save to a file</string>
+    <string name="backup_save_note">Settings, home apps, hidden apps and names</string>
+    <string name="backup_load">Restore from a file</string>
+    <string name="backup_load_note">Replaces your current setup</string>
+    <string name="backup_note">The file isn\'t encrypted, and it lists your home and hidden apps. You choose where it goes.</string>
+    <string name="backup_saved">Backup saved</string>
+    <string name="backup_failed">The backup couldn\'t be saved</string>
+    <string name="backup_loaded">Your setup is restored</string>
+    <string name="backup_invalid">That file isn\'t a Sable backup</string>
+
+    <!-- Settings: privacy -->
+    <string name="privacy_internet">No internet access</string>
+    <string name="privacy_internet_note">Sable doesn\'t have the internet permission, so Android itself stops it from sending anything.</string>
+    <string name="privacy_tracking">No analytics, ads or accounts</string>
+    <string name="privacy_tracking_note">There is no tracking code in the app.</string>
+    <string name="privacy_storage">Settings stay on this phone</string>
+    <string name="privacy_storage_note">They are left out of cloud backup. They can move when you copy directly from phone to phone.</string>
+    <string name="privacy_counts">App use is not watched</string>
+    <string name="privacy_counts_note">Recent and most used lists are off by default, and only count apps opened from Sable.</string>
+    <string name="section_permissions">Permissions</string>
+    <string name="permission_panel">Expand the status bar</string>
+    <string name="permission_panel_note">For gestures that open notifications or quick settings.</string>
+    <string name="permission_delete">Request uninstall</string>
+    <string name="permission_delete_note">To show Android\'s uninstall dialog. You always confirm there.</string>
+    <string name="section_licences">Licences</string>
+    <string name="licence_font">Geist font</string>
+    <string name="licence_font_note">Copyright 2024 The Geist Project Authors. SIL Open Font License 1.1.</string>
+</resources>

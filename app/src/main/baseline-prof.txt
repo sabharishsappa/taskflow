@@ -1,0 +1,2 @@
+HSPLcom/sappa/sable/**->**(**)**
+Lcom/sappa/sable/**;

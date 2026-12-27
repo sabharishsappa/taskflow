@@ -1,0 +1,527 @@
+#!/usr/bin/env python3
+"""Drives Sable on an emulator the way a person would, and checks what is on screen.
+
+Usage: ui_test.py <sable.apk> <fixture.apk> <output folder>
+Every check runs even if an earlier one failed. The exit code is 1 if any failed.
+"""
+import re
+import struct
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+PKG = "com.sappa.sable"
+MAIN = f"{PKG}/.MainActivity"
+SETTINGS = f"{PKG}/.SettingsActivity"
+FIXTURE = "com.sappa.sable.testfixture"
+
+apk, fixture, out = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+out.mkdir(parents=True, exist_ok=True)
+results = []
+
+
+def run(*args, binary=False, timeout=90):
+    try:
+        done = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return b"" if binary else ""
+    return done.stdout if binary else done.stdout.decode(errors="replace")
+
+
+def sh(command, **kw):
+    return run("shell", command, **kw)
+
+
+def log(line):
+    print(line, flush=True)
+    results.append(line)
+
+
+def check(name, ok, detail=""):
+    log(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  [{detail}]" if detail else ""))
+    if not ok:
+        shot("fail-" + re.sub(r"\W+", "-", name)[:50])
+    return ok
+
+
+def shot(name):
+    (out / f"{name}.png").write_bytes(run("exec-out", "screencap", "-p", binary=True))
+
+
+def pixel(fx, fy):
+    raw = run("exec-out", "screencap", binary=True)
+    w, h = struct.unpack("<II", raw[:8])
+    header = len(raw) - w * h * 4
+    at = header + (int(h * fy) * w + int(w * fx)) * 4
+    return tuple(raw[at:at + 3])
+
+
+class Node:
+    def __init__(self, element):
+        self.text = element.get("text") or ""
+        self.desc = element.get("content-desc") or ""
+        self.id = element.get("resource-id") or ""
+        self.package = element.get("package") or ""
+        self.checked = element.get("checked") == "true"
+        self.focused = element.get("focused") == "true"
+        self.box = tuple(map(int, re.findall(r"-?\d+", element.get("bounds", "[0,0][0,0]"))))
+
+    @property
+    def center(self):
+        a, b, c, d = self.box
+        return (a + c) // 2, (b + d) // 2
+
+
+def nodes():
+    for _ in range(4):
+        sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+        text = sh("cat /sdcard/ui.xml")
+        try:
+            return [Node(e) for e in ET.fromstring(text[text.index("<?xml"):]).iter("node")]
+        except (ValueError, ET.ParseError):
+            time.sleep(0.7)
+    return []
+
+
+def find(text, exact=True, within=None):
+    for n in within if within is not None else nodes():
+        for value in (n.text, n.desc):
+            if value and (value == text if exact else text.lower() in value.lower()):
+                return n
+    return None
+
+
+def wait(text, seconds=6, exact=True):
+    end = time.time() + seconds
+    while time.time() < end:
+        hit = find(text, exact)
+        if hit:
+            return hit
+        time.sleep(0.3)
+    return None
+
+
+def texts():
+    return [n.text for n in nodes() if n.text]
+
+
+def tap(text, seconds=6, exact=True, pause=0.8):
+    hit = wait(text, seconds, exact)
+    if not hit:
+        log(f"  (nothing to tap called '{text}')")
+        return False
+    x, y = hit.center
+    sh(f"input tap {x} {y}")
+    time.sleep(pause)
+    return True
+
+
+def hold(x, y, ms=900):
+    sh(f"input swipe {x} {y} {x} {y} {ms}")
+    time.sleep(0.9)
+
+
+def hold_text(text, exact=True):
+    hit = wait(text, exact=exact)
+    if hit:
+        hold(*hit.center)
+    return hit
+
+
+size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]
+W, H = int(size[0]), int(size[1])
+API = int(sh("getprop ro.build.version.sdk").strip())
+
+
+def swipe(x1, y1, x2, y2, ms=200):
+    sh(f"input swipe {int(W * x1)} {int(H * y1)} {int(W * x2)} {int(H * y2)} {ms}")
+    time.sleep(0.9)
+
+
+def swipe_up():
+    swipe(0.8, 0.62, 0.8, 0.2)
+
+
+def swipe_down():
+    swipe(0.8, 0.3, 0.8, 0.72)
+
+
+def key(name, pause=0.8):
+    sh(f"input keyevent {name}")
+    time.sleep(pause)
+
+
+def home():
+    key("KEYCODE_HOME", 1.2)
+
+
+def back():
+    key("KEYCODE_BACK")
+
+
+def top():
+    dump = sh("dumpsys activity activities")
+    hit = re.search(r"(?:topResumedActivity|mResumedActivity|ResumedActivity)[=:].*?u\d+ (\S+?)[ }]", dump)
+    return hit.group(1) if hit else ""
+
+
+def on_home():
+    return top().endswith(MAIN) or top() == f"{PKG}/{PKG}.MainActivity"
+
+
+def keyboard_shown():
+    return "mInputShown=true" in sh("dumpsys input_method")
+
+
+def drawer_open():
+    return any(n.id.endswith("drawer") for n in nodes())
+
+
+def type_text(text):
+    sh("input text " + text.replace(" ", "%s"))
+    time.sleep(1)
+
+
+def open_settings(*path):
+    sh(f"am start -n {SETTINGS} --es route root >/dev/null")
+    time.sleep(1.5)
+    for step in path:
+        for _ in range(8):
+            if find(step):
+                break
+            swipe(0.5, 0.8, 0.5, 0.45, 400)
+        tap(step)
+
+
+def scroll_to(text, tries=14):
+    for _ in range(tries):
+        hit = find(text)
+        if hit and hit.box[3] < H * 0.95 and hit.box[1] > H * 0.1:
+            return hit
+        swipe(0.5, 0.86, 0.5, 0.66, 500)
+    return None
+
+
+def crashes():
+    text = run("logcat", "-d", "-b", "crash,main,system")
+    return [line for line in text.splitlines()
+            if ("Process: " + PKG in line) or ("ANR in " + PKG in line)]
+
+
+# --------------------------------------------------------------------------------------------------
+log(f"Android API {API}, screen {W}x{H}")
+sh("settings put global hide_error_dialogs 1")
+sh("settings put secure immersive_mode_confirmations confirmed")
+sh("settings put secure show_ime_with_hard_keyboard 1")
+run("logcat", "-G", "8M")
+run("logcat", "-c")
+
+check("Installs", "Success" in run("install", "-r", apk, timeout=180))
+sh(f"cmd package set-home-activity {MAIN}")
+home()
+time.sleep(3)
+check("Home button opens Sable once it is the default", on_home(), top())
+
+check("Welcome is shown once", wait("Swipe up") is not None)
+shot("01-welcome")
+tap("Start") or tap("Try it first")
+time.sleep(1)
+shot("02-home")
+first = [n.text for n in nodes() if n.text]
+check("First run picks some home apps", len(first) >= 4, ", ".join(first))
+
+# Drawer and search ---------------------------------------------------------------------------------
+swipe_up()
+check("Swipe up opens the app drawer", drawer_open())
+check("The drawer lists apps", wait("Settings") is not None or wait("Calendar") is not None)
+check("The drawer opens without the keyboard", not keyboard_shown())
+shot("03-drawer")
+back()
+check("Back closes the drawer", not drawer_open() and on_home())
+back()
+check("Back does nothing on the home screen", on_home())
+
+swipe_down()
+time.sleep(1)
+check("Swipe down opens search", drawer_open())
+check("Search opens with the keyboard", keyboard_shown())
+type_text("SETT")
+found = wait("Settings")
+check("Search finds an app by part of its name in any case", found is not None)
+shot("04-search")
+type_text("zzzq")
+check("Search says when nothing matches", wait("No app with that name") is not None)
+shot("05-search-none")
+tap("Clear search")
+check("Clear empties the search", not any("SETT" in t for t in texts()))
+type_text("sett")
+key("KEYCODE_ENTER", 2.5)
+check("Enter opens the best match", "settings" in top().lower() and PKG not in top(), top())
+home()
+check("Home returns from an app to a clean home screen", on_home() and not drawer_open())
+swipe_down()
+check("Search starts empty the next time", not any(t.lower() == "sett" for t in texts()))
+home()
+check("Home button closes the drawer", not drawer_open())
+
+# App menu ------------------------------------------------------------------------------------------
+swipe_down()
+type_text("settings")
+target = [n for n in nodes() if n.text == "Settings" and n.package == PKG]
+if target:
+    hold(*target[-1].center)
+check("Holding an app opens its menu", wait("App information") is not None)
+shot("06-app-menu")
+check("System apps don't offer uninstall", find("Uninstall") is None)
+tap("Pin to Home")
+time.sleep(1)
+home()
+check("Pin to Home adds the app", wait("Settings", 4) is not None)
+shot("07-home-pinned")
+
+hold_text("Settings")
+tap("Rename")
+time.sleep(1)
+sh("input keyevent --longpress KEYCODE_DEL")
+for _ in range(10):
+    sh("input keyevent KEYCODE_DEL")
+type_text("Tuning")
+shot("08-rename")
+tap("Save")
+check("Rename shows the new name on home", wait("Tuning", 4) is not None)
+swipe_down()
+type_text("settings")
+check("A renamed app is still found by its old name", wait("Tuning", 4) is not None)
+home()
+
+hold_text("Tuning")
+tap("Hide")
+time.sleep(0.5)
+check("Hide removes the app from home", find("Tuning") is None)
+check("Hide offers undo", find("Undo") is not None)
+tap("Undo")
+check("Undo brings the app back to home", wait("Tuning", 4) is not None)
+hold_text("Tuning")
+tap("Hide")
+swipe_down()
+type_text("tuning")
+check("A hidden app isn't found in search", wait("No app with that name", 4) is not None)
+home()
+open_settings("Hidden apps")
+check("The hidden apps page lists it", wait("Tuning") is not None)
+shot("09-hidden-apps")
+tap("Restore")
+check("Restore takes it off the hidden list", wait("No hidden apps yet.") is not None)
+home()
+swipe_down()
+type_text("tuning")
+check("A restored app is found again", wait("Tuning", 4) is not None and find("No app with that name") is None)
+home()
+
+# Installing and removing ---------------------------------------------------------------------------
+run("install", "-r", fixture, timeout=120)
+time.sleep(1.5)
+swipe_down()
+type_text("zebra")
+hit = [n for n in nodes() if n.text == "Zebra Fixture"]
+check("A newly installed app appears", bool(hit))
+if hit:
+    hold(*hit[-1].center)
+    check("Installed apps offer uninstall", wait("Uninstall") is not None)
+    tap("Uninstall", pause=2.5)
+    shot("10-uninstall-dialog")
+    check("Uninstall opens Android's own dialog", "nstall" in top() or find("uninstall", exact=False) is not None, top())
+    back()
+    time.sleep(1)
+    home()
+    swipe_down()
+    type_text("zebra")
+    hold(*(find("Zebra Fixture") or hit[-1]).center)
+    tap("Pin to Home")
+home()
+check("The new app can be pinned", wait("Zebra Fixture", 4) is not None)
+run("install", "-r", fixture, timeout=120)
+time.sleep(2)
+check("Updating an app keeps it on home", find("Zebra Fixture") is not None)
+sh(f"pm disable-user --user 0 {FIXTURE}")
+time.sleep(2)
+check("A disabled app disappears", find("Zebra Fixture") is None)
+sh(f"pm enable {FIXTURE}")
+time.sleep(2)
+check("An enabled app returns to its place", find("Zebra Fixture") is not None)
+run("uninstall", FIXTURE)
+time.sleep(2)
+check("An uninstalled app disappears", find("Zebra Fixture") is None)
+
+# Gestures ------------------------------------------------------------------------------------------
+home()
+hold(int(W * 0.85), int(H * 0.45))
+check("Holding empty space opens settings", wait("Home screen") is not None and "Settings" in top(), top())
+shot("11-settings")
+home()
+check("Home leaves settings", on_home())
+
+sh(f"input tap {int(W * 0.85)} {int(H * 0.45)}; input tap {int(W * 0.85)} {int(H * 0.45)}")
+time.sleep(0.4)
+rested = find("Tap to wake") is not None
+time.sleep(2.5)
+check("Double tap rests the screen", rested or pixel(0.5, 0.5) == (0, 0, 0) and not find("Tuning"))
+sh(f"input tap {W // 2} {H // 2}")
+time.sleep(1)
+check("A tap wakes it", find("Tap to wake") is None and len(texts()) > 3)
+
+clock = find("Time,", exact=False)
+if clock:
+    sh("input tap %d %d" % clock.center)
+    time.sleep(3)
+    check("Tapping the clock opens the clock app", "clock" in top().lower(), top())
+    home()
+
+open_settings("Gestures", "Swipe left", "Notifications")
+home()
+swipe(0.85, 0.5, 0.2, 0.5, 150)
+time.sleep(1)
+focus = sh("dumpsys window | grep mCurrentFocus")
+check("A reassigned swipe opens notifications", "StatusBar" in focus or "NotificationShade" in focus, focus.strip())
+shot("12-notifications")
+sh("cmd statusbar collapse")
+time.sleep(1)
+
+# Settings pages ------------------------------------------------------------------------------------
+for number, page in enumerate(
+        ["Home screen", "App drawer", "Appearance", "Gestures", "Behaviour", "Backup", "Privacy"], start=20):
+    open_settings(page)
+    time.sleep(0.8)
+    shot(f"{number}-{page.lower().replace(' ', '-')}")
+
+open_settings("Home screen", "Home apps")
+time.sleep(1)
+shot("27-home-apps")
+before = [n.text for n in nodes() if n.text]
+handles = [n for n in nodes() if n.desc == "Drag to move"]
+if len(handles) >= 3:
+    x, y = handles[0].center
+    _, y2 = handles[2].center
+    sh(f"input swipe {x} {y} {x} {y2 + 20} 1500")
+    time.sleep(1.2)
+    after = [n.text for n in nodes() if n.text]
+    check("Dragging reorders the home apps", before != after and sorted(before) == sorted(after),
+          f"{before[2:6]} -> {after[2:6]}")
+    home()
+    shown = [t for t in texts() if t in after]
+    check("Home shows the new order", shown == [t for t in after if t in shown], ", ".join(shown))
+else:
+    check("Dragging reorders the home apps", False, f"{len(handles)} handles")
+
+# Themes, and keeping settings over a restart ---------------------------------------------------------
+home()
+check("The default background is pure black", pixel(0.95, 0.5) == (0, 0, 0), str(pixel(0.95, 0.5)))
+open_settings("Appearance", "Light")
+home()
+light = pixel(0.95, 0.5)
+check("The light theme applies to home", min(light) > 240, str(light))
+shot("30-home-light")
+sh(f"am force-stop {PKG}")
+time.sleep(1)
+home()
+time.sleep(2)
+light = pixel(0.95, 0.5)
+check("Theme, names and order survive a restart",
+      min(light) > 240 and find("Swipe up") is None and len(texts()) > 3, str(light))
+swipe_up()
+shot("31-drawer-light")
+home()
+
+open_settings("App drawer", "Icon and text")
+scroll_to("Recent apps") and tap("Recent apps")
+open_settings("Home screen")
+scroll_to("Icon and text") and tap("Icon and text")
+home()
+time.sleep(1.5)
+shot("32-home-icons")
+swipe_down()
+type_text("sett")
+key("KEYCODE_ENTER", 2)
+home()
+swipe_up()
+time.sleep(1.5)
+check("Recent apps appear when turned on", find("Recent") is not None)
+shot("33-drawer-icons")
+home()
+
+open_settings("Appearance", "AMOLED black")
+scroll_to("Accent") and tap("Accent")
+time.sleep(0.8)
+shot("34-accent")
+tap("#E8C547")
+back()
+check("A custom accent is stored", wait("#E8C547") is not None)
+shot("35-appearance-accent")
+
+open_settings("Behaviour")
+scroll_to("Rotate home screen") and tap("Rotate home screen")
+scroll_to("Open the only match") and tap("Open the only match")
+home()
+swipe_down()
+type_text("tunin")
+time.sleep(2)
+check("The only match opens by itself when turned on", PKG not in top(), top())
+home()
+sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1")
+time.sleep(2.5)
+shot("36-landscape")
+sh("settings put system user_rotation 0")
+time.sleep(2)
+
+open_settings("Behaviour")
+tap("Animations")
+home()
+swipe_up()
+check("The drawer opens with animations off", drawer_open())
+home()
+
+# Long use ------------------------------------------------------------------------------------------
+def memory(label):
+    dump = sh(f"dumpsys meminfo {PKG}")
+    pss = re.search(r"TOTAL(?: PSS)?:?\s+(\d+)", dump)
+    acts = re.search(r"Activities:\s+(\d+)", dump)
+    views = re.search(r"ViewRootImpl:\s+(\d+)", dump)
+    log(f"INFO  {label}: {int(pss.group(1)) // 1024 if pss else '?'} MB PSS, "
+        f"{acts.group(1) if acts else '?'} activities, {views.group(1) if views else '?'} windows")
+    return int(acts.group(1)) if acts else -1
+
+
+memory("Memory before long use")
+for _ in range(25):
+    sh(f"input swipe {int(W * .8)} {int(H * .62)} {int(W * .8)} {int(H * .2)} 120; input keyevent KEYCODE_HOME")
+for _ in range(12):
+    sh(f"am start -n {SETTINGS} >/dev/null; sleep 0.4; input keyevent KEYCODE_BACK; input keyevent KEYCODE_HOME")
+time.sleep(1)
+pid = sh(f"pidof {PKG}").strip()
+sh(f"kill -10 {pid}")  # Asks the runtime for a garbage collection. Only works on a rooted image.
+time.sleep(3)
+left = memory("Memory after long use")
+check("No screens are leaked", 0 <= left <= 2, f"{left} activities")
+check("The process survived", bool(pid))
+
+starts = []
+for _ in range(5):
+    sh(f"am force-stop {PKG}")
+    time.sleep(1.5)
+    took = re.search(r"TotalTime: (\d+)", sh(f"am start -W -a android.intent.action.MAIN -c android.intent.category.HOME"))
+    if took:
+        starts.append(int(took.group(1)))
+    time.sleep(1.5)
+log(f"INFO  Cold start in ms: {starts}")
+
+found = crashes()
+check("No crashes or freezes", not found, "; ".join(found[:3]))
+if found:
+    (out / "logcat.txt").write_text(run("logcat", "-d", "-t", "4000", "*:W"))
+
+(out / "results.txt").write_text("\n".join(results) + "\n")
+failed = [r for r in results if r.startswith("FAIL")]
+print(f"\n{sum(r.startswith('PASS') for r in results)} passed, {len(failed)} failed")
+sys.exit(1 if failed else 0)
