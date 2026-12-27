@@ -222,6 +222,9 @@ check("Installs", "Success" in run("install", "-r", apk, timeout=180))
 sh(f"cmd package set-home-activity {MAIN}")
 home()
 time.sleep(3)
+if not on_home():  # Google's own setup screen can still be starting on a new emulator
+    time.sleep(10)
+    home()
 check("Home button opens Sable once it is the default", on_home(), top())
 
 check("Welcome is shown once", wait("Swipe up") is not None)
@@ -588,6 +591,10 @@ if API >= 30:
     time.sleep(2.5)
     shot("44-backup-restore")
     tap("sable-backup.json", 8)  # exactly, since the preview button is named after the file too
+    left = find("sable-backup.json")
+    if left and PKG not in top():  # the picker on Android 11 only reacts to the picture
+        sh(f"input tap {left.center[0]} {left.center[1] - int(H * 0.08)}")
+        time.sleep(1)
     shot("45-backup-restored")
     time.sleep(2)
     home()

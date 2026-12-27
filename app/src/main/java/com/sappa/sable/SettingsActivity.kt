@@ -4,7 +4,6 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -13,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sappa.sable.theme.SableTheme
 import com.sappa.sable.theme.WindowBackdrop
+import com.sappa.sable.theme.drawBehindSystemBars
 import com.sappa.sable.ui.common.LocalIconLoader
 import com.sappa.sable.ui.settings.Routes
 import com.sappa.sable.ui.settings.SettingsScreen
@@ -27,7 +27,7 @@ class SettingsActivity : ComponentActivity() {
     data class Request(val route: String, val number: Int)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        drawBehindSystemBars()
         super.onCreate(savedInstanceState)
         val start = routeOf(intent)
         setContent {

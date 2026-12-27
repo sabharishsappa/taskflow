@@ -2,6 +2,9 @@ package com.sappa.sable.theme
 
 import android.app.Activity
 import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
@@ -97,4 +100,10 @@ fun WindowBackdrop(activity: Activity, showWallpaper: Boolean) {
             window.setBackgroundDrawable(palette.background.toArgb().toDrawable())
         }
     }
+}
+
+/** Clear system bars on every Android version. [WindowBackdrop] then picks icons that suit the theme. */
+fun ComponentActivity.drawBehindSystemBars() {
+    val clear = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+    enableEdgeToEdge(statusBarStyle = clear, navigationBarStyle = clear)
 }
