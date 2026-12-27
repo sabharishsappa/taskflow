@@ -1,0 +1,248 @@
+12-27 16:37:38.913  6880  6880 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-27 16:37:38.919  6880  6880 I AndroidRuntime: Using default boot image
+12-27 16:37:38.919  6880  6880 I AndroidRuntime: Leaving lock profiling enabled
+12-27 16:37:39.045  6880  6880 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-27 16:37:39.071  1891  2369 I A       : NGA disabled since it's running Panthera and at least one a11y feature is on.
+12-27 16:37:39.077   548   644 D ActivityManager: freezing 2853 com.android.chrome
+12-27 16:37:40.132  6880  6880 D AndroidRuntime: Shutting down VM
+12-27 16:37:40.145  1776  2288 I A       : onDisabled. Registered: false
+12-27 16:37:40.179   548  1878 W ActivityManager: Unable to start service Intent { cmp=com.google.android.apps.tachyon/.clientapi.ClientApiService } U=0: not found
+12-27 16:37:40.855  5944  6759 V Backup  : [G1ModuleInitIntentOperation] Running restore operation is disabled by flag
+12-27 16:37:40.874  5944  6682 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:40.875  5944  6682 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:40.875  5944  6682 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:40.915  5944  6682 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:40.915  5944  6682 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:40.916  5944  6682 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:40.957  5894  6807 I NearbyConnections: Runtime state initialization complete. Nearby connections setting is disabled [CONTEXT service_id=54 ]
+12-27 16:37:40.968  5944  6684 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:40.969  5944  6684 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:40.970  5944  6684 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:41.090  5944  6907 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:41.091  5944  6907 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:41.091  5944  6907 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:41.187  5944  6902 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:41.188  5944  6902 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:41.188  5944  6902 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:41.225  5944  6917 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:41.226  5944  6917 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:41.226  5944  6917 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:41.385  5944  6917 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:41.386  5944  6917 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:41.386  5944  6917 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:41.435   548  2170 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.google.android.dialer/.extensions.GoogleDialtactsActivity bnds=[0,0][0,0]} with LAUNCH_SINGLE_TASK from uid 10192 (BAL_ALLOW_ALLOWLISTED_COMPONENT) result code=2
+12-27 16:37:41.436   917   958 V WindowManagerShell: Transition requested: android.os.BinderProxy@7a3529c TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=11 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.google.android.dialer/.extensions.GoogleDialtactsActivity } baseActivity=ComponentInfo{com.google.android.dialer/com.android.dialer.main.impl.MainActivity} topActivity=ComponentInfo{com.google.android.dialer/com.android.dialer.main.impl.MainActivity} origActivity=ComponentInfo{com.google.android.dialer/com.google.android.dialer.extensions.GoogleDialtactsActivity} realActivity=ComponentInfo{com.google.android.dialer/com.android.dialer.main.impl.MainActivity} numActivities=1 lastActiveTime=129066 supportsMultiWindow=true resizeMode=2 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@45de4a5} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{442d07a com.google.android.dialer.extensions.GoogleDialtactsActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-27 16:37:41.441   917   958 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.google.android.dialer/com.android.dialer.main.impl.MainActivity}
+12-27 16:37:41.443  2769  2769 I DialerSpeedDialFragmentPeer: com.android.dialer.speeddial.SpeedDialFragmentPeer.onStart:539 enter
+12-27 16:37:41.444  2769  2769 I DialerPermissionsUtil: com.android.dialer.permissions.PermissionsUtil.registerPermissionReceiver:292 Permission: android.permission.READ_CONTACTS
+12-27 16:37:41.445   548   567 V WindowManager: Sent Transition #22 createdAt=12-27 16:37:41.432 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=11 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.google.android.dialer/.extensions.GoogleDialtactsActivity } baseActivity=ComponentInfo{com.google.android.dialer/com.android.dialer.main.impl.MainActivity} topActivity=ComponentInfo{com.google.android.dialer/com.android.dialer.main.impl.MainActivity} origActivity=ComponentInfo{com.google.android.dialer/com.google.android.dialer.extensions.GoogleDialtactsActivity} realActivity=ComponentInfo{com.google.android.dialer/com.android.dialer.main.impl.MainActivity} numActivities=1 lastActiveTime=129066 supportsMultiWindow=true resizeMode=2 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{dd78d09 Task{19d370c #11 type=standard A=10130:com.google.android.dialer}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{fb5fb0e com.google.android.dialer.extensions.GoogleDialtactsActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-27 16:37:41.445   548   567 V WindowManager:     info={id=22 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{dd78d09 Task{19d370c #11 type=standard A=10130:com.google.android.dialer}}} m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=11)/@0x8ca62d3 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{RemoteToken{879618e Task{39f766c #1 type=home}}} m=TO_BACK f=NONE leash=Surface(name=Task=1)/@0xe4f65c0 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0}]}
+12-27 16:37:41.445  2769  2769 I DialerMainActivityPeer: com.android.dialer.main.impl.MainActivityPeer.getTabToSelect:854 Show last tab
+12-27 16:37:41.445  2769  2769 I DialerLogcatLoggingBindings: com.android.dialer.logging.logcat.LogcatLoggingBindings.logImpression:41 Impression: MAIN_OPEN_WITH_TAB_FAVORITE
+12-27 16:37:41.445  2769  2769 I Dialerhlz: com.android.dialer.largescreensupport.LargeScreenSupportEnabledFn.isContactsTwoColumnLayoutEnabled:29 Two column layout for contacts tab is disabled by OTA flag
+12-27 16:37:41.445  2769  2769 I DialerMainActivityPeer: com.android.dialer.main.impl.MainActivityPeer$MainBottomNavBarNavigationTabListener.onSpeedDialSelected:2015 enter
+12-27 16:37:41.446  2769  2769 I DialerMainActivityPeer: com.android.dialer.main.impl.MainActivityPeer.onResume:959 enter
+12-27 16:37:41.446  2769  2769 I DialerDefaultDialerImpl: com.android.dialer.defaultdialer.impl.DefaultDialerImpl.isDefaultDialer:41 enter
+12-27 16:37:41.457  2769  2769 I DialerMainActivityPeer: com.android.dialer.main.impl.MainActivityPeer$MainCallLogFragmentListener.onActivityResume:1857 enter
+12-27 16:37:41.457  2769  2769 I DialerMainActivityPeer: com.android.dialer.main.impl.MainActivityPeer$MainCallLogFragmentListener.registerVoicemailStatusContentObserver:1779 enter
+12-27 16:37:41.458  2769  2769 I DialerMainActivityPeer: com.android.dialer.main.impl.MainActivityPeer$MainCallLogFragmentListener.registerVoicemailStatusContentObserver:1782 register
+12-27 16:37:41.461  2769  2769 I DialerCallLogQueryHandler: com.android.dialer.database.CallLogQueryHandler.fetchVoicemailStatus:76 fetching voicemail status
+12-27 16:37:41.463  2769  3072 I DialerAnnotatedCallLogRefreshStarterImpl: com.android.dialer.calllog.refresh.impl.AnnotatedCallLogRefreshStarterImpl.refreshWithDirtyCheck:40 refreshWithDirtyCheck
+12-27 16:37:41.464  2769  2769 I DialerSpeedDialFragmentPeer: com.android.dialer.speeddial.SpeedDialFragmentPeer.onResume:559 enter
+12-27 16:37:41.464  2769  2769 I DialerSpeedDialFragmentPeer: com.android.dialer.speeddial.SpeedDialFragmentPeer.loadContacts:701 enter
+12-27 16:37:41.464  2769  2769 I DialerSpeedDialFragmentPeer: com.android.dialer.speeddial.SpeedDialFragmentPeer.showContactsPermissionEmptyContentViewIfNoPermissions:859 enter
+12-27 16:37:41.464  2769  2769 I DialerSpeedDialUiContentLoader: com.android.dialer.speeddial.loader.SpeedDialUiContentLoader.loadSpeedDialBasicContents:170 enter
+12-27 16:37:41.464  2769  2769 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.loadSpeedDialUiItems:302 enter
+12-27 16:37:41.464  2769  2769 I DialerSpeedDialFragmentPeer: com.android.dialer.speeddial.SpeedDialFragmentPeer.loadContacts:725 exiting
+12-27 16:37:41.467  2769  3073 I DialerAnnotatedCallLogRefreshRequestRegulator: com.android.dialer.calllog.refresh.impl.AnnotatedCallLogRefreshRequestRegulator.lambda$throttleInternalSequentially$0:98 throttle sequentially
+12-27 16:37:41.467  2769  3073 I DialerAnnotatedCallLogRefreshRequestRegulator: com.android.dialer.calllog.refresh.impl.AnnotatedCallLogRefreshRequestRegulator.lambda$throttleInternalSequentially$0:139 start refreshing, checkDirty=true
+12-27 16:37:41.467  2769  3073 I DialerRefreshAnnotatedCallLogWorker: com.android.dialer.calllog.refresh.impl.RefreshAnnotatedCallLogWorker.refresh:109 submitting serialized refresh request
+12-27 16:37:41.467  2769  3073 W DialerPostCallDao: com.android.dialer.postcall.impl.storage.PostCallDao.lambda$isPostCall$2:75 received null call connect time, returning false
+12-27 16:37:41.468  2769  3074 I DialerDialerDatabaseHelper: com.android.dialer.database.DialerDatabaseHelper.updateSmartDialDatabase:811 forceUpdate
+12-27 16:37:41.468  2769  3074 I DialerDialerDatabaseHelper: com.android.dialer.database.DialerDatabaseHelper.updateSmartDialDatabase:827 last updated at 0
+12-27 16:37:41.489  2769  3239 I DialerRttDeviceCompatibility: com.android.dialer.rtt.settings.impl.configuration.RttDeviceCompatibility.isIgnoreRttModeFlagSet:76 RTT carrier config ignore_rtt_mode_setting_bool is enabled.
+12-27 16:37:41.516   548   633 W ActivityManager: Unable to start service Intent { act=com.google.android.apps.tachyon.services.CLIENT_API pkg=com.google.android.apps.tachyon } U=0: not found
+12-27 16:37:41.519  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.loadSpeedDialUiItemsInternal:309 enter
+12-27 16:37:41.525  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.getSpeedDialEntryDao:1285 enter
+12-27 16:37:41.525  2769  3059 I DialerSpeedDialEntryDatabaseHelper: com.android.dialer.speeddial.database.SpeedDialEntryDatabaseHelper.getAllEntries:195 enter
+12-27 16:37:41.526  2769  3059 I DialerSpeedDialEntryDatabaseHelper: com.android.dialer.speeddial.database.SpeedDialEntryDatabaseHelper.getAllEntries:233 exiting
+12-27 16:37:41.526  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.updateContactIdsAndLookupKeys:469 enter
+12-27 16:37:41.526  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.updateContactIdsAndLookupKeysWithoutSourceId:507 enter
+12-27 16:37:41.526  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.updateContactIdsAndLookupKeysWithSourceId:622 enter
+12-27 16:37:41.526  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.getCountryIso:1301 enter
+12-27 16:37:41.526  2769  3059 I DialerLegacyCountryDetector: com.android.dialer.location.LegacyCountryDetector.getCurrentCountryIso:134 returning Redacted-2-chars
+12-27 16:37:41.551  2769  3239 I DialerRttDeviceCompatibility: com.android.dialer.rtt.settings.impl.configuration.RttDeviceCompatibility.lambda$isDeviceSupported$1:58 [RTT] isDeviceSupported: false
+12-27 16:37:41.636  2769  3074 I DialerDialerDatabaseHelper: com.android.dialer.database.DialerDatabaseHelper.updateSmartDialDatabase:835 Finished removing deleted and corrupted contacts.
+12-27 16:37:41.688  2769  3074 I DialerDialerDatabaseHelper: com.android.dialer.database.DialerDatabaseHelper.updateSmartDialDatabase:887 Finished building the smart dial table.
+12-27 16:37:41.692  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.getSpeedDialUiItemsFromEntries:731 enter
+12-27 16:37:41.692  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.getStarredContactsWithRawContactId:881 enter
+12-27 16:37:41.700  2769  3074 I DialerDialerDatabaseHelper: com.android.dialer.database.DialerDatabaseHelper.updateSmartDialDatabase:909 Finished querying the smart dial table for contact names.
+12-27 16:37:41.700  2769  3074 I DialerDialerDatabaseHelper: com.android.dialer.database.DialerDatabaseHelper.updateSmartDialDatabase:964 Finished recreating index.
+12-27 16:37:41.700  2769  3074 I DialerDialerDatabaseHelper: com.android.dialer.database.DialerDatabaseHelper.updateSmartDialDatabase:970 Finished updating index stats.
+12-27 16:37:41.700  2769  3074 I DialerDialerDatabaseHelper: com.android.dialer.database.DialerDatabaseHelper.updateSmartDialDatabase:976 broadcasting smart dial update
+12-27 16:37:41.709  2769  3073 I DialerFrequentsSuggestContacts: com.android.dialer.suggestcontacts.impl.FrequentsSuggestContacts.lambda$retrieveSortedNumberScoresFromDatabase$13:496 empty database: true
+12-27 16:37:41.709  2769  3073 I DialerFrequentsSuggestContacts: com.android.dialer.suggestcontacts.impl.FrequentsSuggestContacts.calculateAndSaveScore:303 calculateAndSaveScore
+12-27 16:37:41.709  2769  3074 I DialerSystemCallLogDataSource: com.android.dialer.calllog.datasources.systemcalllog.SystemCallLogDataSource.lambda$isDirty$0:149 no max timestamp processed
+12-27 16:37:41.710  2769  3131 I DialerRefreshAnnotatedCallLogWorker: com.android.dialer.calllog.refresh.impl.RefreshAnnotatedCallLogWorker.lambda$checkDirtyAndRebuildIfNecessary$2:137 isDirty: true
+12-27 16:37:41.710  2769  3131 I DialerRefreshAnnotatedCallLogWorker: com.android.dialer.calllog.refresh.impl.RefreshAnnotatedCallLogWorker.rebuild:160 filling systemCallLogDataSource
+12-27 16:37:41.710  2769  2769 I DialerVoicemailStatusDataServiceImpl: com.android.dialer.voicemailstatus.dataservice.impl.VoicemailStatusDataServiceImpl$ServiceStateListener.onServiceStateChanged:284 enter
+12-27 16:37:41.737  2769  3238 I DialerRttDeviceCompatibility: com.android.dialer.rtt.settings.impl.configuration.RttDeviceCompatibility.isIgnoreRttModeFlagSet:76 RTT carrier config ignore_rtt_mode_setting_bool is enabled.
+12-27 16:37:41.749  2769  3073 I DialerSystemCallLogDataSource: com.android.dialer.calllog.datasources.systemcalllog.SystemCallLogDataSource.lambda$fill$2:213 found 0 existing annotated call log ids
+12-27 16:37:41.749   548  2170 I ImeTracker: com.google.android.dialer:6b49b9c5: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_ALWAYS_HIDDEN_STATE
+12-27 16:37:41.749  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.setSourceIdForNewStarredEntries:1239 enter
+12-27 16:37:41.749  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.requestHighResolutionPhoto:396 enter
+12-27 16:37:41.750  2769  3059 I DialerSpeedDialEntryDatabaseHelper: com.android.dialer.speeddial.database.SpeedDialEntryDatabaseHelper.insertUpdateAndDelete:391 enter
+12-27 16:37:41.750  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.speedDialUiItemsWithUpdatedIds:426 enter
+12-27 16:37:41.755  2769  3238 I DialerRttDeviceCompatibility: com.android.dialer.rtt.settings.impl.configuration.RttDeviceCompatibility.lambda$isDeviceSupported$1:58 [RTT] isDeviceSupported: false
+12-27 16:37:41.756   548  2170 I ImeTracker: com.google.android.dialer:6b49b9c5: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-27 16:37:41.763  1665  1665 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.google.android.dialer fieldId=0 fieldName=null extras=null}, false)
+12-27 16:37:41.770  2769  2769 I DialerMainActivityPeer: com.android.dialer.main.impl.MainActivityPeer$MainCallLogFragmentListener.onVoicemailStatusFetched:1796 onVoicemailStatusFetched
+12-27 16:37:41.770  2769  2769 I DialerMainActivityPeer: com.android.dialer.main.impl.MainActivityPeer$MainCallLogFragmentListener.onVoicemailStatusFetched:1798 new voicemail tab is enabled
+12-27 16:37:41.776  2769  3074 I DialerSystemCallLogDataSource: com.android.dialer.calllog.datasources.systemcalllog.SystemCallLogDataSource.handleInsertsAndUpdatesInternal:417 no results for REGULAR_CALL
+12-27 16:37:41.800  2769  3074 I DialerSystemCallLogDataSource: com.android.dialer.calllog.datasources.systemcalllog.SystemCallLogDataSource.handleInsertsAndUpdatesInternal:417 no results for CALL_IN_DIRECT_BOOT_MODE
+12-27 16:37:41.801  2769  3074 I DialerSystemCallLogDataSource: com.android.dialer.calllog.datasources.systemcalllog.SystemCallLogDataSource.lambda$handleDeletes$6:687 found 0 call log entries to remove
+12-27 16:37:41.801  2769  3073 I DialerRefreshAnnotatedCallLogWorker: com.android.dialer.calllog.refresh.impl.RefreshAnnotatedCallLogWorker.lambda$rebuild$3:173 filling PhoneLookupDataSource
+12-27 16:37:41.877  2769  3072 I DialerDialerBlockedNumberPhoneLookupContributor: com.android.dialer.phonelookup.blockednumber.DialerBlockedNumberPhoneLookupContributor.getMostRecentInfo:99 getMostRecentInfo
+12-27 16:37:41.877  2769  3072 I DialerSystemBlockedNumberPhoneLookupContributor: com.android.dialer.phonelookup.blockednumber.SystemBlockedNumberPhoneLookupContributor.getMostRecentInfo:104 getMostRecentInfo
+12-27 16:37:41.881  2769  3073 I DialerRefreshAnnotatedCallLogWorker: com.android.dialer.calllog.refresh.impl.RefreshAnnotatedCallLogWorker.lambda$rebuild$3:173 filling VoicemailDataSource
+12-27 16:37:41.881  2769  3073 I DialerRefreshAnnotatedCallLogWorker: com.android.dialer.calllog.refresh.impl.RefreshAnnotatedCallLogWorker.lambda$rebuild$3:173 filling SpamCallDataSource
+12-27 16:37:41.881  2769  3073 I DialerSpamCallDataSource: com.android.dialer.calllog.datasources.spamcall.SpamCallDataSource.fill:81 fill
+12-27 16:37:41.881  2769  3073 I DialerSpamCallDataSource: com.android.dialer.calllog.datasources.spamcall.SpamCallDataSource.handleInserts:87 handleInserts
+12-27 16:37:41.881  2769  3073 I DialerRefreshAnnotatedCallLogWorker: com.android.dialer.calllog.refresh.impl.RefreshAnnotatedCallLogWorker.lambda$rebuild$3:173 filling daj
+12-27 16:37:41.881  2769  3073 I DialerCallingNetworksStorage: com.android.dialer.callingnetworks.impl.CallingNetworksStorage.deleteAllMatching:301 Nothing to delete
+12-27 16:37:41.895  2769  3073 I DialerRefreshAnnotatedCallLogWorker: com.android.dialer.calllog.refresh.impl.RefreshAnnotatedCallLogWorker.lambda$rebuild$3:173 filling CallRecordingDataSource
+12-27 16:37:41.895  2769  3073 I DialerCallRecordingDataSource: com.android.dialer.callrecording.impl.calllog.CallRecordingDataSource.fill:97 enter
+12-27 16:37:41.895  2769  3073 I DialerCallRecordingDataSource: com.android.dialer.callrecording.impl.calllog.CallRecordingDataSource.handleInsertsAndUpdatesFromAnnotatedCallLog:112 enter
+12-27 16:37:41.895  2769  3073 I DialerCallRecordingDataSourceStatusService: com.android.dialer.callrecording.impl.calllog.CallRecordingDataSourceStatusService.lambda$getTimestampOfLastSyncedCallRecordingInfoMillis$5:100 lastSyncedCallRecordingInfoTimestamp 0
+12-27 16:37:41.896  2769  3072 I DialerCallRecordingDataSource: com.android.dialer.callrecording.impl.calllog.CallRecordingDataSource.lambda$getAnnotatedCallLogIdsToCallRecordingInfoMap$13:350 lastSyncedCallRecordingInfoTimestamp 0
+12-27 16:37:41.901  2769  3073 I DialerCallRecordingDataSource: com.android.dialer.callrecording.impl.calllog.CallRecordingDataSource.handleDeletesFromAnnotatedCallLog:152 enter
+12-27 16:37:41.903  2769  3073 I DialerCallRecordingInfoStorageAsyncSqlite: com.android.dialer.callrecording.impl.storage.CallRecordingInfoStorageAsyncSqlite.deleteCallLogInitiated:477 enter
+12-27 16:37:41.903  2769  3073 I DialerCallRecordingDataSource: com.android.dialer.callrecording.impl.calllog.CallRecordingDataSource.addDeleteUpdatesFromCallRecordingInitiatedDeletes:196 enter
+12-27 16:37:41.903  2769  3073 I DialerRefreshAnnotatedCallLogWorker: com.android.dialer.calllog.refresh.impl.RefreshAnnotatedCallLogWorker.lambda$rebuild$3:173 filling VerifiedCallDataSource
+12-27 16:37:41.905  2769  3073 I DialerRefreshAnnotatedCallLogWorker: com.android.dialer.calllog.refresh.impl.RefreshAnnotatedCallLogWorker.lambda$rebuild$4:186 applying mutations
+12-27 16:37:41.905  2769  3073 I DialerRefreshAnnotatedCallLogWorker: com.android.dialer.calllog.refresh.impl.RefreshAnnotatedCallLogWorker.lambda$rebuild$5:200 coalescing call history
+12-27 16:37:41.905  2769  3073 I DialerCallHistoryCoalescer: com.android.dialer.calllog.coalescer.CallHistoryCoalescer.coalesce:109 coalesce
+12-27 16:37:41.906  2769  3073 I DialerCallHistoryCoalescer: com.android.dialer.calllog.coalescer.CallHistoryCoalescer.coalesceWithSelection:166 coalesceWithSelection
+12-27 16:37:41.906  2769  3073 I DialerCallHistoryCoalescer: com.android.dialer.calllog.coalescer.CallHistoryCoalescer.coalesceWithSelection:166 coalesceWithSelection
+12-27 16:37:41.906  2769  3073 I DialerRefreshAnnotatedCallLogWorker: com.android.dialer.calllog.refresh.impl.RefreshAnnotatedCallLogWorker.lambda$rebuild$6:209 coalescing conversation history
+12-27 16:37:41.906  2769  3073 I DialerConversationHistoryCoalescer: com.android.dialer.calllog.coalescer.ConversationHistoryCoalescer.coalesce:100 coalesce
+12-27 16:37:41.906  2769  3073 I DialerCallRecordingDataSource: com.android.dialer.callrecording.impl.calllog.CallRecordingDataSource.onSuccessfulFill:236 enter
+12-27 16:37:41.918  2769  3072 I DialerCallHistoryCoalescer: com.android.dialer.calllog.coalescer.CallHistoryCoalescer.coalesceInternal:203 coalesceInternal
+12-27 16:37:41.920  2769  3067 I DialerCallHistoryCoalescer: com.android.dialer.calllog.coalescer.CallHistoryCoalescer.coalesceInternal:203 coalesceInternal
+12-27 16:37:41.923  2769  3073 I DialerCoalescedRowsDao: com.android.dialer.calllog.coalescer.CoalescedRowsDao.saveToFileForAllCalls:101 saveToFileForAllCalls
+12-27 16:37:41.923  2769  3072 I DialerConversationHistoryCoalescer: com.android.dialer.calllog.coalescer.ConversationHistoryCoalescer.coalesceInternal:125 coalesceInternal
+12-27 16:37:41.929  2769  3131 I DialerCoalescedRowsDao: com.android.dialer.calllog.coalescer.CoalescedRowsDao.saveToFileForMissedCalls:121 saveToFileForMissedCalls
+12-27 16:37:41.930  2769  3067 I DialerCoalescedRowsDao: com.android.dialer.calllog.coalescer.CoalescedRowsDao.save:162 start writing coalesced_rows_for_all_calls
+12-27 16:37:41.930  2769  3067 I DialerCoalescedRowsDao: com.android.dialer.calllog.coalescer.CoalescedRowsDao.save:167 finished writing coalesced_rows_for_all_calls
+12-27 16:37:41.930  2769  3131 I DialerCoalescedRowsUpdatedNotifier: com.android.dialer.calllog.coalescer.CoalescedRowsUpdatedNotifier.notifyForCallLogAllCalls:57 notifyForCallLogAllCalls
+12-27 16:37:41.930  2769  3067 I DialerCoalescedRowsDao: com.android.dialer.calllog.coalescer.CoalescedRowsDao.save:162 start writing coalesced_rows_for_missed_calls
+12-27 16:37:41.930  2769  3067 I DialerCoalescedRowsDao: com.android.dialer.calllog.coalescer.CoalescedRowsDao.save:167 finished writing coalesced_rows_for_missed_calls
+12-27 16:37:41.931  2769  3067 I DialerCallerIdFeedbackPhoneLookupContributor: com.android.dialer.calleridfeedback.impl.phonelookup.CallerIdFeedbackPhoneLookupContributor.onSuccessfulBulkUpdate:133 Writing timestampOfLastCallerIdFeedbackLookup : 1798389461878
+12-27 16:37:41.936  2769  3073 I DialerCoalescedRowsUpdatedNotifier: com.android.dialer.calllog.coalescer.CoalescedRowsUpdatedNotifier.notifyForCallLogMissedCalls:68 notifyForCallLogMissedCalls
+12-27 16:37:41.936  2769  3073 I DialerCoalescedRowsDao: com.android.dialer.calllog.coalescer.CoalescedRowsDao.saveToFileForAllCallsInConversationHistory:142 saveToFileForAllCallsInConversationHistory
+12-27 16:37:41.936  2769  3072 I DialerCoalescedRowsDao: com.android.dialer.calllog.coalescer.CoalescedRowsDao.save:162 start writing coalesced_rows_for_conversation_history_all_calls
+12-27 16:37:41.940  2769  3072 I DialerCoalescedRowsDao: com.android.dialer.calllog.coalescer.CoalescedRowsDao.save:167 finished writing coalesced_rows_for_conversation_history_all_calls
+12-27 16:37:41.940  2769  3131 I DialerCoalescedRowsUpdatedNotifier: com.android.dialer.calllog.coalescer.CoalescedRowsUpdatedNotifier.notifyForConversationHistory:79 notifyForConversationHistory
+12-27 16:37:41.940  2769  3131 I DialerRefreshAnnotatedCallLogWorker: com.android.dialer.calllog.refresh.impl.RefreshAnnotatedCallLogWorker.lambda$rebuild$7:219 coalesced row updated
+12-27 16:37:41.940  2769  3072 I DialerSystemCallLogUpdater: com.android.dialer.calllog.refresh.impl.SystemCallLogUpdater.getCallTypeUpdates:182 There are no system call log mutations
+12-27 16:37:41.945  2769  3073 I DialerVoicemailTabImpl: com.android.dialer.voicemail.tab.impl.VoicemailTabImpl.lambda$getShouldShowTabDataSource$0:75 has active voicemail provider: true, archived voicemails count: 0
+12-27 16:37:41.975  2769  3073 I DialerSpeedDialUiContentLoader: com.android.dialer.speeddial.loader.SpeedDialUiContentLoader.extractNonDuplicatedSuggestedContacts:206 enter
+12-27 16:37:41.975  2769  3073 I DialerSpeedDialUiContentLoader: com.android.dialer.speeddial.loader.SpeedDialUiContentLoader.loadWifiIconsConfigForSpeedDialContents:243 enter
+12-27 16:37:41.976  2769  3131 I DialerLogcatLoggingBindings: com.android.dialer.logging.logcat.LogcatLoggingBindings.logImpression:41 Impression: ANNOTATED_CALL_LOG_NO_CHANGES_NEEDED
+12-27 16:37:41.980  2769  3072 I DialerSystemCallLogUpdater: com.android.dialer.calllog.refresh.impl.SystemCallLogUpdater.updateSystemCallLog:209 updated 0 rows
+12-27 16:37:41.980  2769  2769 I DialerSpeedDialFragmentPeer: com.android.dialer.speeddial.SpeedDialFragmentPeer.onSpeedDialUiItemListLoaded:751 enter
+12-27 16:37:41.980  2769  2769 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.updateDuoChannels:1137 enter
+12-27 16:37:41.981  2769  2769 I Dialerhlz: com.android.dialer.largescreensupport.LargeScreenSupportEnabledFn.isFavoriteTabTwoColumnLayoutEnabled:44 Two column layout for favorite tab is disabled by OTA flag
+12-27 16:37:41.981  2769  2769 I DialerSpeedDialFragmentPeer: com.android.dialer.speeddial.SpeedDialFragmentPeer.showNoContactsEmptyContentView:898 enter
+12-27 16:37:41.983  2769  2769 I DialerSpeedDialFragmentPeer: com.android.dialer.speeddial.SpeedDialFragmentPeer.onSpeedDialUiItemListLoaded:798 exiting
+12-27 16:37:42.151   548   644 D ActivityManager: freezing 2794 com.google.android.tts
+12-27 16:37:42.212   548   644 D ActivityManager: freezing 1852 com.google.android.apps.youtube.music
+12-27 16:37:42.255   548   644 D ActivityManager: freezing 1697 com.google.android.apps.wellbeing
+12-27 16:37:42.357   548   644 D ActivityManager: freezing 5546 com.google.android.settings.intelligence
+12-27 16:37:42.463  2769  2769 I DialerPrimesMetrics: com.android.dialer.metrics.primes.PrimesMetrics.recordMemory:109 recording memory for event: MainActivity.onResume
+12-27 16:37:42.771   548  2170 W ProcessStats: Tracking association SourceState{2d0198e com.google.android.dialer/10130 BTop #11270} whose proc state 2 is better than process ProcessState{72abb44 android.process.acore/10084 pkg=com.android.providers.contacts (sub)} proc state 4 (6607 skipped)
+12-27 16:37:43.309   548   644 D ActivityManager: freezing 5482 com.google.android.googlequicksearchbox
+12-27 16:37:43.647  2769  2769 I DialerSpeedDialFragmentPeer: com.android.dialer.speeddial.SpeedDialFragmentPeer$2.onChange:168 enter
+12-27 16:37:43.647  2769  2769 I DialerSpeedDialFragmentPeer: com.android.dialer.speeddial.SpeedDialFragmentPeer$SpeedDialFragmentAdapterActionListener.skipLoadContactsOnStrequentChange:1021 enter
+12-27 16:37:43.647  2769  2769 I DialerSpeedDialFragmentPeer: com.android.dialer.speeddial.SpeedDialFragmentPeer.loadContacts:701 enter
+12-27 16:37:43.647  2769  2769 I DialerSpeedDialFragmentPeer: com.android.dialer.speeddial.SpeedDialFragmentPeer.showContactsPermissionEmptyContentViewIfNoPermissions:859 enter
+12-27 16:37:43.647  2769  2769 I DialerSpeedDialUiContentLoader: com.android.dialer.speeddial.loader.SpeedDialUiContentLoader.loadSpeedDialBasicContents:170 enter
+12-27 16:37:43.647  2769  2769 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.loadSpeedDialUiItems:302 enter
+12-27 16:37:43.648  2769  2769 I DialerSpeedDialFragmentPeer: com.android.dialer.speeddial.SpeedDialFragmentPeer.loadContacts:725 exiting
+12-27 16:37:43.649  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.loadSpeedDialUiItemsInternal:309 enter
+12-27 16:37:43.649  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.getSpeedDialEntryDao:1285 enter
+12-27 16:37:43.649  2769  3059 I DialerSpeedDialEntryDatabaseHelper: com.android.dialer.speeddial.database.SpeedDialEntryDatabaseHelper.getAllEntries:195 enter
+12-27 16:37:43.650  2769  3059 I DialerSpeedDialEntryDatabaseHelper: com.android.dialer.speeddial.database.SpeedDialEntryDatabaseHelper.getAllEntries:233 exiting
+12-27 16:37:43.650  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.updateContactIdsAndLookupKeys:469 enter
+12-27 16:37:43.650  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.updateContactIdsAndLookupKeysWithoutSourceId:507 enter
+12-27 16:37:43.650  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.updateContactIdsAndLookupKeysWithSourceId:622 enter
+12-27 16:37:43.650  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.getCountryIso:1301 enter
+12-27 16:37:43.651  2769  3131 I DialerFrequentsSuggestContacts: com.android.dialer.suggestcontacts.impl.FrequentsSuggestContacts.lambda$retrieveSortedNumberScoresFromDatabase$13:496 empty database: true
+12-27 16:37:43.651  2769  3131 I DialerFrequentsSuggestContacts: com.android.dialer.suggestcontacts.impl.FrequentsSuggestContacts.calculateAndSaveScore:303 calculateAndSaveScore
+12-27 16:37:43.652  2769  3059 I DialerLegacyCountryDetector: com.android.dialer.location.LegacyCountryDetector.getCurrentCountryIso:134 returning Redacted-2-chars
+12-27 16:37:43.658  2769  3239 I DialerRttDeviceCompatibility: com.android.dialer.rtt.settings.impl.configuration.RttDeviceCompatibility.isIgnoreRttModeFlagSet:76 RTT carrier config ignore_rtt_mode_setting_bool is enabled.
+12-27 16:37:43.658  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.getSpeedDialUiItemsFromEntries:731 enter
+12-27 16:37:43.658  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.getStarredContactsWithRawContactId:881 enter
+12-27 16:37:43.661  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.setSourceIdForNewStarredEntries:1239 enter
+12-27 16:37:43.661  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.requestHighResolutionPhoto:396 enter
+12-27 16:37:43.662  2769  3059 I DialerSpeedDialEntryDatabaseHelper: com.android.dialer.speeddial.database.SpeedDialEntryDatabaseHelper.insertUpdateAndDelete:391 enter
+12-27 16:37:43.662  2769  3059 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.speedDialUiItemsWithUpdatedIds:426 enter
+12-27 16:37:43.664  2769  3131 I DialerSpeedDialUiContentLoader: com.android.dialer.speeddial.loader.SpeedDialUiContentLoader.extractNonDuplicatedSuggestedContacts:206 enter
+12-27 16:37:43.667  2769  3131 I DialerSpeedDialUiContentLoader: com.android.dialer.speeddial.loader.SpeedDialUiContentLoader.loadWifiIconsConfigForSpeedDialContents:243 enter
+12-27 16:37:43.668  2769  3239 I DialerRttDeviceCompatibility: com.android.dialer.rtt.settings.impl.configuration.RttDeviceCompatibility.lambda$isDeviceSupported$1:58 [RTT] isDeviceSupported: false
+12-27 16:37:43.673  2769  2769 I DialerSpeedDialFragmentPeer: com.android.dialer.speeddial.SpeedDialFragmentPeer.onSpeedDialUiItemListLoaded:751 enter
+12-27 16:37:43.673  2769  2769 I DialerSpeedDialUiItemMutator: com.android.dialer.speeddial.loader.SpeedDialUiItemMutator.updateDuoChannels:1137 enter
+12-27 16:37:43.674  2769  2769 I Dialerhlz: com.android.dialer.largescreensupport.LargeScreenSupportEnabledFn.isFavoriteTabTwoColumnLayoutEnabled:44 Two column layout for favorite tab is disabled by OTA flag
+12-27 16:37:43.674  2769  2769 I DialerSpeedDialFragmentPeer: com.android.dialer.speeddial.SpeedDialFragmentPeer.showNoContactsEmptyContentView:898 enter
+12-27 16:37:43.674  2769  2769 I DialerSpeedDialFragmentPeer: com.android.dialer.speeddial.SpeedDialFragmentPeer.onSpeedDialUiItemListLoaded:798 exiting
+12-27 16:37:43.763   548   644 D ActivityManager: freezing 4799 com.google.android.marvin.talkback
+12-27 16:37:43.945   548  2437 D ActivityManager: sync unfroze 3975 com.google.android.rkpdapp for 6
+12-27 16:37:43.972   548   644 D ActivityManager: freezing 4311 com.google.android.gm
+12-27 16:37:44.015   548   644 D ActivityManager: freezing 4264 com.google.android.projection.gearhead:shared
+12-27 16:37:44.091   548   644 D ActivityManager: freezing 3157 com.google.android.apps.wallpaper
+12-27 16:37:44.098   548   644 D ActivityManager: freezing 1933 com.google.android.youtube
+12-27 16:37:45.046  5944  6907 V Backup  : [G1ModuleInitIntentOperation] Running restore operation is disabled by flag
+12-27 16:37:45.061  5944  6684 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:45.061  5944  6684 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:45.061  5944  6684 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:45.100  5944  6903 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:45.101  5944  6903 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:45.102  5944  6903 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:45.122  5894  6380 I NearbyConnections: Runtime state initialization complete. Nearby connections setting is disabled [CONTEXT service_id=54 ]
+12-27 16:37:45.154  5944  6903 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:45.155  5944  6903 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:45.155  5944  6903 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:45.246  5944  6902 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:45.247  5944  6902 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:45.247  5944  6902 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:45.251  5944  6842 I GmsSyncPolicyEngine: Periodic sync 7 disabled
+12-27 16:37:45.263  5944  6938 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:45.263  5944  6938 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:45.263  5944  6938 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:45.302  5944  6904 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:45.303  5944  6904 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:45.303  5944  6904 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:46.027  5944  6751 V Backup  : [G1ModuleInitIntentOperation] Running restore operation is disabled by flag
+12-27 16:37:46.039  5944  6757 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:46.039  5944  6757 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:46.040  5944  6757 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:46.075  5944  6938 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:46.075  5944  6938 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:46.076  5944  6938 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:46.089  5894  6727 I NearbyConnections: Runtime state initialization complete. Nearby connections setting is disabled [CONTEXT service_id=54 ]
+12-27 16:37:46.124  5944  6759 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:46.124  5944  6759 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:46.125  5944  6759 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:46.149  5944  6916 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:46.150  5944  6916 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:46.150  5944  6916 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:46.249  5944  6751 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:46.249  5944  6751 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:46.250  5944  6751 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:46.254  5944  6842 I GmsSyncPolicyEngine: Periodic sync 7 disabled
+12-27 16:37:46.259  5944  6759 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:46.260  5944  6759 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:46.260  5944  6759 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
+12-27 16:37:46.292  5944  6917 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:46.293  5944  6917 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:46.294  5944  6917 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.

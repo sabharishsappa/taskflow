@@ -1,0 +1,17 @@
+Android API 34, screen 1080x2400
+PASS  Installs
+PASS  Home button opens Sable once it is the default  [com.sappa.sable/.MainActivity]
+PASS  The first start asks for the apps
+PASS  The phone app is always included
+PASS  The phone shows the chosen apps  [16:36, Sunday, December 27, Phone, 1, Messages, 2, Chrome, 3, Calendar, 4, Open, Inbox, Menu, OK, 1, 2, ABC, 3, DEF, 4, GHI, 5, JKL, 6, MNO, 7, PQRS, 8, TUV, 9, WXYZ, *, 0, +, #]
+PASS  Other apps don't show
+PASS  No swipe leads to the other apps
+PASS  Down and OK open the second app  [com.google.android.apps.messaging/.ui.ConversationListActivity]
+INFO hold1: com.google.android.dialer/.extensions.GoogleDialtactsActivity
+INFO hold1 later: com.google.android.dialer/.extensions.GoogleDialtactsActivity
+INFO hold2: com.google.android.apps.messaging/.gaia.expresssignin.BugleExpressSignInActivity
+INFO hold2 later: com.google.android.apps.messaging/.gaia.expresssignin.BugleExpressSignInActivity
+INFO ok1: com.google.android.dialer/.extensions.GoogleDialtactsActivity
+INFO ok1 later: com.google.android.dialer/.extensions.GoogleDialtactsActivity
+INFO hold1again: com.google.android.dialer/.extensions.GoogleDialtactsActivity
+INFO hold1again later: com.google.android.dialer/.extensions.GoogleDialtactsActivity

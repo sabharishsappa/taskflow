@@ -1,0 +1,46 @@
+12-27 16:37:20.242  6626  6626 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-27 16:37:20.248  6626  6626 I AndroidRuntime: Using default boot image
+12-27 16:37:20.248  6626  6626 I AndroidRuntime: Leaving lock profiling enabled
+12-27 16:37:20.353  6626  6626 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-27 16:37:20.362  1891  2369 I A       : NGA disabled since it's running Panthera and at least one a11y feature is on.
+12-27 16:37:21.432  6626  6626 D AndroidRuntime: Shutting down VM
+12-27 16:37:21.433  1776  2295 I A       : onDisabled. Registered: false
+12-27 16:37:21.443   548   623 W ActivityManager: Unable to start service Intent { cmp=com.google.android.apps.tachyon/.clientapi.ClientApiService } U=0: not found
+12-27 16:37:21.478   548   644 D ActivityManager: freezing 3975 com.google.android.rkpdapp
+12-27 16:37:21.987   548   578 D ActivityManager: sync unfroze 2794 com.google.android.tts for 3
+12-27 16:37:21.992   548   578 D ActivityManager: sync unfroze 1852 com.google.android.apps.youtube.music for 3
+12-27 16:37:22.720   548  1025 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.google.android.apps.messaging/.ui.ConversationListActivity bnds=[0,0][0,0]} with LAUNCH_MULTIPLE from uid 10192 (BAL_ALLOW_ALLOWLISTED_COMPONENT) result code=2
+12-27 16:37:22.827  4750  4750 I BugleSemanticLogger: Not tracking CUI %d because the semantic logger is disabled
+12-27 16:37:24.810   548   563 I ActivityTaskManager: START u0 {act=android.intent.action.VIEW cmp=com.google.android.apps.messaging/.gaia.expresssignin.BugleExpressSignInActivity (has extras)} with LAUNCH_MULTIPLE from uid 10131 (BAL_ALLOW_VISIBLE_WINDOW) result code=0
+12-27 16:37:25.008  4750  4750 D ContentCaptureManager: setFlushViewTreeAppearingEventDisabled(): setting to false
+12-27 16:37:25.194  4750  4750 D MainContentCaptureSession: handleScheduleFlush(act:com.google.android.apps.messaging/.gaia.expresssignin.BugleExpressSignInActivity [state=1 (WAITING_FOR_SERVER), disabled=false], reason=FORCE_FLUSH): not a timeout reason because mDirectServiceInterface is not ready yet
+12-27 16:37:25.236   548   567 I ActivityTaskManager: Displayed com.google.android.apps.messaging/.gaia.expresssignin.BugleExpressSignInActivity for user 0: +396ms
+12-27 16:37:25.494  2769  2769 I DialerLogcatLoggingBindings: com.android.dialer.logging.logcat.LogcatLoggingBindings.logImpression:41 Impression: VVM_AUTO_RETRY_ACTIVATION
+12-27 16:37:26.976   548   644 D ActivityManager: freezing 6336 com.android.settings
+12-27 16:37:27.385   548   644 D ActivityManager: freezing 3346 com.google.android.gms.unstable
+12-27 16:37:27.522   548   578 D ActivityManager: sync unfroze 5482 com.google.android.googlequicksearchbox for 3
+12-27 16:37:27.561  4750  5455 I BugleTransport: isChatAvailable: RcsAvailability is DISABLED_VIA_GSERVICES (RCS is disabled for this carrier by Google)
+12-27 16:37:27.614  2769  2769 I PhenotypeBackgroundRecv: Skipping com.google.android.dialer which doesn't use ProcessStable flags.
+12-27 16:37:27.671  4750  4837 W BugleRcsEngine: [43] brcu.d: [SR]: Single Registration is disabled. Skipping Single Registration capability check for subId: 1, OS.isAtLeastS:[true], enableSingleRegistrationProvisioning:[false]
+12-27 16:37:27.671  4750  5504 W BugleRcsEngine: [119] brcu.d: [SR]: Single Registration is disabled. Skipping Single Registration capability check for subId: 1, OS.isAtLeastS:[true], enableSingleRegistrationProvisioning:[false]
+12-27 16:37:27.672  4750  4856 W BugleRcsEngine: [56] brcu.d: [SR]: Single Registration is disabled. Skipping Single Registration capability check for subId: 1, OS.isAtLeastS:[true], enableSingleRegistrationProvisioning:[false]
+12-27 16:37:27.672  4750  5504 I BugleRcsEngine: [119] zzm.run: Skipping provisioning scheduling since RCS is disabled
+12-27 16:37:27.674  4750  4853 I BugleRcsProvisioning: RcsProvisioningTrigger: onRcsAvailabilityUpdate : availability is updated to Carrier RCS is not set up, lastAvailability is RCS is disabled for this carrier by Google, simId hash = -8399409572564111358, simId = redacted-pii:sim_id[chars:20,last3:897], isPev3Enabled = true
+12-27 16:37:27.678  4750  4853 I BugleRcsProvisioning: RcsProvisioningTrigger: onRcsAvailabilityUpdate : isPreviousDisabled = true, isCurrentDisabled = false, config[simId:redacted-pii:sim_id[chars:20,last3:897]] = [Type: 0, Version: 0, Validity: 0, Last updated: 0, Remaining validity: 0, Reconfiguration requested: false, Messaging technology: SIMPLE_IM, rcsVolteSingleRegistration: false], hasToken: false, isValidAndUpdated: false
+12-27 16:37:27.678  4750  4853 W BugleRcsEngine: [52] brcu.d: [SR]: Single Registration is disabled. Skipping Single Registration capability check for subId: 1, OS.isAtLeastS:[true], enableSingleRegistrationProvisioning:[false]
+12-27 16:37:27.678  4750  5457 W BugleRcsEngine: [113] brcu.d: [SR]: Single Registration is disabled. Skipping Single Registration capability check for subId: 1, OS.isAtLeastS:[true], enableSingleRegistrationProvisioning:[false]
+12-27 16:37:27.731  2769  2769 I PhenotypeBackgroundRecv: Skipping com.google.android.dialer.directboot#com.google.android.dialer which doesn't use ProcessStable flags.
+12-27 16:37:27.850   548  2532 D ActivityManager: sync unfroze 3346 com.google.android.gms.unstable for 6
+12-27 16:37:28.053   548   623 D ActivityManager: sync unfroze 3975 com.google.android.rkpdapp for 6
+12-27 16:37:28.066   548   578 D ActivityManager: sync unfroze 4799 com.google.android.marvin.talkback for 3
+12-27 16:37:28.083  2769  3238 I PhenotypeBackgroundRecv: Successfully updated snapshot for com.google.android.gms.clearcut_client#com.google.android.dialer
+12-27 16:37:28.090  2769  3239 I PhenotypeBackgroundRecv: Successfully updated snapshot for com.google.android.libraries.notifications.platform#com.google.android.dialer
+12-27 16:37:28.249   548   578 D ActivityManager: sync unfroze 4264 com.google.android.projection.gearhead:shared for 3
+12-27 16:37:28.255  2769  3239 I PhenotypeBackgroundRecv: Successfully updated snapshot for com.google.android.libraries.consentverifier#com.google.android.dialer
+12-27 16:37:28.268   548   578 D ActivityManager: sync unfroze 1933 com.google.android.youtube for 3
+12-27 16:37:28.273   548   623 D ActivityManager: sync unfroze 2853 com.android.chrome for 4
+12-27 16:37:28.384  4750  4750 W BugleRcsEngine: [2] brcu.d: [SR]: Single Registration is disabled. Skipping Single Registration capability check for subId: 1, OS.isAtLeastS:[true], enableSingleRegistrationProvisioning:[false]
+12-27 16:37:28.434  5944  6047 I GmsSyncPolicyEngine: Periodic sync 1 disabled by policy, cancelled.
+12-27 16:37:28.435  5944  6683 V Backup  : [G1ModuleInitIntentOperation] Running restore operation is disabled by flag
+12-27 16:37:28.439  5944  6047 I GmsSyncPolicyEngine: Periodic sync 2 disabled by policy, cancelled.
+12-27 16:37:28.440  5944  6047 I GmsSyncPolicyEngine: Periodic sync 3 disabled by policy, cancelled.
