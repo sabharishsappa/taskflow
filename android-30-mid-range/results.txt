@@ -1,0 +1,101 @@
+Android API 30, screen 1080x2220
+PASS  Installs
+PASS  Home button opens Sable once it is the default  [com.sappa.sable/.MainActivity]
+PASS  The first start asks for the apps
+PASS  The phone app is always included
+PASS  The phone shows the chosen apps  [16:08, Sunday, December 27, Phone, 1, Messages, 2, Chrome, 3, Calendar, 4, Open, Inbox, Menu, OK, 1, 2, ABC, 3, DEF, 4, GHI, 5, JKL, 6, MNO, 7, PQRS, 8, TUV, 9, WXYZ, *, 0, +, #]
+PASS  Other apps don't show
+PASS  No swipe leads to the other apps
+PASS  Down and OK open the second app  [com.google.android.apps.messaging/.ui.ConversationListActivity]
+PASS  Holding 1 opens the phone app  [com.android.dialer/.main.impl.MainActivity]
+PASS  Typed numbers show
+PASS  Delete takes the last digit away
+PASS  The green key opens the phone app with the number  [com.android.dialer/.main.impl.MainActivity]
+PASS  The number is gone after coming back
+PASS  Number keys spell an app name
+PASS  OK opens the app that was spelled  [com.google.android.deskclock/com.android.deskclock.DeskClock]
+PASS  The menu opens
+PASS  Back leaves the menu
+PASS  The red key rests the screen  [(0, 0, 0)]
+PASS  A tap wakes the phone
+PASS  The inbox asks for access first
+PASS  Turn on opens Android's page for it  [com.android.settings/.Settings$NotificationAccessDetailsActivity]
+PASS  Notifications of other apps stay out
+PASS  A notification of a chosen app is counted
+PASS  The inbox shows it
+PASS  Clear removes it
+PASS  OK opens the notification  [com.sappa.sable.testfixture/.Fixture]
+PASS  An opened notification is gone
+PASS  An uninstalled app leaves the phone
+PASS  The chosen apps are kept
+PASS  Changing the apps asks for the PIN  [com.android.settings/.password.ConfirmDeviceCredentialActivity]
+PASS  The right PIN opens the settings
+PASS  Cancelling the PIN keeps the settings closed
+PASS  Welcome is shown once
+PASS  First run picks some home apps  [16:12, Sun, Dec 27, Messages, Chrome, Calendar, Photos, Maps]
+PASS  Swipe up opens the app drawer
+PASS  The drawer lists apps
+PASS  The drawer opens without the keyboard
+PASS  Back closes the drawer
+PASS  Back does nothing on the home screen
+PASS  Swipe down opens search
+PASS  Search opens with the keyboard
+PASS  Search finds an app by part of its name in any case
+PASS  Search says when nothing matches
+PASS  Clear empties the search
+PASS  Enter opens the best match  [com.android.settings/.Settings]
+PASS  Home returns from an app to a clean home screen
+PASS  The keyboard doesn't come back with the home screen
+PASS  Search starts empty the next time
+PASS  Home button closes the drawer
+PASS  Closing the drawer closes the keyboard
+PASS  Holding an app opens its menu
+PASS  System apps don't offer uninstall
+PASS  Pin to Home adds the app
+PASS  Rename shows the new name on home
+PASS  A renamed app is still found by its old name
+PASS  Hide removes the app from home
+PASS  Hide offers undo
+PASS  Undo brings the app back to home
+PASS  A hidden app isn't found in search
+PASS  The hidden apps page lists it
+PASS  Restore takes it off the hidden list
+PASS  A restored app is found again
+PASS  A newly installed app appears
+PASS  Installed apps offer uninstall
+PASS  Uninstall opens Android's own dialog  [com.google.android.packageinstaller/com.android.packageinstaller.UninstallerActivity]
+PASS  The new app can be pinned
+PASS  Updating an app keeps it on home
+PASS  A disabled app disappears
+PASS  An enabled app returns to its place
+PASS  An uninstalled app disappears
+PASS  Holding empty space opens settings  [com.sappa.sable/.SettingsActivity]
+PASS  Home leaves settings
+PASS  Double tap rests the screen
+PASS  A tap wakes it
+PASS  Tapping the clock opens the clock app  [com.google.android.deskclock/com.android.deskclock.DeskClock]
+PASS  A reassigned swipe opens notifications  [mCurrentFocus=Window{a69477 u0 NotificationShade}]
+PASS  Dragging reorders the home apps  [['Chrome', 'Calendar', 'Photos', 'Maps'] -> ['Calendar', 'Messages', 'Photos', 'Maps']]
+PASS  Home shows the new order  [Chrome, Calendar, Messages, Photos, Maps]
+PASS  The default background is pure black  [(0, 0, 0)]
+PASS  The light theme applies to home  [(250, 250, 249)]
+PASS  Theme, names and order survive a restart  [(250, 250, 249)]
+PASS  Recent apps appear when turned on
+PASS  A custom accent is stored
+PASS  The only match opens by itself when turned on  [com.android.settings/.Settings]
+PASS  The drawer opens with animations off
+INFO  Memory before long use: 114 MB PSS, 2 activities, 2 windows
+INFO  Collected garbage: yes
+INFO  Collected garbage: yes
+INFO  Memory after long use: 36 MB PSS, 1 activities, 1 windows
+PASS  No screens are leaked  [1 activities]
+PASS  The process survived
+INFO  Cold start in ms, just installed: [437, 437, 391, 408, 422]
+INFO  Cold start in ms, after Android has optimised it: [339, 314, 386, 386, 411]
+PASS  Work apps are listed and marked  [Contacts, Contacts, work, Contacts]
+INFO  Apps Android reports for the work profile: 14
+PASS  Work apps go when the profile is removed
+FAIL  A backup file brings the settings back  [(250, 250, 249)]
+  (nothing to tap called 'Keypad phone')
+FAIL  The keypad phone comes back with its apps
+PASS  No crashes or freezes
