@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
@@ -58,7 +59,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.sappa.sable.Notice
 import com.sappa.sable.PhoneApp
@@ -225,7 +225,9 @@ private fun rememberBattery(): Int {
             }
         }
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        // Only Android can send this. ContextCompat would guard it on older versions with a permission that
+        // the stored last value doesn't pass, and the level would stay unknown until it next changes.
+        context.registerReceiver(receiver, filter)
         onStopOrDispose { context.unregisterReceiver(receiver) }
     }
     return level
@@ -244,19 +246,30 @@ private fun Home(content: LcdContent, onRow: (Int) -> Unit) {
     val date = remember(locale) {
         DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale)
     }
+    val shortDate = remember(locale) {
+        DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEdMMM"), locale)
+    }
     val description = stringResource(R.string.clock_description, spoken.format(time))
     BoxWithConstraints {
         // On a small phone the apps matter more than a large clock.
-        val roomy = maxHeight >= 290.dp
+        val height = maxHeight
+        val now = clockText(time, content.clockFormat)
         Column(Modifier.fillMaxSize()) {
-            Ink(
-                text = clockText(time, content.clockFormat),
-                style = if (roomy) Pixel.clock else Pixel.clockSmall,
-                align = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = description },
-            )
-            Ink(date.format(time), Pixel.note, Modifier.fillMaxWidth(), align = TextAlign.Center)
-            Spacer(Modifier.height(if (roomy) 14.dp else 6.dp))
+            if (height < 220.dp) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Ink(now, Pixel.large, Modifier.weight(1f).semantics { contentDescription = description })
+                    Ink(shortDate.format(time), Pixel.note)
+                }
+            } else {
+                Ink(
+                    text = now,
+                    style = if (height >= 290.dp) Pixel.clock else Pixel.clockSmall,
+                    align = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = description },
+                )
+                Ink(date.format(time), Pixel.note, Modifier.fillMaxWidth(), align = TextAlign.Center)
+            }
+            Spacer(Modifier.height(6.dp))
             Rows(
                 count = content.apps.size,
                 selected = content.state.row(content.contents),
@@ -394,7 +407,24 @@ private fun Rows(
                 list.dispatchRawDelta((shown.offset + shown.size - view.viewportEndOffset).toFloat())
         }
     }
-    LazyColumn(Modifier.fillMaxSize().semantics { testTag = tag }, state = list) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .wholeRows()
+            .semantics { testTag = tag }
+            .drawWithContent {
+                drawContent()
+                // A bar at the side says that there is more than what is shown.
+                val shown = list.layoutInfo.visibleItemsInfo
+                if (shown.isNotEmpty() && shown.size < count) {
+                    val row = size.height / count
+                    val width = 3.dp.toPx()
+                    drawRect(KeypadColors.Ink, Offset(size.width - width, shown.first().index * row), Size(width, shown.size * row))
+                }
+            }
+            .padding(end = if (list.canScrollForward || list.canScrollBackward) 6.dp else 0.dp),
+        state = list,
+    ) {
         itemsIndexed(List(count) { it }, key = { index, _ -> key(index) }) { index, _ ->
             val isSelected = index == selected
             Row(
@@ -403,7 +433,7 @@ private fun Rows(
                     .pressable { onRow(index) }
                     .semantics { this.selected = isSelected }
                     .background(if (isSelected) KeypadColors.Ink else Color.Transparent)
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = RowHeight)
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -412,6 +442,16 @@ private fun Rows(
             }
         }
     }
+}
+
+private val RowHeight = 44.dp
+
+/** Ends the list after a whole row, so that none is cut through the middle. Any rest is left empty below. */
+private fun Modifier.wholeRows() = layout { measurable, constraints ->
+    val row = RowHeight.roundToPx()
+    val height = if (constraints.maxHeight >= row) constraints.maxHeight / row * row else constraints.maxHeight
+    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = height))
+    layout(placeable.width, constraints.maxHeight) { placeable.place(0, 0) }
 }
 
 @Composable

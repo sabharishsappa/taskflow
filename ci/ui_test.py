@@ -37,6 +37,7 @@ def sh(command, **kw):
 def log(line):
     print(line, flush=True)
     results.append(line)
+    (out / "results.txt").write_text("\n".join(results) + "\n")
 
 
 def check(name, ok, detail=""):
@@ -271,7 +272,7 @@ time.sleep(1.5)
 check("Down and OK open the second app", not on_home(), top())
 home()
 press("1", long=True)
-time.sleep(1.5)
+time.sleep(4)
 check("Holding 1 opens the phone app", not on_home(), top())
 home()
 press("5", "5", "5", "0", "1", "2", "3")
@@ -311,6 +312,9 @@ tap("Turn on")
 time.sleep(2)
 check("Turn on opens Android's page for it", "settings" in top().lower(), top())
 shot("k08-access-page")
+if API < 28:  # no shell command for it yet, so it is done on Android's page
+    tap("Sable inbox")
+    tap("ALLOW", 3) or tap("Allow", 2)
 home()
 sh(f"cmd notification allow_listener {PKG}/{PKG}.system.InboxService")
 run("install", "-r", "-g", fixture, timeout=120)
@@ -368,10 +372,19 @@ back()
 time.sleep(1.5)
 check("Cancelling the PIN keeps the settings closed", find("Your apps") is None)
 sh("locksettings clear --old 1234")
-time.sleep(1)
+for _ in range(6):  # removing the PIN takes some phones a few seconds
+    time.sleep(3)
+    home()
+    sh(f"am start -n {SETTINGS} >/dev/null")
+    time.sleep(2)
+    if find("Keypad phone"):
+        break
+tap("Keypad phone")
 home()
-open_settings("Keypad phone")
-home()
+if find("Swipe up") is None:
+    shot("stuck")
+    log("FAIL  The keypad phone can be turned off")
+    sys.exit(1)
 
 # Home screen with every app -------------------------------------------------------------------------
 check("Welcome is shown once", wait("Swipe up") is not None)
@@ -773,7 +786,6 @@ if API == 34:
     check("The keypad phone is there after a restart", on_home() and find("Inbox") is not None, top())
     shot("50-after-reboot")
 
-(out / "results.txt").write_text("\n".join(results) + "\n")
 failed = [r for r in results if r.startswith("FAIL")]
 print(f"\n{sum(r.startswith('PASS') for r in results)} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

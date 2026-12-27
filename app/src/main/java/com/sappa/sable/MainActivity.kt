@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
     private val homePresses = Channel<Boolean>(Channel.CONFLATED)
     private val homeEvents = homePresses.receiveAsFlow()
     private var isShowing = false
+    private var wantsStatusBar = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         drawBehindSystemBars()
@@ -48,7 +49,10 @@ class MainActivity : ComponentActivity() {
                 }
                 // The keypad phone's own screen already has the time and the battery.
                 val statusBar = current.showStatusBar && !current.keypad
-                LaunchedEffect(statusBar) { showStatusBar(statusBar) }
+                LaunchedEffect(statusBar) {
+                    wantsStatusBar = statusBar
+                    showStatusBar(statusBar)
+                }
                 if (current.keypad) {
                     SableTheme(current.forKeypad()) {
                         WindowBackdrop(this@MainActivity, showWallpaper = false)
@@ -73,6 +77,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         window.decorView.post { isShowing = true }
+    }
+
+    // Older Android versions bring the status bar back after a visit to another app.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !wantsStatusBar) showStatusBar(false)
     }
 
     override fun onStop() {

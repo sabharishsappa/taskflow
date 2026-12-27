@@ -66,6 +66,7 @@ fun KeypadScreen(
     val notices by viewModel.notices.collectAsStateWithLifecycle()
 
     var state by remember { mutableStateOf(KeypadState()) }
+    var isSetUp by remember { mutableStateOf(false) }
     var resting by remember { mutableStateOf(false) }
     var isDefault by remember { mutableStateOf(true) }
     var inboxAllowed by remember { mutableStateOf(true) }
@@ -91,9 +92,14 @@ fun KeypadScreen(
         }
     }
 
-    if (catalog.isLoaded && catalog.phone.isEmpty()) {
+    // Once the apps are there, losing all of them later leads to the setup again.
+    LaunchedEffect(catalog.phone.isEmpty()) { if (catalog.phone.isNotEmpty()) isSetUp = false }
+
+    if (catalog.isLoaded && catalog.phone.isEmpty() && !isSetUp) {
         SetupScreen(viewModel, settings, catalog, onDone = {
             viewModel.choosePhoneApps(it)
+            // Shows the phone at once. Its apps follow as soon as they are stored.
+            isSetUp = true
             if (!DefaultHome.isDefault(activity)) DefaultHome.request(activity, askForDefault)
         })
         return
@@ -151,6 +157,7 @@ fun KeypadScreen(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
+        val tall = maxHeight >= 640.dp
         if (maxWidth > maxHeight) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Lcd(content, ::press, ::tap, Modifier.weight(1f).fillMaxHeight())
@@ -159,7 +166,8 @@ fun KeypadScreen(
         } else {
             Column(Modifier.widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Lcd(content, ::press, ::tap, Modifier.weight(1f).fillMaxWidth())
-                Keys(::press, Modifier.weight(0.92f).fillMaxWidth())
+                // On a short phone the screen gets more of the room.
+                Keys(::press, Modifier.weight(if (tall) 0.92f else 0.78f).fillMaxWidth())
             }
         }
     }
