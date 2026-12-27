@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
@@ -93,7 +94,7 @@ fun AppDrawer(
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
-    val hideKeyboard = rememberHideKeyboard()
+    val hideKeyboard = rememberHideKeyboard(state)
     val searchFocus = remember { FocusRequester() }
     var activeLetter by remember { mutableStateOf<String?>(null) }
 
@@ -123,7 +124,7 @@ fun AppDrawer(
             query = query,
             onQuery = actions::search,
             onGo = { content.firstMatch?.takeIf { query.isNotBlank() }?.let(actions::open) },
-            modifier = Modifier.focusRequester(searchFocus),
+            modifier = Modifier.focusRequester(searchFocus).focusProperties { canFocus = state.canFocusSearch },
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val hasIndex = settings.showIndex && query.isBlank() && content.index.size > 1 && !isKeyboardVisible()
@@ -176,14 +177,14 @@ fun AppDrawer(
  * open, so this also has to happen before leaving for an app, or the keyboard returns with the home screen.
  */
 @Composable
-fun rememberHideKeyboard(): () -> Unit {
+fun rememberHideKeyboard(drawer: DrawerState): () -> Unit {
     val focus = LocalFocusManager.current
     val view = LocalView.current
     val window = LocalActivity.current?.window
-    return remember(focus, view, window) {
+    return remember(drawer, focus, view, window) {
         {
             if (window != null) WindowCompat.getInsetsController(window, view).hide(WindowInsetsCompat.Type.ime())
-            focus.clearFocus(force = true)
+            drawer.letGoOfSearch { focus.clearFocus(force = true) }
         }
     }
 }

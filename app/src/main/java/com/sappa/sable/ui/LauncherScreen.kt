@@ -91,7 +91,7 @@ fun LauncherScreen(
     val scope = rememberCoroutineScope()
     val drawer = remember { DrawerState(scope) }
     drawer.motion = Sable.motion
-    val hideKeyboard by rememberUpdatedState(rememberHideKeyboard())
+    val hideKeyboard by rememberUpdatedState(rememberHideKeyboard(drawer))
 
     var menuFor by remember { mutableStateOf<AppEntry?>(null) }
     var renaming by remember { mutableStateOf<AppEntry?>(null) }
@@ -148,11 +148,7 @@ fun LauncherScreen(
     }
 
     BackHandler {
-        when {
-            drawer.isOpen && viewModel.query.isNotEmpty() -> viewModel.search("")
-            drawer.isOpen -> drawer.close()
-            else -> perform(settings.backAction)
-        }
+        if (drawer.isOpen) drawer.close() else perform(settings.backAction)
     }
 
     // endregion

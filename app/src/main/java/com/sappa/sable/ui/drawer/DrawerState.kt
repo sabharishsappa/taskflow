@@ -38,6 +38,21 @@ class DrawerState(private val scope: CoroutineScope) {
     var wantsKeyboard by mutableStateOf(false)
         private set
 
+    private var isLettingGo by mutableStateOf(false)
+
+    /**
+     * Whether the search field may take the focus. Before Android 9, a window hands the focus straight to
+     * the first text field it can find, which would bring the keyboard up behind the home screen.
+     */
+    val canFocusSearch: Boolean get() = isOpen && !isLettingGo
+
+    /** Runs [clearFocus] without letting the search field take the focus back. */
+    fun letGoOfSearch(clearFocus: () -> Unit) {
+        isLettingGo = true
+        clearFocus()
+        isLettingGo = false
+    }
+
     fun beginDrag(direction: Int) {
         settling?.cancel()
         this.direction = direction

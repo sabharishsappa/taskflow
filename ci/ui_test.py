@@ -360,13 +360,13 @@ check("An uninstalled app disappears", find("Zebra Fixture") is None)
 
 # Gestures ------------------------------------------------------------------------------------------
 home()
-hold(int(W * 0.85), int(H * 0.45))
+hold(int(W * 0.85), int(H * 0.33))
 check("Holding empty space opens settings", wait("Home screen") is not None and "Settings" in top(), top())
 shot("11-settings")
 home()
 check("Home leaves settings", on_home())
 
-sh(f"input tap {int(W * 0.85)} {int(H * 0.45)}; input tap {int(W * 0.85)} {int(H * 0.45)}")
+sh(f"input tap {int(W * 0.85)} {int(H * 0.33)}; input tap {int(W * 0.85)} {int(H * 0.33)}")
 time.sleep(0.4)
 rested = find("Tap to wake") is not None
 time.sleep(2.5)
@@ -551,6 +551,8 @@ sh("settings put system font_scale 1.0")
 time.sleep(1.5)
 
 if API >= 30:
+    open_settings("Behaviour")
+    scroll_to("Open the only match") and tap("Open the only match")  # off again, two matches are expected
     made = re.search(r"id (\d+)", sh("pm create-user --profileOf 0 --managed Work"))
     if made:
         user = made.group(1)
@@ -561,14 +563,17 @@ if API >= 30:
         type_text("contacts")
         time.sleep(1)
         shot("42-work-profile")
-        listed = [n for n in nodes() if "Contacts" in n.text]
-        check("Work apps are listed and marked", find("work") is not None and len(listed) >= 2, f"{len(listed)} listed")
+        listed = [n.desc or n.text for n in nodes() if "Contacts" in n.text or "Contacts" in n.desc]
+        check("Work apps are listed and marked", "Contacts, work" in listed, ", ".join(listed))
+        log("INFO  Apps Android reports for the work profile: "
+            + str(sh(f"cmd package query-activities --user {user} --brief -a android.intent.action.MAIN "
+                     "-c android.intent.category.LAUNCHER").count("/")))
         home()
         sh(f"pm remove-user {user}")
         time.sleep(4)
         swipe_down()
         type_text("contacts")
-        check("Work apps go when the profile is removed", find("work") is None)
+        check("Work apps go when the profile is removed", find("Contacts, work") is None and find("Contacts") is not None)
         home()
 
     open_settings("Backup", "Save to a file")
@@ -582,8 +587,9 @@ if API >= 30:
     open_settings("Backup", "Restore from a file")
     time.sleep(2.5)
     shot("44-backup-restore")
-    tap("sable-backup.json", 8, exact=False)
-    time.sleep(2.5)
+    tap("sable-backup.json", 8)  # exactly, since the preview button is named after the file too
+    shot("45-backup-restored")
+    time.sleep(2)
     home()
     check("A backup file brings the settings back", changed and pixel(0.95, 0.5) == (0, 0, 0), str(pixel(0.95, 0.5)))
 
