@@ -1,5 +1,6 @@
 package com.sappa.sable.ui.drawer
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -42,6 +43,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -52,6 +54,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.sappa.sable.DrawerContent
 import com.sappa.sable.DrawerRow
 import com.sappa.sable.R
@@ -89,7 +93,7 @@ fun AppDrawer(
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
-    val focus = LocalFocusManager.current
+    val hideKeyboard = rememberHideKeyboard()
     val searchFocus = remember { FocusRequester() }
     var activeLetter by remember { mutableStateOf<String?>(null) }
 
@@ -98,9 +102,7 @@ fun AppDrawer(
             searchFocus.requestFocus()
             keyboard?.show()
         } else if (!state.isOpen) {
-            // Also lets go of the text field, so the keyboard can't come back by itself.
-            focus.clearFocus(force = true)
-            keyboard?.hide()
+            hideKeyboard()
         }
     }
     // Search always starts empty and from the top, but only once the drawer is out of sight.
@@ -165,6 +167,23 @@ fun AppDrawer(
                 )
             }
             ActiveLetter(activeLetter, Modifier.align(Alignment.CenterEnd).padding(end = 72.dp))
+        }
+    }
+}
+
+/**
+ * Lets go of the text field and closes the keyboard. Android remembers whether a window had its keyboard
+ * open, so this also has to happen before leaving for an app, or the keyboard returns with the home screen.
+ */
+@Composable
+fun rememberHideKeyboard(): () -> Unit {
+    val focus = LocalFocusManager.current
+    val view = LocalView.current
+    val window = LocalActivity.current?.window
+    return remember(focus, view, window) {
+        {
+            if (window != null) WindowCompat.getInsetsController(window, view).hide(WindowInsetsCompat.Type.ime())
+            focus.clearFocus(force = true)
         }
     }
 }

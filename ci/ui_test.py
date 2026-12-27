@@ -261,10 +261,13 @@ key("KEYCODE_ENTER", 2.5)
 check("Enter opens the best match", "settings" in top().lower() and PKG not in top(), top())
 home()
 check("Home returns from an app to a clean home screen", on_home() and not drawer_open())
+kb_hidden = not keyboard_shown()
 swipe_down()
+check("The keyboard doesn't come back with the home screen", kb_hidden)
 check("Search starts empty the next time", not any(t.lower() == "sett" for t in texts()))
 home()
 check("Home button closes the drawer", not drawer_open())
+check("Closing the drawer closes the keyboard", not keyboard_shown())
 
 # App menu ------------------------------------------------------------------------------------------
 swipe_down()
@@ -500,26 +503,105 @@ for _ in range(12):
     sh(f"am start -n {SETTINGS} >/dev/null; sleep 0.4; input keyevent KEYCODE_BACK; input keyevent KEYCODE_HOME")
 time.sleep(1)
 pid = sh(f"pidof {PKG}").strip()
-sh(f"kill -10 {pid}")  # Asks the runtime for a garbage collection. Only works on a rooted image.
-time.sleep(3)
+# Closed screens stay in memory until the next garbage collection, so ask for one before counting.
+# The signal needs root, which these emulator images allow.
+run("root")
+run("wait-for-device")
+time.sleep(2)
+for _ in range(2):
+    log(f"INFO  Collected garbage: {sh(f'kill -10 {pid} && echo yes').strip() or 'no'}")
+    time.sleep(3)
 left = memory("Memory after long use")
 check("No screens are leaked", 0 <= left <= 2, f"{left} activities")
 check("The process survived", bool(pid))
 
-starts = []
-for _ in range(5):
-    sh(f"am force-stop {PKG}")
-    time.sleep(1.5)
-    took = re.search(r"TotalTime: (\d+)", sh(f"am start -W -a android.intent.action.MAIN -c android.intent.category.HOME"))
-    if took:
-        starts.append(int(took.group(1)))
-    time.sleep(1.5)
-log(f"INFO  Cold start in ms: {starts}")
+
+
+def cold_starts():
+    """Time from process start to the first frame, as Android logs it."""
+    times = []
+    for _ in range(5):
+        run("logcat", "-c")
+        sh(f"am force-stop {PKG}")
+        time.sleep(1)
+        home()
+        time.sleep(1.5)
+        hit = re.search(r"Displayed " + re.escape(MAIN) + r".*?\+(?:(\d+)s)?(\d+)ms", run("logcat", "-d", "-b", "all"))
+        if hit:
+            times.append(int(hit.group(1) or 0) * 1000 + int(hit.group(2)))
+    return times
+
 
 found = crashes()
+log(f"INFO  Cold start in ms, just installed: {cold_starts()}")
+found += crashes()
+# What Android does by itself overnight, using the profile that ships with the app.
+sh(f"cmd package compile -m speed-profile -f {PKG}", timeout=180)
+log(f"INFO  Cold start in ms, after Android has optimised it: {cold_starts()}")
+found += crashes()
+
+# Larger text, work profile and backup ----------------------------------------------------------------
+sh("settings put system font_scale 1.5")
+time.sleep(2)
+home()
+shot("40-home-large-text")
+open_settings("App drawer")
+shot("41-settings-large-text")
+sh("settings put system font_scale 1.0")
+time.sleep(1.5)
+
+if API >= 30:
+    made = re.search(r"id (\d+)", sh("pm create-user --profileOf 0 --managed Work"))
+    if made:
+        user = made.group(1)
+        sh(f"am start-user -w {user}")
+        time.sleep(6)
+        home()
+        swipe_down()
+        type_text("contacts")
+        time.sleep(1)
+        shot("42-work-profile")
+        listed = [n for n in nodes() if "Contacts" in n.text]
+        check("Work apps are listed and marked", find("work") is not None and len(listed) >= 2, f"{len(listed)} listed")
+        home()
+        sh(f"pm remove-user {user}")
+        time.sleep(4)
+        swipe_down()
+        type_text("contacts")
+        check("Work apps go when the profile is removed", find("work") is None)
+        home()
+
+    open_settings("Backup", "Save to a file")
+    time.sleep(2.5)
+    shot("43-backup-save")
+    tap("SAVE", 5) or tap("Save", 3)
+    time.sleep(2)
+    open_settings("Appearance", "Light")
+    home()
+    changed = min(pixel(0.95, 0.5)) > 240
+    open_settings("Backup", "Restore from a file")
+    time.sleep(2.5)
+    shot("44-backup-restore")
+    tap("sable-backup.json", 8, exact=False)
+    time.sleep(2.5)
+    home()
+    check("A backup file brings the settings back", changed and pixel(0.95, 0.5) == (0, 0, 0), str(pixel(0.95, 0.5)))
+
+found += crashes()
 check("No crashes or freezes", not found, "; ".join(found[:3]))
 if found:
     (out / "logcat.txt").write_text(run("logcat", "-d", "-t", "4000", "*:W"))
+
+if API == 34:
+    run("reboot")
+    run("wait-for-device", timeout=180)
+    for _ in range(90):
+        if sh("getprop sys.boot_completed", timeout=10).strip() == "1":
+            break
+        time.sleep(2)
+    time.sleep(20)
+    check("Sable is the home screen after a restart of the phone", on_home() and find("Swipe up") is None, top())
+    shot("50-after-reboot")
 
 (out / "results.txt").write_text("\n".join(results) + "\n")
 failed = [r for r in results if r.startswith("FAIL")]

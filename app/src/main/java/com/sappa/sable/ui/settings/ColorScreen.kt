@@ -3,11 +3,10 @@ package com.sappa.sable.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sappa.sable.R
 import com.sappa.sable.model.LauncherSettings
@@ -78,11 +78,10 @@ fun ColorScreen(slot: ColorSlot, settings: LauncherSettings, update: Update, onB
             ColorSlot.BACKGROUND -> BackgroundPresets
             ColorSlot.TEXT -> TextPresets
         }
-        FlowRow(
-            Modifier.padding(horizontal = PageMargin - 6.dp, vertical = 8.dp).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            presets.forEach { preset -> Swatch(preset, isSelected = preset == current) { pick(preset) } }
+        Row(Modifier.fillMaxWidth().padding(horizontal = PageMargin - 6.dp, vertical = 8.dp).selectableGroup()) {
+            presets.forEach { preset ->
+                Swatch(preset, isSelected = preset == current, Modifier.weight(1f)) { pick(preset) }
+            }
         }
         HexRow(current, onColor = ::pick)
         SliderRow(stringResource(R.string.hue), hsv[0], 0f..359f, 1f, { "${it.roundToInt()}°" }) { slide(0, it) }
@@ -102,11 +101,11 @@ fun ColorScreen(slot: ColorSlot, settings: LauncherSettings, update: Update, onB
 }
 
 @Composable
-private fun Swatch(color: Int, isSelected: Boolean, onClick: () -> Unit) {
+private fun Swatch(color: Int, isSelected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val name = hex(color)
     Box(
-        Modifier
-            .size(48.dp)
+        modifier
+            .height(48.dp)
             .selectable(
                 selected = isSelected,
                 interactionSource = remember { MutableInteractionSource() },
@@ -117,9 +116,9 @@ private fun Swatch(color: Int, isSelected: Boolean, onClick: () -> Unit) {
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
-        if (isSelected) Box(Modifier.size(44.dp).border(1.5.dp, Sable.colors.text, CircleShape))
+        if (isSelected) Box(Modifier.size(38.dp).border(1.5.dp, Sable.colors.text, CircleShape))
         Box(
-            Modifier.size(34.dp).clip(CircleShape).background(Color(color))
+            Modifier.size(30.dp).clip(CircleShape).background(Color(color))
                 .border(1.dp, Sable.colors.secondary.copy(alpha = 0.5f), CircleShape),
         )
     }
@@ -146,7 +145,7 @@ private fun HexRow(color: Int, onColor: (Int) -> Unit) {
             },
             modifier = Modifier.width(112.dp).semantics { contentDescription = label },
             singleLine = true,
-            textStyle = Sable.type.body.copy(color = Sable.colors.text, fontFeatureSettings = "tnum"),
+            textStyle = Sable.type.body.copy(color = Sable.colors.text, textAlign = TextAlign.End),
             cursorBrush = SolidColor(Sable.colors.accent),
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Characters,

@@ -14,7 +14,11 @@ import androidx.compose.foundation.layout.mandatorySystemGestures
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -64,6 +68,7 @@ import com.sappa.sable.ui.common.LocalIconLoader
 import com.sappa.sable.ui.drawer.AppDrawer
 import com.sappa.sable.ui.drawer.DrawerActions
 import com.sappa.sable.ui.drawer.DrawerState
+import com.sappa.sable.ui.drawer.rememberHideKeyboard
 import com.sappa.sable.ui.home.HomeActions
 import com.sappa.sable.ui.home.HomeScreen
 import com.sappa.sable.ui.home.RestScreen
@@ -86,6 +91,7 @@ fun LauncherScreen(
     val scope = rememberCoroutineScope()
     val drawer = remember { DrawerState(scope) }
     drawer.motion = Sable.motion
+    val hideKeyboard by rememberUpdatedState(rememberHideKeyboard())
 
     var menuFor by remember { mutableStateOf<AppEntry?>(null) }
     var renaming by remember { mutableStateOf<AppEntry?>(null) }
@@ -121,7 +127,12 @@ fun LauncherScreen(
         }
     }
     LaunchedEffect(viewModel) {
-        viewModel.onlyMatch.collect { if (drawer.isOpen) viewModel.open(it.key) }
+        viewModel.onlyMatch.collect {
+            if (drawer.isOpen) {
+                hideKeyboard()
+                viewModel.open(it.key)
+            }
+        }
     }
     // Leaving for another app or locking the phone always comes back to a clean home screen.
     LifecycleStartEffect(drawer) {
@@ -157,9 +168,18 @@ fun LauncherScreen(
     val drawerActions = remember(viewModel) {
         object : DrawerActions {
             override fun search(text: String) = viewModel.search(text)
-            override fun open(app: AppEntry) = viewModel.open(app.key)
+
+            override fun open(app: AppEntry) {
+                hideKeyboard()
+                viewModel.open(app.key)
+            }
+
             override fun manage(app: AppEntry) { menuFor = app }
-            override fun searchWeb(text: String) = viewModel.searchWeb(text)
+
+            override fun searchWeb(text: String) {
+                hideKeyboard()
+                viewModel.searchWeb(text)
+            }
         }
     }
 
@@ -195,7 +215,8 @@ fun LauncherScreen(
                     .shownWhile { drawer.progress < 1f }
                     .graphicsLayer { alpha = 1f - (drawer.progress * 2f).coerceAtMost(1f) }
                     .launcherGestures(gestures, settings.doubleTap != System.NONE, topGuard, bottomGuard)
-                    .safeDrawingPadding(),
+                    // Not the keyboard: it belongs to the drawer, and must never squeeze the home screen.
+                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
             )
             AppDrawer(
                 state = drawer,
