@@ -1,20 +1,10 @@
 package com.sappa.sable.ui.settings
 
-import android.app.Activity
-import android.app.KeyguardManager
-import android.content.Context
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -39,27 +29,22 @@ fun HiddenAppsScreen(
     go: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val canLock = context.keyguard().isDeviceSecure
-    // Not asked again after adding an app or turning the phone, only on a new visit.
-    var unlocked by rememberSaveable { mutableStateOf(!settings.hiddenLock || !canLock) }
-    val prompt = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) unlocked = true else onBack()
+    val title = stringResource(R.string.settings_hidden)
+    ScreenLock(settings.hiddenLock, title, stringResource(R.string.hidden_unlock), onBack) {
+        HiddenApps(title, viewModel, settings, catalog, go, onBack)
     }
-    val promptTitle = stringResource(R.string.settings_hidden)
-    val promptText = stringResource(R.string.hidden_unlock)
-    if (!unlocked) {
-        LaunchedEffect(Unit) {
-            // Deprecated in favour of BiometricPrompt, which would add a permission for the same result.
-            @Suppress("DEPRECATION")
-            val intent = context.keyguard().createConfirmDeviceCredentialIntent(promptTitle, promptText)
-            if (intent != null) prompt.launch(intent) else unlocked = true
-        }
-        PageFrame(promptTitle, onBack) {}
-        return
-    }
+}
 
-    SettingsPage(promptTitle, onBack) {
+@Composable
+private fun HiddenApps(
+    title: String,
+    viewModel: LauncherViewModel,
+    settings: LauncherSettings,
+    catalog: Catalog,
+    go: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    SettingsPage(title, onBack) {
         if (catalog.hidden.isEmpty()) Note(stringResource(R.string.hidden_empty))
         catalog.hidden.forEach { app ->
             Row(
@@ -81,7 +66,7 @@ fun HiddenAppsScreen(
             }
         }
         NavRow(stringResource(R.string.hidden_add)) { go(Routes.ADD_HIDDEN) }
-        if (canLock) {
+        if (LocalContext.current.hasScreenLock()) {
             SwitchRow(
                 stringResource(R.string.hidden_lock),
                 settings.hiddenLock,
@@ -91,5 +76,3 @@ fun HiddenAppsScreen(
         Note(stringResource(R.string.hidden_note))
     }
 }
-
-private fun Context.keyguard() = getSystemService(KeyguardManager::class.java)

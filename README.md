@@ -36,13 +36,22 @@ An update only installs over an older copy signed with the same key.
 | `gesture` | `GestureHandler` and the touch detection behind it |
 | `system` | `SystemActions` (every call to other apps or to Android), default home app, touch feedback |
 | `theme` | `ThemeManager`, colours, type, motion |
-| `ui` | Home, drawer, app menu, settings |
+| `ui/keypad` | The keypad phone: `KeypadState` (what each key does, plain Kotlin), its screen, keys and pixel icons |
+| `ui` | The home screen with every app, drawer, app menu, settings |
 
 `LauncherViewModel` sits between these and the screens. `MainActivity` is the home screen and
 `SettingsActivity` the settings, so leaving the settings frees their memory. `testfixture` is a tiny app
 that the emulator test installs and removes.
 
 ## Decisions worth knowing
+
+- **Two home screens.** The keypad phone is the default and shows up to nine chosen apps. Turning it off in
+  the settings gives the home screen with every app. While the phone is on, the settings ask for the
+  phone's own screen lock, because they are the way to the other apps.
+- **What it can't block.** Other apps can still open from a notification, the recent apps screen or a link.
+  Stopping that needs an accessibility service or a managed device.
+- **Inbox.** `InboxService` gets notifications only after the user allows it. They stay in memory, and only
+  those of chosen apps are shown. Android's own notification panel can't be replaced by an app.
 
 - **App list.** `LauncherApps` callbacks replace package broadcasts. They cover installs, updates,
   removals, disabled apps and work profiles, with no exported receiver. A `<queries>` entry for launchable

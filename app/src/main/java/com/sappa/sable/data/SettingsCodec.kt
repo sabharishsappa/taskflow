@@ -73,6 +73,8 @@ internal object SettingsCodec {
     )
 
     private val fields: List<Field<*>> = listOf(
+        bool("keypad", { copy(keypad = it) }, { keypad }),
+
         enum<ThemeMode>("theme", { copy(theme = it) }, { theme }),
         int("accent", { copy(accent = it) }, { accent }),
         int("background", { copy(background = it) }, { background }),
@@ -148,16 +150,19 @@ internal object LibraryCodec {
     val HIDDEN = stringPreferencesKey("hidden")
     val NAMES = stringPreferencesKey("names")
     val ORDER = stringPreferencesKey("order")
+    val PHONE = stringPreferencesKey("phone_apps")
     val SEEDED = booleanPreferencesKey("seeded")
     val USAGE = stringPreferencesKey("usage")
 
-    val keys: Map<String, Preferences.Key<*>> = listOf(FAVOURITES, HIDDEN, NAMES, ORDER, SEEDED).associateBy { it.name }
+    val keys: Map<String, Preferences.Key<*>> =
+        listOf(FAVOURITES, HIDDEN, NAMES, ORDER, PHONE, SEEDED).associateBy { it.name }
 
     fun read(prefs: Preferences) = Library(
         favourites = decodeKeys(prefs[FAVOURITES]),
         hidden = decodeKeys(prefs[HIDDEN]).toSet(),
         names = decodeNames(prefs[NAMES]),
         order = decodeKeys(prefs[ORDER]),
+        phoneApps = decodeKeys(prefs[PHONE]),
         seeded = prefs[SEEDED] ?: false,
     )
 
@@ -166,6 +171,7 @@ internal object LibraryCodec {
         prefs[HIDDEN] = encodeKeys(library.hidden)
         prefs[NAMES] = library.names.entries.joinToString("\n") { (key, name) -> "$key\t${name.oneLine()}" }
         prefs[ORDER] = encodeKeys(library.order)
+        prefs[PHONE] = encodeKeys(library.phoneApps)
         prefs[SEEDED] = library.seeded
     }
 

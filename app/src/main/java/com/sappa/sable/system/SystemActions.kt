@@ -44,6 +44,10 @@ class SystemActions(private val context: Context) {
         true
     }
 
+    /** Shows [number] in the phone app. The call itself is started there, so no permission is needed. */
+    fun dial(number: String, animate: Boolean) =
+        start(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)), animate)
+
     /** Runs an action that needs nothing from the launcher's own screens. */
     fun run(action: System, animate: Boolean): Boolean = when (action) {
         System.PHONE -> start(Intent(Intent.ACTION_DIAL), animate)

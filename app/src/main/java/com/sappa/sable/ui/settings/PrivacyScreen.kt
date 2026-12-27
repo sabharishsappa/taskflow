@@ -19,11 +19,13 @@ fun PrivacyScreen(onBack: () -> Unit) {
         Fact(R.string.privacy_tracking, R.string.privacy_tracking_note)
         Fact(R.string.privacy_storage, R.string.privacy_storage_note)
         Fact(R.string.privacy_counts, R.string.privacy_counts_note)
+        Fact(R.string.privacy_inbox, R.string.privacy_inbox_note)
         SectionTitle(stringResource(R.string.section_permissions))
         Fact(R.string.permission_panel, R.string.permission_panel_note)
         Fact(R.string.permission_delete, R.string.permission_delete_note)
         SectionTitle(stringResource(R.string.section_licences))
         Fact(R.string.licence_font, R.string.licence_font_note)
+        Fact(R.string.licence_pixel, R.string.licence_pixel_note)
     }
 }
 

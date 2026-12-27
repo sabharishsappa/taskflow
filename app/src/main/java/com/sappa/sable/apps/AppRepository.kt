@@ -75,6 +75,7 @@ class AppRepository(
             visible = visible,
             hidden = hidden,
             favourites = library.favourites.mapNotNull { Catalog.resolve(it, visible) }.distinctBy { it.key },
+            phone = library.phoneApps.mapNotNull { Catalog.resolve(it, entries) }.distinctBy { it.key },
             isLoaded = true,
         )
     }

@@ -9,12 +9,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sappa.sable.theme.SableTheme
 import com.sappa.sable.theme.WindowBackdrop
 import com.sappa.sable.theme.drawBehindSystemBars
 import com.sappa.sable.ui.common.LocalIconLoader
 import com.sappa.sable.ui.settings.Routes
+import com.sappa.sable.ui.settings.ScreenLock
 import com.sappa.sable.ui.settings.SettingsScreen
 
 /** Settings also appear as an app of their own, so they can be reached from any launcher. */
@@ -36,7 +38,15 @@ class SettingsActivity : ComponentActivity() {
                 SableTheme(current) {
                     WindowBackdrop(this@SettingsActivity, showWallpaper = false)
                     CompositionLocalProvider(LocalIconLoader provides viewModel.icons) {
-                        SettingsScreen(viewModel, current, start, request, onExit = ::finish)
+                        // While the keypad phone is on, the way to the other apps leads through here.
+                        ScreenLock(
+                            locked = current.keypad,
+                            title = stringResource(R.string.settings_entry),
+                            reason = stringResource(R.string.settings_unlock),
+                            onCancel = ::finish,
+                        ) {
+                            SettingsScreen(viewModel, current, start, request, onExit = ::finish)
+                        }
                     }
                 }
             }

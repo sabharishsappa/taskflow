@@ -71,5 +71,16 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Runs only if the user turns on notification access. Only Android itself can connect to it. -->
+        <service
+            android:name=".system.InboxService"
+            android:exported="true"
+            android:label="@string/inbox_service"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

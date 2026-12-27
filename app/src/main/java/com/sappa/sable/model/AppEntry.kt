@@ -28,6 +28,8 @@ data class Catalog(
     val visible: List<AppEntry> = emptyList(),
     val hidden: List<AppEntry> = emptyList(),
     val favourites: List<AppEntry> = emptyList(),
+    /** The apps of the keypad phone, in the order of its number keys. */
+    val phone: List<AppEntry> = emptyList(),
     val isLoaded: Boolean = false,
 ) {
     fun find(key: AppKey): AppEntry? = resolve(key, visible) ?: resolve(key, hidden)

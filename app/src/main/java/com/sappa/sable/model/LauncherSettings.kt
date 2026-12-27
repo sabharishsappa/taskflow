@@ -15,6 +15,9 @@ enum class Gesture { SWIPE_UP, SWIPE_DOWN, SWIPE_LEFT, SWIPE_RIGHT, DOUBLE_TAP, 
 /** Every preference, with its default. The defaults are the product: they should need no changes. */
 @Immutable
 data class LauncherSettings(
+    /** The keypad phone with only the chosen apps. When off, the home screen with every app is used. */
+    val keypad: Boolean = true,
+
     // Appearance
     val theme: ThemeMode = ThemeMode.AMOLED,
     val accent: Int? = null,
@@ -146,6 +149,8 @@ data class Library(
     val hidden: Set<AppKey> = emptySet(),
     val names: Map<AppKey, String> = emptyMap(),
     val order: List<AppKey> = emptyList(),
+    /** The only apps the keypad phone shows, in the order of its number keys. */
+    val phoneApps: List<AppKey> = emptyList(),
     /** True once the first-run favourites have been chosen. */
     val seeded: Boolean = false,
 ) {
@@ -160,6 +165,13 @@ data class Library(
     fun rename(key: AppKey, name: String?) =
         copy(names = if (name.isNullOrBlank()) names - key else names + (key to name.trim()))
 
+    /** Adds or removes an app of the keypad phone. It holds as many apps as there are number keys. */
+    fun togglePhoneApp(key: AppKey): Library = when {
+        key in phoneApps -> copy(phoneApps = phoneApps - key)
+        phoneApps.size < MAX_PHONE_APPS -> copy(phoneApps = phoneApps + key)
+        else -> this
+    }
+
     /** Forgets an uninstalled package. */
     fun without(packageName: String, user: Long): Library {
         fun gone(key: AppKey) = key.packageName == packageName && key.user == user
@@ -168,6 +180,11 @@ data class Library(
             hidden = hidden.filterNot(::gone).toSet(),
             names = names.filterKeys { !gone(it) },
             order = order.filterNot(::gone),
+            phoneApps = phoneApps.filterNot(::gone),
         )
+    }
+
+    companion object {
+        const val MAX_PHONE_APPS = 9
     }
 }

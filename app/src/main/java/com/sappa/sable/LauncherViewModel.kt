@@ -12,6 +12,7 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.sappa.sable.apps.AppRole
 import com.sappa.sable.apps.AppSearch
 import com.sappa.sable.apps.AppSorter
 import com.sappa.sable.apps.IconLoader
@@ -24,6 +25,8 @@ import com.sappa.sable.model.LauncherSettings
 import com.sappa.sable.model.Library
 import com.sappa.sable.model.Usage
 import com.sappa.sable.system.AppShortcut
+import com.sappa.sable.system.Inbox
+import com.sappa.sable.system.InboxItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -68,6 +71,14 @@ data class DrawerContent(
     val firstMatch: AppEntry? get() = rows.firstNotNullOfOrNull { (it as? DrawerRow.App)?.entry }
 }
 
+/** An app of the keypad phone. [role] picks its picture, and is null if the app has none of the usual jobs. */
+@Immutable
+data class PhoneApp(val entry: AppEntry, val role: AppRole?)
+
+/** A notification together with the app it came from. */
+@Immutable
+data class Notice(val item: InboxItem, val app: AppEntry)
+
 /** State and actions for every screen. The two activities each have their own copy over the same data. */
 class LauncherViewModel(private val container: AppContainer) : ViewModel() {
     private val store = container.store
@@ -80,6 +91,25 @@ class LauncherViewModel(private val container: AppContainer) : ViewModel() {
         store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val catalog: StateFlow<Catalog> = container.apps.catalog
+
+    /** The keypad phone's apps with a picture for its screen. */
+    val phoneApps: StateFlow<List<PhoneApp>> = catalog
+        .map { catalog -> catalog.phone.map { PhoneApp(it, container.roles.of(it.key.packageName)) } }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val inbox: Inbox get() = container.inbox
+
+    /** Notifications of the keypad phone's own apps, newest first. The others are never shown. */
+    val notices: StateFlow<List<Notice>> = combine(container.inbox.items, catalog) { items, catalog ->
+        items.values
+            .mapNotNull { item ->
+                catalog.phone.firstOrNull { it.key.packageName == item.packageName && it.key.user == item.user }
+                    ?.let { Notice(item, it) }
+            }
+            .sortedByDescending { it.item.time }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     var query by mutableStateOf("")
         private set
@@ -130,6 +160,17 @@ class LauncherViewModel(private val container: AppContainer) : ViewModel() {
         system.open(shortcut, animate())
     }
 
+    fun dial(number: String) {
+        system.dial(number, animate())
+    }
+
+    fun open(notice: Notice) {
+        // Some notifications have nothing to open, so their app is opened instead.
+        if (!container.inbox.open(notice.item)) open(notice.app.key)
+    }
+
+    fun clear(notice: Notice) = container.inbox.clear(notice.item)
+
     /** Runs everything except the actions that belong to the launcher's own screens. */
     fun run(action: LauncherAction) {
         when (action) {
@@ -173,6 +214,18 @@ class LauncherViewModel(private val container: AppContainer) : ViewModel() {
         // Pinned apps that are away for now, such as paused work apps, stay pinned.
         val away = library.favourites.filter { Catalog.resolve(it, catalog.value.visible) == null }
         library.copy(favourites = shown + away)
+    }
+
+    fun togglePhoneApp(key: AppKey) = updateLibrary { it.togglePhoneApp(key) }
+
+    fun choosePhoneApps(keys: List<AppKey>) =
+        updateLibrary { it.copy(phoneApps = keys.take(Library.MAX_PHONE_APPS)) }
+
+    /** The app that makes calls. The keypad phone always has it. */
+    fun phoneApp(catalog: Catalog): AppEntry? {
+        val dialler = container.roles.dialler ?: return null
+        return (catalog.visible + catalog.hidden)
+            .firstOrNull { it.key.packageName == dialler && !it.isOtherProfile }
     }
 
     fun hide(app: AppEntry) = updateLibrary { it.hide(app.key) }

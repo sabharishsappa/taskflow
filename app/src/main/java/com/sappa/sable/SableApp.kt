@@ -5,10 +5,12 @@ import android.content.ComponentCallbacks2
 import com.sappa.sable.apps.AppDiscoveryManager
 import com.sappa.sable.apps.AppListCache
 import com.sappa.sable.apps.AppRepository
+import com.sappa.sable.apps.AppRoles
 import com.sappa.sable.apps.DefaultFavourites
 import com.sappa.sable.apps.IconLoader
 import com.sappa.sable.data.BackupManager
 import com.sappa.sable.data.DataStoreManager
+import com.sappa.sable.system.Inbox
 import com.sappa.sable.system.SystemActions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,13 +37,15 @@ class SableApp : Application() {
 class AppContainer(app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val store = DataStoreManager(app, CoroutineScope(SupervisorJob() + Dispatchers.IO))
+    val roles = AppRoles(app)
     val apps = AppRepository(
         discovery = AppDiscoveryManager(app, scope, AppListCache(File(app.noBackupFilesDir, "apps"))),
         store = store,
-        defaults = DefaultFavourites(app),
+        defaults = DefaultFavourites(roles),
         scope = scope,
     )
     val icons = IconLoader(app)
+    val inbox = Inbox(app)
     val system = SystemActions(app)
     val backup = BackupManager(app.contentResolver, store)
 }

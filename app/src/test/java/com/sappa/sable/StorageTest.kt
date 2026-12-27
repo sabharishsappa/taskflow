@@ -26,7 +26,7 @@ class StorageTest {
 
     /** Every value differs from its default, so a setting that isn't stored makes a test fail. */
     private val changed = LauncherSettings(
-        theme = ThemeMode.LIGHT, accent = 1, background = 2, text = 3, wallpaper = 0.5f, font = "serif",
+        keypad = false, theme = ThemeMode.LIGHT, accent = 1, background = 2, text = 3, wallpaper = 0.5f, font = "serif",
         fontWeight = 600, fontScale = 1.2f, lineSpacing = 1.5f, greyIcons = true, showStatusBar = false,
         clockFormat = ClockFormat.H12, showSeconds = true, clockSize = 90, clockWeight = 700, clockPosition = 0.4f,
         showDate = false, homeSlots = 9, homeScroll = false, homeDisplay = AppDisplay.ICON_AND_TEXT,
@@ -45,6 +45,7 @@ class StorageTest {
         hidden = setOf(AppKey("c", "C", 0)),
         names = mapOf(app.key to "My app"),
         order = listOf(AppKey("b", "B", 0)),
+        phoneApps = listOf(AppKey("c", "C", 0), app.key),
         seeded = true,
     )
 

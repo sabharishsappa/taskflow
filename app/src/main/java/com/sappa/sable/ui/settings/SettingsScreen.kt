@@ -52,6 +52,7 @@ object Routes {
     const val ADD_HIDDEN = "add_hidden"
     const val BACKUP = "backup"
     const val PRIVACY = "privacy"
+    const val PHONE_APPS = "phone_apps"
 
     fun color(which: ColorSlot) = "color/${which.name}"
     fun action(slot: ActionSlot) = "action/${slot.name}"
@@ -102,7 +103,7 @@ fun SettingsScreen(
         popEnterTransition = { fadeIn(motion.spec()) },
         popExitTransition = { fadeOut(motion.spec()) + slideOutHorizontally(motion.spec()) { it / 12 } },
     ) {
-        composable(Routes.ROOT) { SettingsHome(catalog, nav::go, back) }
+        composable(Routes.ROOT) { SettingsHome(viewModel, settings, catalog, nav::go, back) }
         composable(Routes.HOME) { HomeSettings(settings, catalog, update, nav::go, back) }
         composable(Routes.FAVOURITES) { FavouritesScreen(viewModel, settings, catalog, nav::go, back) }
         composable(Routes.ADD_FAVOURITES) {
@@ -141,11 +142,18 @@ fun SettingsScreen(
         }
         composable(Routes.BACKUP) { BackupScreen(viewModel, back) }
         composable(Routes.PRIVACY) { PrivacyScreen(back) }
+        composable(Routes.PHONE_APPS) { PhoneAppsScreen(viewModel, settings, catalog, back) }
     }
 }
 
 @Composable
-private fun SettingsHome(catalog: Catalog, go: (String) -> Unit, onBack: () -> Unit) {
+private fun SettingsHome(
+    viewModel: LauncherViewModel,
+    settings: LauncherSettings,
+    catalog: Catalog,
+    go: (String) -> Unit,
+    onBack: () -> Unit,
+) {
     val context = LocalContext.current
     var isDefault by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
@@ -160,27 +168,10 @@ private fun SettingsHome(catalog: Catalog, go: (String) -> Unit, onBack: () -> U
                 DefaultHome.request(context, request)
             }
         }
-        NavRow(stringResource(R.string.settings_home), stringResource(R.string.settings_home_note)) { go(Routes.HOME) }
-        NavRow(stringResource(R.string.settings_drawer), stringResource(R.string.settings_drawer_note)) {
-            go(Routes.DRAWER)
+        SwitchRow(stringResource(R.string.keypad), settings.keypad, stringResource(R.string.keypad_note)) { value ->
+            viewModel.update { it.copy(keypad = value) }
         }
-        NavRow(stringResource(R.string.settings_appearance), stringResource(R.string.settings_appearance_note)) {
-            go(Routes.APPEARANCE)
-        }
-        NavRow(stringResource(R.string.settings_gestures), stringResource(R.string.settings_gestures_note)) {
-            go(Routes.GESTURES)
-        }
-        NavRow(stringResource(R.string.settings_behaviour), stringResource(R.string.settings_behaviour_note)) {
-            go(Routes.BEHAVIOUR)
-        }
-        NavRow(
-            stringResource(R.string.settings_hidden),
-            if (catalog.hidden.isEmpty()) {
-                stringResource(R.string.hidden_none)
-            } else {
-                pluralStringResource(R.plurals.hidden_count, catalog.hidden.size, catalog.hidden.size)
-            },
-        ) { go(Routes.HIDDEN) }
+        if (settings.keypad) KeypadRows(viewModel, settings, catalog, go) else ClassicRows(catalog, go)
         NavRow(stringResource(R.string.settings_backup), stringResource(R.string.settings_backup_note)) {
             go(Routes.BACKUP)
         }
@@ -194,4 +185,30 @@ private fun SettingsHome(catalog: Catalog, go: (String) -> Unit, onBack: () -> U
         }
         Note(stringResource(R.string.version, BuildConfig.VERSION_NAME))
     }
+}
+
+/** The settings of the home screen with every app. */
+@Composable
+private fun ClassicRows(catalog: Catalog, go: (String) -> Unit) {
+    NavRow(stringResource(R.string.settings_home), stringResource(R.string.settings_home_note)) { go(Routes.HOME) }
+    NavRow(stringResource(R.string.settings_drawer), stringResource(R.string.settings_drawer_note)) {
+        go(Routes.DRAWER)
+    }
+    NavRow(stringResource(R.string.settings_appearance), stringResource(R.string.settings_appearance_note)) {
+        go(Routes.APPEARANCE)
+    }
+    NavRow(stringResource(R.string.settings_gestures), stringResource(R.string.settings_gestures_note)) {
+        go(Routes.GESTURES)
+    }
+    NavRow(stringResource(R.string.settings_behaviour), stringResource(R.string.settings_behaviour_note)) {
+        go(Routes.BEHAVIOUR)
+    }
+    NavRow(
+        stringResource(R.string.settings_hidden),
+        if (catalog.hidden.isEmpty()) {
+            stringResource(R.string.hidden_none)
+        } else {
+            pluralStringResource(R.plurals.hidden_count, catalog.hidden.size, catalog.hidden.size)
+        },
+    ) { go(Routes.HIDDEN) }
 }
