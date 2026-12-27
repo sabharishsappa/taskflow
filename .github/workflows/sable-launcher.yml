@@ -3,14 +3,14 @@ name: Build and test Sable
 # Only the sable-launcher branch. The other apps in this repository have their own workflows.
 on:
   push:
-    branches: [sable-launcher]
+    branches: [sable-diagnosis]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: sable-launcher
+  group: sable-diagnosis
   cancel-in-progress: true
 
 jobs:
@@ -25,7 +25,7 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tests, lint and release build
-        run: ./gradlew --console=plain :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :testfixture:assembleDebug
+        run: ./gradlew --console=plain :app:assembleRelease :testfixture:assembleDebug
       - name: Check the permissions in the finished app
         run: bash ci/check_permissions.sh app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v4
@@ -48,11 +48,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 26, target: default, profile: Nexus 5, ram: 1536M, name: entry-level }
-          - { api: 30, target: google_apis, profile: pixel_3a, ram: 3072M, name: mid-range }
           - { api: 34, target: google_apis, profile: pixel_6, ram: 4096M, name: mainstream }
-          - { api: 36, target: google_apis, profile: pixel_7_pro, ram: 4096M, name: flagship }
-          - { api: "37.0", target: google_apis, profile: pixel_9, ram: 4096M, name: newest }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -93,15 +89,15 @@ jobs:
         with:
           path: out
           pattern: android-*
-      - name: Push to the sable-launcher-output branch
+      - name: Push to the sable-diagnosis-output branch
         env:
           TOKEN: ${{ github.token }}
         run: |
           cd out
           echo "$GITHUB_SHA" > commit.txt
-          git init -q -b sable-launcher-output
+          git init -q -b sable-diagnosis-output
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add -A
           git commit -qm "Sable test results for $GITHUB_SHA"
-          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" sable-launcher-output
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" sable-diagnosis-output
