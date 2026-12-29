@@ -28,9 +28,14 @@ mem() { # label
   echo "== $1" >> "$MEM"
   adb shell dumpsys meminfo $PKG | grep -E "TOTAL PSS|TOTAL RSS|TOTAL:|Java Heap|Native Heap|Code:" | head -8 >> "$MEM"
 }
-overlays() { adb shell dumpsys window windows | grep -c 'ty=ACCESSIBILITY_OVERLAY'; }
+# Our overlay windows are titled with the package name alone ("Window{… u0 com.sappa.plume.voice}").
+overlay_frames() {
+  adb shell dumpsys window windows | awk '/Window #[0-9]+ Window\{/ { on = ($0 ~ /com\.sappa\.plume\.voice\}/) } on && /mFrame=|frame=/ { print }' \
+    | grep -o "rame=\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]" | sed 's/rame=//'
+}
+overlays() { overlay_frames | wc -l; }
 mic_centre() {
-  B=$(adb shell dumpsys window windows | grep -A30 "ty=ACCESSIBILITY_OVERLAY" | grep -o "mFrame=\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]" | head -1 | grep -o '[0-9]\+' | tr '\n' ' ')
+  B=$(overlay_frames | head -1 | grep -o '[0-9]\+' | tr '\n' ' ')
   set -- $B
   [ -n "$4" ] && echo "$(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))"
 }
@@ -64,6 +69,7 @@ echo "overlays with no text box: $(overlays)"
 adb shell input tap $TRY
 shot 11_mic_over_keyboard 3
 echo "overlays with keyboard open: $(overlays)"
+adb shell dumpsys window windows > "$OUT/windows_keyboard_open.txt"
 MIC=$(mic_centre); echo "mic: $MIC"
 # 4. Close the keyboard: the mic goes away.
 adb shell input keyevent BACK
