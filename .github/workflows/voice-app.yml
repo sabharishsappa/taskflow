@@ -46,20 +46,6 @@ jobs:
               -validity 10000 -dname "CN=Plume Voice,O=Plume,C=IN"
           fi
 
-      - name: Download sherpa-onnx (offline speech engine) and the voice activity model
-        run: |
-          mkdir -p app/libs
-          curl -fsSL -o app/libs/sherpa-onnx.aar \
-            https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar
-          curl -fsSL -o app/src/main/assets/silero_vad.onnx \
-            https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx
-
-      - name: Get llama.cpp (on-phone AI correction engine)
-        run: |
-          git init -q app/llama.cpp
-          git -C app/llama.cpp fetch -q --depth 1 https://github.com/ggml-org/llama.cpp d4adfb478e8f217a971686ed37a8cedd7c9cc7dd
-          git -C app/llama.cpp checkout -q FETCH_HEAD
-
       - name: Build release APK
         run: |
           set -o pipefail
@@ -71,9 +57,8 @@ jobs:
 
       - name: Rename APK
         run: |
-          ls app/build/outputs/apk/release/
-          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk plume-voice.apk
-          cp app/build/outputs/apk/release/app-x86_64-release.apk plume-voice-x86_64.apk
+          ls -la app/build/outputs/apk/release/
+          cp app/build/outputs/apk/release/app-release.apk plume-voice.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -81,7 +66,6 @@ jobs:
           name: plume-voice-apk
           path: |
             voice-app/plume-voice.apk
-            voice-app/plume-voice-x86_64.apk
 
       - name: Publish "voice-latest" release
         if: github.event_name == 'push'
@@ -104,6 +88,12 @@ jobs:
         with:
           name: plume-voice-apk
           path: /tmp/apk
+      - name: Get Plume Voice 1.2.0 for a memory comparison
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 48788860744 -R ${{ github.repository }} -n plume-voice-apk -D /tmp/old || echo "old build not available"
+          ls -la /tmp/old || true
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -117,7 +107,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash voice-app/ci/ui_test.sh /tmp/apk/plume-voice-x86_64.apk /tmp/shots
+          script: bash voice-app/ci/ui_test.sh /tmp/apk/plume-voice.apk /tmp/shots /tmp/old/plume-voice-x86_64.apk
       - name: Zip screenshots
         if: always()
         run: cd /tmp/shots && zip -qr /tmp/voice-screenshots.zip .
