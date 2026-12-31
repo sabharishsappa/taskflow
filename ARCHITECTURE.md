@@ -124,14 +124,24 @@ No predefined layouts: a new group starts empty and the person adds their own su
 - **Field types** (text, password/PIN, number, card number, website, email, phone, date, note). Labels like
   password, PIN, CVV, MPIN, OTP are marked secret automatically. Secrets and card numbers are masked until revealed,
   revealed values hide again after 20 s, copies are marked sensitive and cleared after 30 s.
-- **Search** covers group, sub-group and field names, never values. "Clean up" removes blank fields and empty
-  sub-groups. Password generator with strength meter.
+- **Search** covers group, sub-group and field names and document names, never values. "Clean up" removes blank
+  fields and empty sub-groups. Password generator with strength meter.
+- **Sub-groups are optional (1.7).** Fields and documents can sit straight in a group: they live in its unnamed
+  "top" section (`name = ''`, `sortOrder = -1`), shown without a heading and never listed as a sub-group. A new group
+  goes straight to its first field. Sub-groups are for groups with several parts.
+- **Documents (1.7).** `FieldKind.FILE` fields: the label column holds the blob hash (so file clean-up and backups
+  see it), the encrypted value holds `mime␟name␟size` (`core/vault/VaultDoc`). Files are stored encrypted and
+  de-duplicated by `AttachmentStore`, open in the in-app viewer (`viewer/vf:<fieldId>`, PIN-gated for the Vault and
+  locked notes) and can be sent or saved from there. Notes take documents too; photos still show as images.
 
 ### Notes
-Simple notes in a Keep-style grid. The text is the same small Markdown subset as journal entries (`core/text/RichText`):
-checkboxes `- [ ]`, **bold**, _italic_, ~~strike~~, numbered and bullet lists, headings, quotes. The editor styles it
-as you type (markers stay visible but faint), keeps lists going on Enter (numbers count up, Enter on an empty item
-ends the list), and opens existing notes for reading so checkboxes can be ticked with one tap.
+Simple notes in a Keep-style grid. The text is stored as the same small Markdown subset as journal entries
+(`core/text/RichText`): checkboxes `- [ ]`, **bold**, _italic_, ~~strike~~, numbered and bullet lists, headings, quotes.
+Since 1.7 the editor is line based (`core/text/NoteLines` + `ui/screens/NoteLinesEditor`): one text field per line with
+a real checkbox, bullet or number beside it, so markers are never typed or seen. Enter continues a list (Enter on an
+empty item ends it), Backspace at the start of an item turns it into text and then joins it to the line above, pasted
+Markdown keeps its kinds. The toolbar changes the current line's kind or wraps the selection in bold/italic/strike.
+Notes are always editable; ticking a checkbox is one tap.
 
 - Pin, 12 paper colours (light and dark shades), labels, reminders (`ReminderEntity.note = "annals-note:<id>"`),
   archive, trash (emptied after 7 days), images, make a copy, send, copy text, remove ticked items, grid or list.

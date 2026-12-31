@@ -19,6 +19,15 @@
   const N = { notes: [], view: 'notes', q: '', grid: true, cur: null };
   const active = () => document.body.dataset.view === 'notes';
   const setIcon = (b, k) => { b.textContent = ''; b.append(icon(k)); };
+  // Images and documents need the API header, so they are fetched and shown from a local blob URL.
+  const blobs = new Map();
+  async function blobUrl(path) {
+    if (blobs.has(path)) return blobs.get(path);
+    const r = await fetch(path, { headers: { 'X-Annals': '1' }, credentials: 'same-origin' });
+    if (!r.ok) throw new Error('Could not load the file');
+    const u = URL.createObjectURL(await r.blob()); blobs.set(path, u); return u;
+  }
+  const loadImg = (img, fid) => blobUrl('/api/notes/files/' + fid + '?inline=1').then(u => { img.src = u; }).catch(() => img.remove());
   async function napi(path, opts) {
     try { return await api('/api/notes' + path, opts); }
     catch (e) { if (/Vault locked/.test(e.message)) showLock(); else if (/turned off/.test(e.message)) showLock(e.message); throw e; }
@@ -88,7 +97,7 @@
   }
   function tile(n) {
     const t = el('div', 'ntile card'); const bg = paper(n.paper); if (bg) { t.style.background = bg; t.style.borderColor = 'transparent'; }
-    if (n.image) { const img = el('img', 'nimg'); img.src = '/api/notes/images/' + n.image; img.alt = ''; t.append(img); }
+    if (n.image) { const img = el('img', 'nimg'); img.alt = ''; loadImg(img, n.image); t.append(img); }
     const head = el('div', 'nthead'); head.append(n.name ? el('div', 'ntitle', n.name) : el('span'));
     if (n.favorite) head.append(el('span', 'npin', '📌'));
     t.append(head);
@@ -143,7 +152,12 @@
     $('#ndLock').classList.add('hidden'); $('#ndBody').classList.remove('hidden');
     $('#ndTitle').value = d.name; ta.value = d.body;
     const imgs = $('#ndImages'); imgs.textContent = '';
-    (d.images || []).forEach(fid => { const i = el('img', 'ndimg'); i.src = '/api/notes/images/' + fid; i.alt = ''; imgs.append(i); });
+    (d.images || []).forEach(fid => {
+      const i = el('img', 'ndimg'); i.alt = ''; i.title = 'Double-click to remove'; loadImg(i, fid);
+      i.addEventListener('dblclick', async () => { if (!confirm('Remove this image from the note?')) return; await napi('/fields/' + fid, { method: 'POST' }); openNote(d.id); load(); });
+      imgs.append(i);
+    });
+    renderDocs(d);
     renderBar();
     if (!dlg.open) dlg.showModal();
     setMode(isNew || !d.body.trim());
@@ -151,6 +165,33 @@
     else if (checklist) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
     else $('#ndClose').focus();
   }
+  const sizeText = n => !n ? '' : n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+  function renderDocs(d) {
+    const box = $('#ndDocs'); box.textContent = '';
+    (d.docs || []).forEach(f => {
+      const row = el('div', 'nddoc');
+      const ic = el('div', 'vdocic'); ic.append(icon('doc'));
+      const name = el('button', 'link', f.name); name.type = 'button';
+      name.addEventListener('click', async () => { try { window.open(await blobUrl('/api/notes/files/' + f.id + '?inline=1'), '_blank', 'noopener'); } catch (e) { toast(e.message); } });
+      const dl = el('button', 'iconbtn'); dl.type = 'button'; dl.title = 'Download'; dl.append(icon('download'));
+      dl.addEventListener('click', async () => { try { const l = el('a'); l.href = await blobUrl('/api/notes/files/' + f.id); l.download = f.name; document.body.append(l); l.click(); l.remove(); } catch (e) { toast(e.message); } });
+      const rm = el('button', 'iconbtn'); rm.type = 'button'; rm.title = 'Remove'; rm.append(icon('trash'));
+      rm.addEventListener('click', async () => { if (!confirm('Remove “' + f.name + '” from the note?')) return; await napi('/fields/' + f.id, { method: 'POST' }); openNote(d.id); load(); });
+      row.append(ic, name, el('span', 'muted small', sizeText(f.size)), dl, rm); box.append(row);
+    });
+  }
+  $('#ndAttach').addEventListener('click', () => {
+    const inp = el('input'); inp.type = 'file'; inp.multiple = true;
+    inp.addEventListener('change', async () => {
+      const id = N.cur && N.cur.id; if (!id) return;
+      for (const f of inp.files) {
+        const fd = new FormData(); fd.append('file', f, f.name); toast('Uploading ' + f.name + '…');
+        try { await napi('/' + id + '/upload', { method: 'POST', body: fd }); } catch (e) { toast(e.message); return; }
+      }
+      toast('Attached'); openNote(id); load();
+    });
+    inp.click();
+  });
   function setMode(edit) {
     N.editing = edit;
     ta.classList.toggle('hidden', !edit); $('#ndView').classList.toggle('hidden', edit);
@@ -177,7 +218,7 @@
     setIcon($('#ndArchive'), 'archive'); $('#ndArchive').title = d.archived ? 'Unarchive' : 'Archive'; $('#ndArchive').classList.toggle('on', d.archived);
     setIcon($('#ndColor'), 'palette'); setIcon($('#ndLabelBtn'), 'label');
     setIcon($('#ndLockBtn'), d.locked ? 'lock' : 'unlock'); $('#ndLockBtn').title = d.locked ? 'Unlock note' : 'Lock note'; $('#ndLockBtn').classList.toggle('on', d.locked);
-    setIcon($('#ndCopy'), 'dup'); setIcon($('#ndDelete'), 'trash');
+    setIcon($('#ndCopy'), 'dup'); setIcon($('#ndDelete'), 'trash'); setIcon($('#ndAttach'), 'clip');
     $('#ndEdited').textContent = 'Edited ' + new Date(d.modified).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   }
 
@@ -225,7 +266,7 @@
     await saveText(); $('#ndPalette').classList.add('hidden');
     const d = N.cur; N.cur = null; pendingId = null;
     // Like Keep, a note left completely empty is discarded.
-    if (d && !d.trashed && !d.name.trim() && !d.body.replace('- [ ]', '').trim() && !d.labels.length && !(d.images || []).length) { try { await napi('/' + d.id + '/delete', { method: 'POST' }); } catch (e) {} }
+    if (d && !d.trashed && !d.name.trim() && !d.body.replace('- [ ]', '').trim() && !d.labels.length && !(d.images || []).length && !(d.docs || []).length) { try { await napi('/' + d.id + '/delete', { method: 'POST' }); } catch (e) {} }
     load();
   });
   $('#ndClose').addEventListener('click', () => dlg.close());

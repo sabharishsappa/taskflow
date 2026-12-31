@@ -62,6 +62,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sappa.annals.data.db.AttachmentEntity
+import androidx.compose.material.icons.outlined.Share
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sappa.annals.data.files.AttachmentStore
 import com.sappa.annals.export.formatSize
 import com.sappa.annals.ui.LocalActivity
@@ -83,11 +85,29 @@ fun AttachmentViewerScreen(attachmentId: String) {
     val activity = LocalActivity.current
     val snackbar = LocalSnackbar.current
     val scope = rememberCoroutineScope()
-    val att by produceState<AttachmentEntity?>(null, attachmentId) { value = c.repo.attachments.get(attachmentId) }
+    // "vf:<id>" opens a document attached in the Vault or in a note; those may need the Vault PIN.
+    val vaultFieldId = attachmentId.takeIf { it.startsWith("vf:") }?.removePrefix("vf:")
+    val gate by produceState<Boolean?>(null, vaultFieldId) { value = vaultFieldId?.let { c.vault.needsUnlock(it) } ?: false }
+    val unlocked by c.vaultSession.unlocked.collectAsStateWithLifecycle()
+    if (gate == true && !unlocked) {
+        Box(Modifier.fillMaxSize()) {
+            VaultLockPane()
+            IconButton(onClick = { nav.back() }, modifier = Modifier.padding(8.dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
+        }
+        return
+    }
+    if (gate == true) rememberVaultCountdown()
+    val att by produceState<AttachmentEntity?>(null, attachmentId) {
+        value = if (vaultFieldId != null) c.vault.reveal(vaultFieldId)?.let { f ->
+            val d = f.doc ?: return@let null
+            AttachmentEntity(f.id, "", f.label, d.name, d.mime, if (d.size > 0) d.size else runCatching { c.repo.store.open(f.label).use { s -> s.skip(Long.MAX_VALUE) } }.getOrDefault(0L), 0, 0)
+        } else c.repo.attachments.get(attachmentId)
+    }
     val a = att
 
     fun openExternally() {
         val x = a ?: return
+        c.vaultSession.keepUnlockedOnce()
         scope.launch {
             runCatching {
                 val uri = withContext(Dispatchers.IO) { c.repo.store.shareableUri(x.blobHash, x.name) }
@@ -120,7 +140,17 @@ fun AttachmentViewerScreen(attachmentId: String) {
                 },
                 navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
                 actions = {
-                    IconButton(onClick = { a?.let { saveCopy.launch(it.name) } }) { Icon(Icons.Outlined.Download, "Save a copy") }
+                    IconButton(onClick = { a?.let { c.vaultSession.keepUnlockedOnce(); saveCopy.launch(it.name) } }) { Icon(Icons.Outlined.Download, "Save a copy") }
+                    IconButton(onClick = {
+                        val x = a ?: return@IconButton
+                        c.vaultSession.keepUnlockedOnce()
+                        scope.launch {
+                            runCatching {
+                                val uri = withContext(Dispatchers.IO) { c.repo.store.shareableUri(x.blobHash, x.name) }
+                                activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(x.mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Send ${x.name}"))
+                            }.onFailure { snackbar.showSnackbar("Could not send: ${it.message}") }
+                        }
+                    }) { Icon(Icons.Outlined.Share, "Send") }
                     IconButton(onClick = { openExternally() }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, "Open in another app") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),

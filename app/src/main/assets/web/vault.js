@@ -20,6 +20,9 @@
     plus: 'M12 5v14M5 12h14',
     up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6',
     more: 'M12 6h.01M12 12h.01M12 18h.01',
+    clip: 'M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7',
+    doc: 'M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6',
+    download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   });
   const VICONS = ['bank', 'card', 'login', 'email', 'wifi', 'shield', 'id', 'phone', 'home', 'web', 'key', 'note', 'folder'];
   const MASKED = k => k === 'SECRET' || k === 'CARD';
@@ -157,7 +160,7 @@
       const q = V.q.toLowerCase();
       const hit = q && V.detail.sections.filter(s => s.name.toLowerCase().includes(q) || s.fields.some(f => f.label.toLowerCase().includes(q)));
       if (hit && hit.length) hit.forEach(s => V.open.add(s.id));
-      else if (V.detail.sections.length === 1) V.open.add(V.detail.sections[0].id);
+      else { const hs = V.detail.sections.filter(s => s.name); if (hs.length === 1) V.open.add(hs[0].id); }
     }
     renderGroups(); renderDetail();
   }
@@ -174,17 +177,24 @@
     }
     const head = el('div', 'vhead');
     const titles = el('div', 'vtitles'); titles.append(el('h1', null, d.name));
-    const nFields = d.sections.reduce((a, s) => a + s.fields.length, 0);
+    const heads = d.sections.filter(s => s.name);
+    const top = d.sections.find(s => !s.name);
+    const allF = d.sections.flatMap(s => s.fields);
+    const nDocs = allF.filter(f => f.doc).length, nFields = allF.length - nDocs;
     const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
-    titles.append(el('div', 'muted small', pl(d.sections.length, 'sub-group') + ' · ' + pl(nFields, 'field') + ' · updated ' + new Date(d.modified).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })));
+    titles.append(el('div', 'muted small', [heads.length ? pl(heads.length, 'sub-group') : null, pl(nFields, 'field'), nDocs ? pl(nDocs, 'document') : null,
+      'updated ' + new Date(d.modified).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(' · ')));
     const acts = el('div', 'vacts');
     const fav = el('button', 'ghost small' + (d.favorite ? ' on' : ''), d.favorite ? '★ Favourite' : '☆ Favourite');
     fav.addEventListener('click', async () => { await vapi('/groups/' + d.id, { method: 'POST', json: { favorite: !d.favorite } }); refresh(); });
-    const all = d.sections.length && d.sections.every(s => V.open.has(s.id));
+    const all = heads.length && heads.every(s => V.open.has(s.id));
     const exp = el('button', 'ghost small', all ? 'Collapse all' : 'Expand all');
-    exp.addEventListener('click', () => { V.open = all ? new Set() : new Set(d.sections.map(s => s.id)); renderDetail(); });
+    exp.addEventListener('click', () => { V.open = all ? new Set() : new Set(heads.map(s => s.id)); renderDetail(); });
+    if (heads.length < 2) exp.classList.add('hidden');
     acts.append(fav, exp, menuButton([
       ['Edit name, icon & note', () => openGroupEdit(d)],
+      ['Add field', () => addTopField()],
+      ['Attach document', () => pickFiles(null)],
       ['Add sub-group', () => openSection(null)],
       ['Remove blank fields', () => cleanup(d.id)],
       ['Duplicate group', async () => { const r = await vapi('/groups/' + d.id + '/copy', { method: 'POST' }); V.selected = null; await loadGroups(); openGroup(r.id); toast('Copy created'); }],
@@ -194,27 +204,90 @@
     box.append(head);
     if (d.note) box.append(el('p', 'vnote', d.note));
 
-    if (!d.sections.length) {
-      const e = el('div', 'vempty'); e.append(el('b', null, 'No sub-groups yet'), el('div', 'muted small', 'Add your own, for example Savings account or Debit card.'));
-      const b = el('button', 'primary small', '＋ Add sub-group'); b.addEventListener('click', () => openSection(null)); e.append(b); box.append(e);
+    // Details kept straight in the group, shown without a sub-group heading.
+    if ((top && top.fields.length) || !heads.length) {
+      const card = el('section', 'vsec card open vtop');
+      if (!top || !top.fields.length) card.append(el('p', 'muted small vhint', 'Add details such as Policy number or Renewal date, and attach documents like the policy copy. Use sub-groups only when this group has several parts, for example two cards.'));
+      if (top && top.fields.length) { const table = el('div', 'vtable'); top.fields.forEach((f, fi) => table.append(f.doc ? docRow(top, f, fi) : fieldRow(top, f, fi))); card.append(table); }
+      card.append(addRow(() => addTopField(), () => pickFiles(null)));
+      box.append(card);
     }
-    d.sections.forEach((s, si) => box.append(sectionCard(d, s, si)));
-    if (d.sections.length) { const add = el('button', 'ghost vaddsec', '＋ Add sub-group'); add.addEventListener('click', () => openSection(null)); box.append(add); }
+    heads.forEach((s, si) => box.append(sectionCard(d, s, si, heads.length)));
+    const add = el('button', 'ghost vaddsec', '＋ Add sub-group'); add.addEventListener('click', () => openSection(null)); box.append(add);
+    if (!heads.length) box.append(el('div', 'muted small vhint2', 'Optional. For groups with several parts, such as Savings account and Debit card.'));
+    // Drop files anywhere on the group to attach them to it.
+    box.ondragover = ev => { if (ev.dataTransfer && [...ev.dataTransfer.types].includes('Files')) { ev.preventDefault(); box.classList.add('vdrop'); } };
+    box.ondragleave = () => box.classList.remove('vdrop');
+    box.ondrop = ev => { if (!ev.dataTransfer || !ev.dataTransfer.files.length) return; ev.preventDefault(); box.classList.remove('vdrop'); upload(null, ev.dataTransfer.files); };
   }
 
-  function sectionCard(d, s, si) {
+  function addRow(onField, onAttach) {
+    const r = el('div', 'vaddrow');
+    const a = el('button', 'link vaddfield', '＋ Add field'); a.addEventListener('click', onField);
+    const b = el('button', 'link vaddfield'); b.append(icon('clip'), document.createTextNode(' Attach document')); b.addEventListener('click', onAttach);
+    r.append(a, b); return r;
+  }
+  async function addTopField() {
+    try { const r = await vapi('/groups/' + V.selected + '/top', { method: 'POST' }); openField({ id: r.id, name: '', fields: [] }, null); } catch (e) { toast(e.message); }
+  }
+  function pickFiles(sectionId) {
+    const inp = el('input'); inp.type = 'file'; inp.multiple = true;
+    inp.addEventListener('change', () => { if (inp.files.length) upload(sectionId, inp.files); });
+    inp.click();
+  }
+  async function upload(sectionId, files) {
+    for (const f of files) {
+      const fd = new FormData(); fd.append('file', f, f.name);
+      toast('Uploading ' + f.name + '…');
+      try { await vapi('/groups/' + V.selected + '/upload' + (sectionId ? '?section=' + encodeURIComponent(sectionId) : ''), { method: 'POST', body: fd }); }
+      catch (e) { toast(e.message); return; }
+    }
+    toast(files.length === 1 ? 'Document attached' : files.length + ' documents attached'); refresh();
+  }
+  const sizeText = n => !n ? '' : n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+  async function docBlob(f, inline) {
+    const r = await fetch('/api/vault/fields/' + f.id + '/file' + (inline ? '?inline=1' : ''), { headers: { 'X-Annals': '1' }, credentials: 'same-origin' });
+    if (r.status === 412) { showLock(); throw new Error('Vault locked'); }
+    if (!r.ok) throw new Error('Could not load the document');
+    return r.blob();
+  }
+  function docRow(s, f, fi) {
+    const row = el('div', 'vrow vdoc');
+    const ic = el('div', 'vdocic'); ic.append(icon('doc'));
+    const name = el('button', 'link vdocname', f.name);
+    name.addEventListener('click', async () => { try { const u = URL.createObjectURL(await docBlob(f, true)); window.open(u, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(u), 60000); } catch (e) { toast(e.message); } });
+    const meta = el('div', 'muted small', [(f.name.split('.').length > 1 ? f.name.split('.').pop().toUpperCase().slice(0, 4) : 'File'), sizeText(f.size)].filter(Boolean).join(' · '));
+    const t = el('div', 'vdoct'); t.append(name, meta);
+    const acts = el('div', 'vrowacts');
+    acts.append(ibtn('download', 'Download', async () => {
+      try { const u = URL.createObjectURL(await docBlob(f)); const l = el('a'); l.href = u; l.download = f.name; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); } catch (e) { toast(e.message); }
+    }));
+    acts.append(menuButton([
+      ['Rename', async () => { const n = prompt('Rename document', f.name); if (n && n.trim()) { await vapi('/fields/' + f.id + '/rename', { method: 'POST', json: { name: n } }); refresh(); } }],
+      fi > 0 ? ['Move up', async () => { await vapi('/fields/' + f.id + '/move', { method: 'POST', json: { delta: -1 } }); refresh(); }] : null,
+      fi < s.fields.length - 1 ? ['Move down', async () => { await vapi('/fields/' + f.id + '/move', { method: 'POST', json: { delta: 1 } }); refresh(); }] : null,
+      ['Remove', async () => { if (!confirm('Remove “' + f.name + '”?')) return; await vapi('/fields/' + f.id + '/delete', { method: 'POST' }); refresh(); }, 'danger'],
+    ].filter(Boolean)));
+    const lead = el('div', 'vdoclead'); lead.append(ic, t);
+    row.append(lead, acts);
+    return row;
+  }
+
+  function sectionCard(d, s, si, count) {
     const open = V.open.has(s.id);
     const card = el('section', 'vsec card' + (open ? ' open' : ''));
     if (open) card.style.borderColor = tint(d.color, .5);
     const h = el('div', 'vsechead'); h.tabIndex = 0; h.setAttribute('role', 'button'); h.setAttribute('aria-expanded', String(open));
     const ib = el('div', 'badge small'); ib.style.background = tint(d.color, .12); ib.style.color = d.color; ib.append(icon(s.icon || 'folder'));
-    const t = el('div', 'vsect'); t.append(el('div', 'vsecname', s.name), el('div', 'muted small', open ? s.fields.length + (s.fields.length === 1 ? ' field' : ' fields') : (s.fields.slice(0, 4).map(f => f.label).join(' · ') || 'No fields yet')));
+    const nd = s.fields.filter(f => f.doc).length, nf = s.fields.length - nd;
+    const t = el('div', 'vsect'); t.append(el('div', 'vsecname', s.name), el('div', 'muted small', open ? nf + (nf === 1 ? ' field' : ' fields') + (nd ? ' · ' + nd + (nd === 1 ? ' document' : ' documents') : '') : (s.fields.slice(0, 4).map(f => f.label).join(' · ') || 'No fields yet')));
     const tools = el('div', 'vsectools');
     tools.append(menuButton([
       ['Add field', () => openField(s, null)],
+      ['Attach document', () => pickFiles(s.id)],
       ['Rename', () => openSection(s)],
       si > 0 ? ['Move up', async () => { await vapi('/sections/' + s.id + '/move', { method: 'POST', json: { delta: -1 } }); refresh(); }] : null,
-      si < d.sections.length - 1 ? ['Move down', async () => { await vapi('/sections/' + s.id + '/move', { method: 'POST', json: { delta: 1 } }); refresh(); }] : null,
+      si < count - 1 ? ['Move down', async () => { await vapi('/sections/' + s.id + '/move', { method: 'POST', json: { delta: 1 } }); refresh(); }] : null,
       ['Delete sub-group', async () => { if (!confirm('Delete “' + s.name + '” and its ' + s.fields.length + ' details?')) return; await vapi('/sections/' + s.id + '/delete', { method: 'POST' }); refresh(); }, 'danger'],
     ].filter(Boolean)));
     const ch = chevron(); tools.append(ch);
@@ -224,9 +297,9 @@
     card.append(h);
     if (open) {
       const table = el('div', 'vtable');
-      s.fields.forEach((f, fi) => table.append(fieldRow(s, f, fi)));
+      s.fields.forEach((f, fi) => table.append(f.doc ? docRow(s, f, fi) : fieldRow(s, f, fi)));
       card.append(table);
-      const add = el('button', 'link vaddfield', '＋ Add field'); add.addEventListener('click', () => openField(s, null)); card.append(add);
+      card.append(addRow(() => openField(s, null), () => pickFiles(s.id)));
     }
     return card;
   }
@@ -304,7 +377,7 @@
     ev.preventDefault();
     try {
       const r = await vapi('/groups', { method: 'POST', json: { name: $('#vgName').value, icon: newIcon } });
-      $('#vgDialog').close(); V.selected = null; await loadGroups(); await openGroup(r.id); openSection(null);
+      $('#vgDialog').close(); V.selected = null; await loadGroups(); await openGroup(r.id); addTopField();
     } catch (e) { toast(e.message); }
   });
 
@@ -312,7 +385,7 @@
   async function openField(s, f) {
     const t = await templates();
     fieldCtx = { section: s, field: f };
-    $('#vfTitle').textContent = f ? 'Edit field' : 'Add field · ' + s.name;
+    $('#vfTitle').textContent = f ? 'Edit field' : (s.name ? 'Add field · ' + s.name : 'Add field');
     const kinds = $('#vfKind'); if (!kinds.length) t.kinds.forEach(k => kinds.add(new Option(k.label, k.key)));
     $('#vfLabel').value = f ? f.label : ''; kinds.value = f ? f.kind : 'TEXT';
     const v = $('#vfValue'); v.value = ''; v.placeholder = '';

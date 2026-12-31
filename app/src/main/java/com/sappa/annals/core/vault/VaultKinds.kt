@@ -13,10 +13,13 @@ enum class FieldKind(val label: String, val secret: Boolean) {
     NOTE("Note", false),
     CHECK("Checklist item", false),
     CHECKED("Checklist item (done)", false),
-    IMAGE("Image", false);
+    IMAGE("Image", false),
+    /** An attached document or photo. The label holds the blob hash; the value is [VaultDoc.encode]. */
+    FILE("Document", false);
 
     /** Kinds offered in the field editor. */
-    val pickable: Boolean get() = this != CHECK && this != CHECKED && this != IMAGE
+    val pickable: Boolean get() = this != CHECK && this != CHECKED && this != IMAGE && this != FILE
+    val isAttachment: Boolean get() = this == IMAGE || this == FILE
 
     companion object {
         fun of(s: String?): FieldKind = entries.firstOrNull { it.name == s } ?: TEXT
@@ -68,4 +71,26 @@ object VaultFormat {
 
     /** Card numbers are partly hidden in lists even though they are not marked secret. */
     fun maskedByDefault(kind: FieldKind) = kind.secret || kind == FieldKind.CARD
+}
+
+/** What is stored (encrypted) in the value of a [FieldKind.FILE] field. */
+data class VaultDoc(val mime: String, val name: String, val size: Long) {
+    fun encode(): String = listOf(mime, name.replace('\u001F', ' '), size.toString()).joinToString("\u001F")
+    val isImage get() = mime.startsWith("image/")
+    val isPdf get() = mime == "application/pdf"
+    val extension get() = name.substringAfterLast('.', "").uppercase().take(4)
+
+    companion object {
+        fun decode(value: String): VaultDoc {
+            val p = value.split('\u001F')
+            return VaultDoc(p.getOrNull(0).orEmpty().ifEmpty { "application/octet-stream" }, p.getOrNull(1).orEmpty().ifEmpty { "Document" }, p.getOrNull(2)?.toLongOrNull() ?: 0L)
+        }
+
+        fun sizeText(bytes: Long): String = when {
+            bytes <= 0 -> ""
+            bytes < 1024 -> "$bytes B"
+            bytes < 1024 * 1024 -> "${(bytes + 512) / 1024} KB"
+            else -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0)
+        }
+    }
 }

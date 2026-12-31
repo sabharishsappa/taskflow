@@ -14,7 +14,14 @@ import org.json.JSONObject
 import java.util.UUID
 
 /** A decrypted field. Lives only in memory while the Vault is unlocked. */
-data class VaultField(val id: String, val sectionId: String, val label: String, val value: String, val kind: FieldKind, val sortOrder: Int)
+data class VaultField(val id: String, val sectionId: String, val label: String, val value: String, val kind: FieldKind, val sortOrder: Int) {
+    /** The attached file's name, type and size, for [FieldKind.FILE] fields. The blob hash is [label]. */
+    val doc: com.sappa.annals.core.vault.VaultDoc? get() = when (kind) {
+        FieldKind.FILE -> com.sappa.annals.core.vault.VaultDoc.decode(value)
+        FieldKind.IMAGE -> com.sappa.annals.core.vault.VaultDoc(value.ifEmpty { "image/jpeg" }, "Image", 0)
+        else -> null
+    }
+}
 data class VaultSection(val id: String, val name: String, val icon: String, val sortOrder: Int, val fields: List<VaultField>, val expanded: Boolean = false) {
     /** A section with no name holds the note's own checklist items and images, shown without a heading. */
     val isTop: Boolean get() = name.isEmpty()
@@ -25,7 +32,7 @@ data class VaultGroupDetail(val group: VaultGroupEntity, val sections: List<Vaul
 }
 
 /** A note as shown in the grid. Locked notes carry no content until opened. */
-data class NoteCard(val group: VaultGroupEntity, val body: String, val images: List<VaultField>) {
+data class NoteCard(val group: VaultGroupEntity, val body: String, val images: List<VaultField>, val documents: Int = 0) {
     val id get() = group.id
     val locked get() = group.isLocked
 }
@@ -63,7 +70,11 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
     /** Every note, decrypted for the grid. Locked notes only show their title. */
     fun observeNotes(): Flow<List<NoteCard>> = combine(dao.observeNoteGroups(), dao.observeNoteImages()) { gs, imgs ->
         val byG = imgs.groupBy { it.groupId }
-        gs.map { g -> if (g.isLocked) NoteCard(g, "", emptyList()) else NoteCard(g, bodyOf(g), byG[g.id].orEmpty().map { decrypt(it) }) }
+        gs.map { g ->
+            val att = byG[g.id].orEmpty()
+            if (g.isLocked) NoteCard(g, "", emptyList())
+            else NoteCard(g, bodyOf(g), att.filter { it.kind == FieldKind.IMAGE.name }.map { decrypt(it) }, att.count { it.kind == FieldKind.FILE.name })
+        }
     }
 
     /** Keep-style search: title and labels always, the text of unlocked notes too. */
@@ -92,7 +103,7 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
         var n = 0
         for (g in dao.groupsIn("note")) {
             val secs = dao.sections(g.id)
-            val fields = dao.fields(g.id).filter { FieldKind.of(it.kind) != FieldKind.IMAGE }
+            val fields = dao.fields(g.id).filter { !FieldKind.of(it.kind).isAttachment }
             if (fields.isEmpty() && secs.none { it.name.isNotEmpty() }) continue
             val named = secs.filter { it.name.isNotEmpty() }
             val structured = g.trashedAt == null && named.any { s -> fields.any { it.sectionId == s.id } }
@@ -188,6 +199,26 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
         return saveField(sid, null, imported.hash, imported.mime, FieldKind.IMAGE)
     }
 
+    /**
+     * Attaches a document or photo to a Vault group, one of its sub-groups, or a note ([sectionId] null =
+     * straight in the group). Stored encrypted and de-duplicated like journal attachments.
+     */
+    suspend fun addDocument(groupId: String, sectionId: String?, input: java.io.InputStream, name: String, mime: String): String {
+        val st = store ?: error("No file store")
+        val imported = st.store(input, name, mime)
+        db.attachments().upsertBlob(com.sappa.annals.data.db.BlobEntity(imported.hash, imported.size, imported.mime, st.hasThumb(imported.hash), System.currentTimeMillis()))
+        val sid = sectionId ?: topSection(groupId)
+        val doc = com.sappa.annals.core.vault.VaultDoc(imported.mime, name.ifBlank { imported.name }, imported.size)
+        return saveField(sid, null, imported.hash, doc.encode(), FieldKind.FILE)
+    }
+
+    suspend fun renameDocument(fieldId: String, name: String) {
+        val f = dao.field(fieldId)?.let { decrypt(it) } ?: return
+        val d = f.doc ?: return
+        if (name.isBlank()) return
+        saveField(f.sectionId, f.id, f.label, d.copy(name = name.trim()).encode(), FieldKind.FILE)
+    }
+
     /** Plain-text version of a note for the Android share sheet. */
     fun shareText(title: String, body: String): String = buildString {
         if (title.isNotBlank()) appendLine(title)
@@ -205,7 +236,17 @@ class VaultRepository(private val db: AnnalsDatabase, private val cipher: VaultC
         val q = query.trim()
         if (q.isEmpty()) return emptySet()
         val like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        return dao.searchIds(like).toSet()
+        val hits = dao.searchIds(like).toMutableSet()
+        // Attached document names are encrypted, so they are matched here rather than in SQL.
+        dao.vaultDocs().forEach { f -> if (f.groupId !in hits && decrypt(f).doc?.name?.contains(q, ignoreCase = true) == true) hits += f.groupId }
+        return hits
+    }
+
+    /** Whether opening this field's document needs the Vault PIN: anything in the Vault, or in a locked note. */
+    suspend fun needsUnlock(fieldId: String): Boolean {
+        val f = dao.field(fieldId) ?: return true
+        val g = dao.group(f.groupId) ?: return true
+        return g.space == "vault" || g.isLocked
     }
 
     suspend fun reveal(fieldId: String): VaultField? = dao.field(fieldId)?.let { decrypt(it) }

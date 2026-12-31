@@ -60,6 +60,17 @@ go vault-demo; shot 23d-vault-group 7
 adb shell input keyevent 4; shot 23e-vault-list 4
 go notes-demo; shot 23f-note-open 7
 adb shell input keyevent 4; shot 23g-notes-grid 4
+go vault-insurance; shot 23h-vault-insurance 7
+adb shell input keyevent 4
+# The line editor: type a checklist with Enter, end it with Enter on an empty item, then join lines with Backspace.
+go note-new-check; sleep 4
+adb shell input text "Passport"; adb shell input keyevent 66
+adb shell input text "Charger"; adb shell input keyevent 66
+adb shell input text "Tickets"; adb shell input keyevent 66; adb shell input keyevent 66
+adb shell input text "Leave%sby%s9"; shot 23i-note-typed 3
+adb shell input keyevent 66; adb shell input text "AM"; adb shell input keyevent 21; adb shell input keyevent 21; adb shell input keyevent 67
+shot 23j-note-joined 3
+adb shell input keyevent 4; adb shell input keyevent 4
 adb shell cmd uimode night yes; sleep 4
 go calendar; shot 24-calendar-dark 6
 go timeline; shot 25-timeline-dark 5

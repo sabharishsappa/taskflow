@@ -164,6 +164,18 @@ fun AnnalsRoot(activity: MainActivity, container: AppContainer) {
                     container.vaultSession.unlock()
                     nav.tab("notes"); nav.go("note/$id")
                 }
+                route == "note-new-check" && com.sappa.annals.BuildConfig.DEBUG -> {
+                    // Screenshots only: a new, empty checklist ready for typing.
+                    val id = container.vault.createNote("Packing")
+                    nav.tab("notes"); nav.go("note/$id?new=check")
+                }
+                route == "vault-insurance" && com.sappa.annals.BuildConfig.DEBUG -> {
+                    // Screenshots only: the sample group that keeps details and documents without sub-groups.
+                    com.sappa.annals.data.repo.SampleData.insertVault(container.vault)
+                    val id = com.sappa.annals.data.repo.SampleData.insuranceGroup(container.vault)
+                    container.vaultSession.unlock()
+                    nav.tab("vault"); if (id != null) nav.go("vault/$id?new=0")
+                }
                 route == "vault-demo" && com.sappa.annals.BuildConfig.DEBUG -> {
                     // Used by automated screenshots only: seeds a made-up Vault group and opens it unlocked.
                     val id = com.sappa.annals.data.repo.SampleData.insertVault(container.vault)

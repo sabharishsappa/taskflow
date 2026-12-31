@@ -222,6 +222,15 @@ class AnnalsWebServer(private val app: AnnalsApp, port: Int) : NanoHTTPD(port) {
                 ok(JSONObject().put("value", f.value).put("copy", com.sappa.annals.core.vault.VaultFormat.copyText(f.kind, f.value)))
             }
             parts.size == 4 && parts[1] == "fields" && parts[3] == "delete" && post -> { v.deleteField(parts[2]); ok() }
+            parts.size == 4 && parts[1] == "fields" && parts[3] == "file" && !post -> sendDoc(v.reveal(parts[2]) ?: throw HttpError(Response.Status.NOT_FOUND, "Not found"), s.parameters["inline"]?.firstOrNull() == "1")
+            parts.size == 4 && parts[1] == "fields" && parts[3] == "rename" && post -> { v.renameDocument(parts[2], jsonBody(s).optString("name")); ok() }
+            // Fields and documents can sit straight in a group: they go in its unnamed top section.
+            parts.size == 4 && parts[1] == "groups" && parts[3] == "top" && post -> ok(JSONObject().put("id", v.topSection(parts[2])))
+            parts.size == 4 && parts[1] == "groups" && parts[3] == "upload" && post -> {
+                val sec = s.parameters["section"]?.firstOrNull()?.takeIf { it.isNotBlank() }
+                if (sec != null && dao.section(sec)?.groupId != parts[2]) throw HttpError(Response.Status.NOT_FOUND, "Not found")
+                ok(JSONObject().put("id", receiveFile(s) { input, name, mime -> v.addDocument(parts[2], sec, input, name, mime) }))
+            }
             parts.size == 4 && parts[1] == "fields" && parts[3] == "move" && post -> { v.moveField(parts[2], jsonBody(s).optInt("delta")); ok() }
             else -> throw HttpError(Response.Status.NOT_FOUND, "Unknown request")
         }
@@ -235,6 +244,7 @@ class AnnalsWebServer(private val app: AnnalsApp, port: Int) : NanoHTTPD(port) {
                 d.sections.forEach { sec ->
                     put(JSONObject().put("id", sec.id).put("name", sec.name).put("icon", sec.icon).put("fields", JSONArray().apply {
                         sec.fields.forEach { f ->
+                            if (f.kind.isAttachment) { put(docJson(f).put("kind", "FILE").put("label", f.doc!!.name).put("doc", true)); return@forEach }
                             val masked = com.sappa.annals.core.vault.VaultFormat.maskedByDefault(f.kind)
                             val o = JSONObject().put("id", f.id).put("label", f.label).put("kind", f.kind.name).put("masked", masked).put("empty", f.value.isEmpty())
                             if (masked) o.put("preview", com.sappa.annals.core.vault.VaultFormat.display(f.kind, f.value, revealed = false)) else o.put("value", f.value)
@@ -281,7 +291,10 @@ class AnnalsWebServer(private val app: AnnalsApp, port: Int) : NanoHTTPD(port) {
                 val g = note(parts[1])
                 val d = v.detail(g.id) ?: throw HttpError(Response.Status.NOT_FOUND, "Not found")
                 v.touch(g.id)
-                ok(noteJson(g, d.body, null).put("images", JSONArray().apply { d.sections.flatMap { it.fields }.filter { it.kind == com.sappa.annals.core.vault.FieldKind.IMAGE }.forEach { put(it.id) } }))
+                val all = d.sections.flatMap { it.fields }
+                ok(noteJson(g, d.body, null)
+                    .put("images", JSONArray().apply { all.filter { it.kind == com.sappa.annals.core.vault.FieldKind.IMAGE }.forEach { put(it.id) } })
+                    .put("docs", JSONArray().apply { all.filter { it.kind == com.sappa.annals.core.vault.FieldKind.FILE }.forEach { put(docJson(it)) } }))
             }
             parts.size == 2 && post -> {
                 val id = note(parts[1]).id
@@ -302,6 +315,22 @@ class AnnalsWebServer(private val app: AnnalsApp, port: Int) : NanoHTTPD(port) {
             parts.size == 3 && parts[2] == "check" && post -> { val id = note(parts[1]).id; v.toggleNoteCheck(id, jsonBody(s).optInt("line", -1)); ok() }
             parts.size == 3 && parts[2] == "delete" && post -> { note(parts[1]); v.deleteGroup(parts[1]); ok() }
             parts.size == 3 && parts[2] == "copy" && post -> { note(parts[1]); ok(JSONObject().put("id", v.duplicateGroup(parts[1]) ?: throw HttpError(Response.Status.NOT_FOUND, "Not found"))) }
+            parts.size == 3 && parts[2] == "upload" && post -> {
+                val id = note(parts[1]).id
+                ok(JSONObject().put("id", receiveFile(s) { input, name, mime ->
+                    if (mime.startsWith("image/")) v.addImage(id, null, input, name, mime) else v.addDocument(id, null, input, name, mime)
+                }))
+            }
+            parts.size == 3 && parts[1] == "files" && !post -> {
+                val f = dao.field(parts[2])?.takeIf { com.sappa.annals.core.vault.FieldKind.of(it.kind).isAttachment } ?: throw HttpError(Response.Status.NOT_FOUND, "Not found")
+                note(f.groupId)
+                sendDoc(v.reveal(f.id)!!, s.parameters["inline"]?.firstOrNull() == "1")
+            }
+            parts.size == 3 && parts[1] == "fields" && post -> {
+                // Removes an image or document from a note.
+                val f = dao.field(parts[2])?.takeIf { com.sappa.annals.core.vault.FieldKind.of(it.kind).isAttachment } ?: throw HttpError(Response.Status.NOT_FOUND, "Not found")
+                note(f.groupId); v.deleteField(f.id); ok()
+            }
             parts.size == 3 && parts[1] == "images" && !post -> {
                 val f = dao.field(parts[2])?.takeIf { it.kind == "IMAGE" } ?: throw HttpError(Response.Status.NOT_FOUND, "Not found")
                 note(f.groupId)
@@ -434,6 +463,32 @@ class AnnalsWebServer(private val app: AnnalsApp, port: Int) : NanoHTTPD(port) {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    /** Reads a multipart upload ("file" part) and hands its stream, name and type to [store]. */
+    private suspend fun <T> receiveFile(s: IHTTPSession, store: suspend (java.io.InputStream, String, String) -> T): T {
+        val files = HashMap<String, String>()
+        s.parseBody(files)
+        val tmpPath = files["file"] ?: throw HttpError(Response.Status.BAD_REQUEST, "No file")
+        val original = s.parameters["file"]?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "upload"
+        try {
+            return File(tmpPath).inputStream().use { store(it, original, AttachmentStore.mimeFromName(original)) }
+        } finally { File(tmpPath).delete() }
+    }
+
+    /** Sends a document attached in the Vault or a note. */
+    private suspend fun sendDoc(f: com.sappa.annals.data.repo.VaultField, inline: Boolean): Response {
+        val d = f.doc ?: throw HttpError(Response.Status.NOT_FOUND, "Not found")
+        val bytes = c.store.open(f.label).use { it.readBytes() }
+        val r = newFixedLengthResponse(Response.Status.OK, d.mime, bytes.inputStream(), bytes.size.toLong())
+        val name = if (f.kind == com.sappa.annals.core.vault.FieldKind.IMAGE) "image" else d.name
+        r.addHeader("Content-Disposition", (if (inline) "inline" else "attachment") + "; filename=\"" + name.replace(Regex("[\\r\\n\"]"), "_") + "\"; filename*=UTF-8''" + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20"))
+        return r
+    }
+
+    private fun docJson(f: com.sappa.annals.data.repo.VaultField): JSONObject {
+        val d = f.doc!!
+        return JSONObject().put("id", f.id).put("name", d.name).put("mime", d.mime).put("size", d.size)
     }
 
     private suspend fun download(id: String, inline: Boolean): Response {

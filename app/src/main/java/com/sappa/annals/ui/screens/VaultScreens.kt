@@ -50,6 +50,8 @@ import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Close
@@ -440,7 +442,10 @@ private fun VaultGroupCard(g: VaultGroupSummary, query: String, onClick: () -> U
                     }
                     if (g.sections.size > 6) Text("+${g.sections.size - 6}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
                 }
-                Text("${g.sections.size} sub-group${if (g.sections.size == 1) "" else "s"} · ${g.fieldCount} field${if (g.fieldCount == 1) "" else "s"}",
+                Text(listOfNotNull(
+                    if (g.sections.isNotEmpty()) "${g.sections.size} sub-group${if (g.sections.size == 1) "" else "s"}" else null,
+                    "${g.fieldCount} item${if (g.fieldCount == 1) "" else "s"}",
+                ).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             }
         }
@@ -517,6 +522,10 @@ private fun VaultGroupDetailScreen(groupId: String, isNew: Boolean) {
     var deleteGroup by remember { mutableStateOf(false) }
     var deleteSection by remember { mutableStateOf<VaultSection?>(null) }
     var menu by remember { mutableStateOf(false) }
+    // Where the next picked document goes: TOP = straight in the group, otherwise a sub-group id.
+    var attachTo by remember { mutableStateOf(TOP) }
+    val pickDocument = rememberDocumentPicker { input, name, mime -> c.vault.addDocument(groupId, attachTo.takeIf { it != TOP }, input, name, mime) }
+    fun attach(to: String) { c.vaultSession.touch(); attachTo = to; pickDocument() }
     rememberVaultCountdown()
 
     LaunchedEffect(groupId) { c.vault.touch(groupId) }
@@ -524,9 +533,11 @@ private fun VaultGroupDetailScreen(groupId: String, isNew: Boolean) {
         val d = detail ?: return@LaunchedEffect
         if (!loaded) {
             loaded = true
-            // A single sub-group opens straight away; a brand-new group asks for its first sub-group.
-            if (d.sections.size == 1 && !d.sections.first().expanded) setOpen(listOf(d.sections.first().id), true)
-            if (isNew && d.sections.isEmpty()) addingSection = true
+            // A single sub-group opens straight away. A brand-new group goes straight to its first detail:
+            // sub-groups are optional, for groups with several parts.
+            val heads = d.headings
+            if (heads.size == 1 && !heads.first().expanded) setOpen(listOf(heads.first().id), true)
+            if (isNew && d.sections.all { it.fields.isEmpty() }) editField = TOP to null
         }
     }
     // Hide revealed values again after 20 s.
@@ -551,15 +562,18 @@ private fun VaultGroupDetailScreen(groupId: String, isNew: Boolean) {
                         IconButton(onClick = { scope.launch { c.vault.setFavorite(groupId, !d.group.isFavorite) } }) {
                             if (d.group.isFavorite) Icon(Icons.Filled.Star, "Unfavourite", tint = LocalAnnalsColors.current.gold) else Icon(Icons.Outlined.StarBorder, "Favourite")
                         }
-                        val all = d.sections.isNotEmpty() && expanded.containsAll(d.sections.map { it.id })
-                        IconButton(onClick = { setOpen(d.sections.map { it.id }, !all); c.vaultSession.touch() }) {
+                        val heads = d.headings.map { it.id }
+                        val all = heads.isNotEmpty() && expanded.containsAll(heads)
+                        if (heads.size > 1) IconButton(onClick = { setOpen(heads, !all); c.vaultSession.touch() }) {
                             Icon(if (all) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore, if (all) "Collapse all" else "Expand all")
                         }
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
                             DropdownMenu(menu, { menu = false }) {
                                 DropdownMenuItem(text = { Text("Edit name, icon & note") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; editGroup = true })
-                                DropdownMenuItem(text = { Text("Add sub-group") }, leadingIcon = { Icon(Icons.Outlined.Add, null) }, onClick = { menu = false; addingSection = true })
+                                DropdownMenuItem(text = { Text("Add field") }, leadingIcon = { Icon(Icons.Outlined.Add, null) }, onClick = { menu = false; editField = TOP to null })
+                                DropdownMenuItem(text = { Text("Attach document") }, leadingIcon = { Icon(Icons.Outlined.AttachFile, null) }, onClick = { menu = false; attach(TOP) })
+                                DropdownMenuItem(text = { Text("Add sub-group") }, leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, null) }, onClick = { menu = false; addingSection = true })
                                 DropdownMenuItem(text = { Text("Remove blank fields") }, leadingIcon = { Icon(Icons.Outlined.UnfoldLess, null) }, onClick = {
                                     menu = false
                                     scope.launch { val (nf, ns) = c.vault.removeEmpty(groupId); snackbar.showSnackbar("Removed $nf blank fields and $ns empty sub-groups") }
@@ -587,8 +601,16 @@ private fun VaultGroupDetailScreen(groupId: String, isNew: Boolean) {
                     Column(Modifier.weight(1f)) {
                         Text(d.group.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(2.dp))
-                        val fields = d.sections.sumOf { it.fields.size }
-                        Text("${d.sections.size} sub-group${if (d.sections.size == 1) "" else "s"} · $fields field${if (fields == 1) "" else "s"} · updated ${fmtDate(d.group.modifiedAt)}",
+                        val all = d.sections.flatMap { it.fields }
+                        val docs = all.count { it.kind.isAttachment }
+                        val fields = all.size - docs
+                        val heads = d.headings.size
+                        Text(listOfNotNull(
+                            if (heads > 0) "$heads sub-group${if (heads == 1) "" else "s"}" else null,
+                            "$fields field${if (fields == 1) "" else "s"}",
+                            if (docs > 0) "$docs document${if (docs == 1) "" else "s"}" else null,
+                            "updated ${fmtDate(d.group.modifiedAt)}",
+                        ).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -596,12 +618,29 @@ private fun VaultGroupDetailScreen(groupId: String, isNew: Boolean) {
                     Text(d.body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
                 }
             }
-            if (d.sections.isEmpty()) item {
-                EmptyState(Icons.Outlined.Folder, "No sub-groups yet", "Add your own, for example Savings account or Debit card. Then add field names and values inside it.") {
-                    FilledTonalButton(onClick = { addingSection = true }) { Text("Add sub-group") }
+            // Details kept straight in the group, without a sub-group heading.
+            val top = d.top
+            val topFields = top?.fields.orEmpty()
+            if (topFields.isNotEmpty() || d.headings.isEmpty()) item(key = "top") {
+                Surface(
+                    shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, LocalAnnalsColors.current.cardBorder), modifier = Modifier.fillMaxWidth().animateContentSize(),
+                ) {
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        if (topFields.isEmpty()) Text(
+                            "Add details such as Policy number or Renewal date, and attach documents like the policy copy. Use sub-groups only when this group has several parts, for example two cards.",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 4.dp),
+                        )
+                        FieldList(topFields, d.group.color.asColor(), revealed,
+                            onReveal = { f -> c.vaultSession.touch(); revealed = if (f.id in revealed) revealed - f.id else revealed + f.id },
+                            onCopy = ::copy, onEdit = { f -> c.vaultSession.touch(); editField = TOP to f },
+                            onMove = { f, delta -> scope.launch { c.vault.moveField(f.id, delta) } })
+                        AddRow(d.group.color.asColor(), onAddField = { c.vaultSession.touch(); editField = TOP to null }, onAttach = { attach(TOP) })
+                    }
                 }
             }
-            items(d.sections, key = { it.id }) { s ->
+            items(d.headings, key = { it.id }) { s ->
                 VaultSectionCard(
                     s, color = d.group.color.asColor(), expanded = s.id in expanded, revealed = revealed,
                     onToggle = { c.vaultSession.touch(); setOpen(listOf(s.id), s.id !in expanded) },
@@ -609,15 +648,20 @@ private fun VaultGroupDetailScreen(groupId: String, isNew: Boolean) {
                     onCopy = ::copy,
                     onEditField = { f -> c.vaultSession.touch(); editField = s.id to f },
                     onAddField = { c.vaultSession.touch(); editField = s.id to null },
+                    onAttach = { attach(s.id) },
                     onRename = { sectionDialog = s },
                     onMove = { delta -> scope.launch { c.vault.moveSection(s.id, delta) } },
                     onDelete = { deleteSection = s },
                     onMoveField = { f, delta -> scope.launch { c.vault.moveField(f.id, delta) } },
                 )
             }
-            if (d.sections.isNotEmpty()) item {
-                OutlinedButton(onClick = { addingSection = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                    Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(8.dp)); Text("Add sub-group")
+            item(key = "add_section") {
+                Column {
+                    OutlinedButton(onClick = { addingSection = true }, modifier = Modifier.fillMaxWidth().height(48.dp).testTag("vault_add_section")) {
+                        Icon(Icons.Outlined.CreateNewFolder, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Add sub-group")
+                    }
+                    if (d.headings.isEmpty()) Text("Optional. For groups with several parts, such as Savings account and Debit card.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
                 }
             }
         }
@@ -625,7 +669,7 @@ private fun VaultGroupDetailScreen(groupId: String, isNew: Boolean) {
 
     editField?.let { (sid, f) ->
         VaultFieldDialog(f, onDismiss = { editField = null }, onDelete = f?.let { { scope.launch { c.vault.deleteField(it.id) }; editField = null } }) { label, value, kind ->
-            scope.launch { c.vault.saveField(sid, f?.id, label, value, kind) }
+            scope.launch { c.vault.saveField(if (sid == TOP) c.vault.topSection(groupId) else sid, f?.id, label, value, kind) }
             editField = null
         }
     }
@@ -651,7 +695,7 @@ private fun fmtDate(ms: Long): String = DateTimeFormatter.ofPattern("d MMM yyyy"
 private fun VaultSectionCard(
     s: VaultSection, color: Color, expanded: Boolean, revealed: Set<String>,
     onToggle: () -> Unit, onReveal: (VaultField) -> Unit, onCopy: (VaultField) -> Unit, onEditField: (VaultField) -> Unit, onAddField: () -> Unit,
-    onRename: () -> Unit, onMove: (Int) -> Unit, onDelete: () -> Unit, onMoveField: (VaultField, Int) -> Unit,
+    onAttach: () -> Unit, onRename: () -> Unit, onMove: (Int) -> Unit, onDelete: () -> Unit, onMoveField: (VaultField, Int) -> Unit,
 ) {
     val rot by animateFloatAsState(if (expanded) 90f else 0f, label = "chevron")
     var menu by remember { mutableStateOf(false) }
@@ -668,13 +712,17 @@ private fun VaultSectionCard(
                 Icon(Icons.Outlined.ExpandMore, if (expanded) "Collapse" else "Expand", tint = color, modifier = Modifier.padding(horizontal = 10.dp).size(22.dp).rotate(rot - 90f))
                 Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                     Text(s.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (expanded || s.fields.isEmpty()) "${s.fields.size} field${if (s.fields.size == 1) "" else "s"}" else s.fields.take(3).joinToString(" · ") { it.label },
+                    val docs = s.fields.count { it.kind.isAttachment }
+                    val nf = s.fields.size - docs
+                    Text(if (expanded || s.fields.isEmpty()) listOfNotNull("$nf field${if (nf == 1) "" else "s"}", if (docs > 0) "$docs document${if (docs == 1) "" else "s"}" else null).joinToString(" · ")
+                        else s.fields.take(3).joinToString(" · ") { it.doc?.name ?: it.label },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Sub-group options", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text("Add field") }, leadingIcon = { Icon(Icons.Outlined.Add, null) }, onClick = { menu = false; onAddField() })
+                        DropdownMenuItem(text = { Text("Attach document") }, leadingIcon = { Icon(Icons.Outlined.AttachFile, null) }, onClick = { menu = false; onAttach() })
                         DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; onRename() })
                         DropdownMenuItem(text = { Text("Move up") }, leadingIcon = { Icon(Icons.Outlined.KeyboardArrowUp, null) }, onClick = { menu = false; onMove(-1) })
                         DropdownMenuItem(text = { Text("Move down") }, leadingIcon = { Icon(Icons.Outlined.KeyboardArrowDown, null) }, onClick = { menu = false; onMove(1) })
@@ -686,14 +734,39 @@ private fun VaultSectionCard(
             AnimatedVisibility(expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 Column(Modifier.padding(bottom = 6.dp)) {
                     HorizontalDivider(color = LocalAnnalsColors.current.cardBorder)
-                    s.fields.forEachIndexed { i, f ->
-                        VaultFieldRow(color,f, f.id in revealed, onReveal = { onReveal(f) }, onCopy = { onCopy(f) }, onEdit = { onEditField(f) },
-                            onMoveUp = if (i > 0) ({ onMoveField(f, -1) }) else null, onMoveDown = if (i < s.fields.lastIndex) ({ onMoveField(f, 1) }) else null)
-                        if (i < s.fields.lastIndex) HorizontalDivider(Modifier.padding(start = 18.dp), color = LocalAnnalsColors.current.cardBorder.copy(alpha = 0.6f))
-                    }
-                    TextButton(onClick = onAddField, modifier = Modifier.padding(start = 6.dp, top = 2.dp)) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Add field") }
+                    FieldList(s.fields, color, revealed, onReveal, onCopy, onEditField, onMoveField)
+                    AddRow(color, onAddField, onAttach)
                 }
             }
+        }
+    }
+}
+
+private const val TOP = "<top>"
+
+/** Fields and attached documents, in their saved order, with thin dividers between them. */
+@Composable
+private fun FieldList(
+    fields: List<VaultField>, color: Color, revealed: Set<String>,
+    onReveal: (VaultField) -> Unit, onCopy: (VaultField) -> Unit, onEdit: (VaultField) -> Unit, onMove: (VaultField, Int) -> Unit,
+) {
+    fields.forEachIndexed { i, f ->
+        val up = if (i > 0) ({ onMove(f, -1) }) else null
+        val down = if (i < fields.lastIndex) ({ onMove(f, 1) }) else null
+        if (f.kind.isAttachment) DocRow(f, color, onMoveUp = up, onMoveDown = down)
+        else VaultFieldRow(color, f, f.id in revealed, onReveal = { onReveal(f) }, onCopy = { onCopy(f) }, onEdit = { onEdit(f) }, onMoveUp = up, onMoveDown = down)
+        if (i < fields.lastIndex) HorizontalDivider(Modifier.padding(start = 18.dp), color = LocalAnnalsColors.current.cardBorder.copy(alpha = 0.6f))
+    }
+}
+
+@Composable
+private fun AddRow(color: Color, onAddField: () -> Unit, onAttach: () -> Unit) {
+    Row(Modifier.padding(start = 6.dp, top = 2.dp)) {
+        TextButton(onClick = onAddField, modifier = Modifier.testTag("vault_add_field")) {
+            Icon(Icons.Outlined.Add, null, Modifier.size(18.dp), tint = color); Spacer(Modifier.width(6.dp)); Text("Add field", color = color)
+        }
+        TextButton(onClick = onAttach, modifier = Modifier.testTag("vault_attach")) {
+            Icon(Icons.Outlined.AttachFile, null, Modifier.size(18.dp), tint = color); Spacer(Modifier.width(6.dp)); Text("Attach document", color = color)
         }
     }
 }

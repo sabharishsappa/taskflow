@@ -160,7 +160,7 @@ interface AttachmentDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertBlobsIgnore(b: List<BlobEntity>)
     @Query("SELECT * FROM blobs WHERE hash = :hash") suspend fun blob(hash: String): BlobEntity?
     @Query("SELECT * FROM blobs") suspend fun allBlobs(): List<BlobEntity>
-    @Query("SELECT * FROM blobs WHERE hash NOT IN (SELECT blobHash FROM attachments) AND hash NOT IN (SELECT label FROM vault_fields WHERE kind = 'IMAGE')") suspend fun orphanBlobs(): List<BlobEntity>
+    @Query("SELECT * FROM blobs WHERE hash NOT IN (SELECT blobHash FROM attachments) AND hash NOT IN (SELECT label FROM vault_fields WHERE kind IN ('IMAGE', 'FILE'))") suspend fun orphanBlobs(): List<BlobEntity>
     @Query("DELETE FROM blobs WHERE hash = :hash") suspend fun deleteBlob(hash: String)
     @Query("SELECT COALESCE(SUM(size), 0) FROM blobs") fun observeStoredBytes(): Flow<Long>
     @Query("SELECT COALESCE(SUM(size), 0) FROM attachments") fun observeLogicalBytes(): Flow<Long>
@@ -194,7 +194,7 @@ interface SearchDao {
 interface VaultDao {
     @Query(
         """SELECT g.id, g.name, g.icon, g.color, g.note, g.isFavorite, g.modifiedAt, g.accessedAt,
-        (SELECT group_concat(name, char(31)) FROM (SELECT s.name FROM vault_sections s WHERE s.groupId = g.id ORDER BY s.sortOrder, s.name)) AS sectionNames,
+        (SELECT group_concat(name, char(31)) FROM (SELECT s.name FROM vault_sections s WHERE s.groupId = g.id AND s.name <> '' ORDER BY s.sortOrder, s.name)) AS sectionNames,
         (SELECT COUNT(*) FROM vault_fields f WHERE f.groupId = g.id) AS fieldCount
         FROM vault_groups g WHERE g.space = 'vault' ORDER BY g.isFavorite DESC, g.name COLLATE NOCASE""",
     )
@@ -213,17 +213,18 @@ interface VaultDao {
     @Query("SELECT * FROM vault_fields") suspend fun allFields(): List<VaultFieldEntity>
     @Query("SELECT COUNT(*) FROM vault_groups WHERE space = 'vault'") fun observeCount(): Flow<Int>
     @Query("SELECT * FROM vault_groups WHERE space = 'note'") fun observeNoteGroups(): Flow<List<VaultGroupEntity>>
-    @Query("SELECT * FROM vault_fields WHERE kind = 'IMAGE' AND groupId IN (SELECT id FROM vault_groups WHERE space = 'note') ORDER BY sortOrder") fun observeNoteImages(): Flow<List<VaultFieldEntity>>
+    @Query("SELECT * FROM vault_fields WHERE kind IN ('IMAGE', 'FILE') AND groupId IN (SELECT id FROM vault_groups WHERE space = 'note') ORDER BY sortOrder") fun observeNoteImages(): Flow<List<VaultFieldEntity>>
+    @Query("SELECT * FROM vault_fields WHERE kind = 'FILE' AND groupId IN (SELECT id FROM vault_groups WHERE space = 'vault')") suspend fun vaultDocs(): List<VaultFieldEntity>
     @Query("SELECT * FROM vault_groups WHERE space = :space") suspend fun groupsIn(space: String): List<VaultGroupEntity>
     /** Image fields keep their blob hash in the label column so file clean-up can see it. */
-    @Query("SELECT label FROM vault_fields WHERE kind = 'IMAGE'") suspend fun imageHashes(): List<String>
+    @Query("SELECT label FROM vault_fields WHERE kind IN ('IMAGE', 'FILE')") suspend fun imageHashes(): List<String>
     @Query("SELECT id FROM vault_groups WHERE trashedAt IS NOT NULL AND trashedAt < :before") suspend fun trashedBefore(before: Long): List<String>
 
     /** Groups whose name, note, sub-group names or field labels match. Values are never searched. */
     @Query(
         """SELECT DISTINCT g.id FROM vault_groups g
         LEFT JOIN vault_sections s ON s.groupId = g.id
-        LEFT JOIN vault_fields f ON f.groupId = g.id
+        LEFT JOIN vault_fields f ON f.groupId = g.id AND f.kind NOT IN ('IMAGE', 'FILE')
         WHERE g.space = 'vault' AND (g.name LIKE :q ESCAPE '\' OR g.note LIKE :q ESCAPE '\' OR s.name LIKE :q ESCAPE '\' OR f.label LIKE :q ESCAPE '\')""",
     )
     suspend fun searchIds(q: String): List<String>

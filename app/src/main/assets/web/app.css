@@ -277,3 +277,21 @@ html[data-theme=dark] .vault .badge{filter:brightness(1.7) saturate(.9)}
 .ntile .bodytext ul,.ntile .bodytext ol{padding-left:20px}
 #ndImages .ndimg{margin-bottom:8px}
 .notedlg .bodytext li.task,.ntile .bodytext li.task{margin-left:0}
+/* 1.7: details straight in a group, attached documents */
+.vtop .vtable{border-top:0}
+.vhint{margin:14px 18px 2px;line-height:1.5}
+.vhint2{margin:8px 4px 0}
+.vaddrow{display:flex;gap:6px;flex-wrap:wrap;margin:2px 8px 4px}
+.vaddrow .vaddfield{margin:8px 10px;display:inline-flex;align-items:center;gap:4px}
+.vaddrow .ico{width:16px;height:16px}
+.vdoc{grid-template-columns:minmax(0,1fr) auto}
+.vdoclead{display:flex;align-items:center;gap:12px;min-width:0}
+.vdocic{flex:none;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
+.vdocic .ico{width:20px;height:20px}
+.vdoct{min-width:0}.vdocname{font-weight:600;text-align:left;padding:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.vdrop{outline:2px dashed var(--accent);outline-offset:6px;border-radius:14px}
+.nddocs{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.nddoc{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.04)}
+.nddoc .vdocic{width:32px;height:32px}
+.nddoc button.link{font-weight:600;flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:900px){.vdoc{grid-template-columns:minmax(0,1fr) auto}.vdoc .vdoclead{grid-column:auto}}

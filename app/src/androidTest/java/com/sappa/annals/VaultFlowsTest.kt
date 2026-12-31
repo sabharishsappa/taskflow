@@ -137,4 +137,54 @@ class VaultFlowsTest {
         assertEquals("lemur-pass-5521", back!!.sections.first().fields.first { it.label == "Password" }.value)
         c.vault.deleteGroup(gid)
     }
+
+    @Test fun documentsAndDetailsGoStraightIntoAGroup() = runBlocking {
+        val gid = c.vault.createGroup("Kestrel insurance", "shield")
+        val top = c.vault.topSection(gid)
+        c.vault.saveField(top, null, "Policy number", "KI-4242", FieldKind.TEXT)
+        val fid = c.vault.addDocument(gid, null, "policy copy otter-42".byteInputStream(), "Policy copy.txt", "text/plain")
+        var d = c.vault.detail(gid)!!
+        assertTrue("no sub-group was needed", d.headings.isEmpty())
+        assertEquals(2, d.top!!.fields.size)
+        val doc = d.top!!.fields.first { it.id == fid }
+        assertEquals(FieldKind.FILE, doc.kind)
+        assertEquals("Policy copy.txt", doc.doc!!.name)
+        assertEquals("policy copy otter-42", c.store.open(doc.label).use { String(it.readBytes()) })
+        val summary = c.vault.observeGroups().first().first { it.id == gid }
+        assertTrue("the unnamed top section is not listed as a sub-group", summary.sections.isEmpty())
+        assertTrue("document names are searchable", gid in c.vault.search("policy copy"))
+        assertTrue(c.vault.needsUnlock(fid))
+        c.vault.renameDocument(fid, "Policy 2026.txt")
+        assertEquals("Policy 2026.txt", c.vault.reveal(fid)!!.doc!!.name)
+
+        // A sub-group can hold documents too.
+        val sec = c.vault.addSection(gid, "Car policy")
+        c.vault.addDocument(gid, sec, "rc copy".byteInputStream(), "RC.txt", "text/plain")
+        d = c.vault.detail(gid)!!
+        assertEquals(1, d.headings.first().fields.size)
+
+        // Documents travel with the backup.
+        val bpw = "doc backup pw".toCharArray()
+        val out = ByteArrayOutputStream()
+        c.backup.write(out, bpw.copyOf())
+        c.vault.deleteGroup(gid)
+        c.backup.restore({ ByteArrayInputStream(out.toByteArray()) }, bpw.copyOf(), BackupManager.Mode.MERGE)
+        val back = c.vault.detail(gid)!!
+        val f = back.top!!.fields.first { it.kind == FieldKind.FILE }
+        assertEquals("Policy 2026.txt", f.doc!!.name)
+        assertEquals("policy copy otter-42", c.store.open(f.label).use { String(it.readBytes()) })
+        c.vault.deleteGroup(gid)
+    }
+
+    @Test fun notesTakeDocuments() = runBlocking {
+        val id = c.vault.createNote("Ticket note", "- [ ] Print")
+        c.vault.addDocument(id, null, "ticket heron".byteInputStream(), "Ticket.txt", "text/plain")
+        val card = c.vault.observeNotes().first().first { it.id == id }
+        assertEquals(1, card.documents)
+        assertTrue("documents are not shown as images", card.images.isEmpty())
+        assertFalse("ordinary notes open without the PIN", c.vault.needsUnlock(c.vault.detail(id)!!.top!!.fields.first().id))
+        c.vault.convertLegacyNotes()
+        assertEquals(1, c.vault.detail(id)!!.sections.flatMap { it.fields }.size)
+        c.vault.deleteGroup(id)
+    }
 }
