@@ -126,7 +126,7 @@ internal fun DocRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(shape = RoundedCornerShape(10.dp), color = accent.copy(alpha = 0.10f), modifier = Modifier.size(44.dp)) {
-                val thumb = if (d.isImage || d.isPdf) docThumb(f.label) else null
+                val thumb = if (d.isImage) docThumb(f.label) else null
                 if (thumb != null) Image(thumb.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)))
                 else Box(contentAlignment = Alignment.Center) { Icon(fileIcon(d.mime, d.name), null, tint = accent, modifier = Modifier.size(22.dp)) }
             }

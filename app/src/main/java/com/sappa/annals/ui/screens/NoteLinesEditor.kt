@@ -138,8 +138,11 @@ class NoteEditorState(initial: String, checklist: Boolean) {
     fun focusStart() { lines.firstOrNull()?.let { pendingFocus = it.id to 0 } }
 }
 
-/** Bold, italic and strike-through shown while typing; the markers stay, faint, so the cursor never jumps. */
-private class InlineStyle(private val faint: Color) : VisualTransformation {
+/**
+ * Bold, italic and strike-through shown as formatting while typing. The ** _ ~~ markers stay in the
+ * saved text but are hidden on screen, so the note reads cleanly.
+ */
+private class InlineStyle : VisualTransformation {
     private val rules = listOf(
         Regex("\\*\\*(.+?)\\*\\*") to SpanStyle(fontWeight = FontWeight.Bold),
         Regex("~~(.+?)~~") to SpanStyle(textDecoration = TextDecoration.LineThrough),
@@ -148,14 +151,26 @@ private class InlineStyle(private val faint: Color) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val s = text.text
         if (s.none { it == '*' || it == '_' || it == '~' }) return TransformedText(text, OffsetMapping.Identity)
-        val out = AnnotatedString.Builder(s)
-        val faintStyle = SpanStyle(color = faint)
+        val keep = BooleanArray(s.length) { true }
+        val spans = ArrayList<Triple<SpanStyle, Int, Int>>()
         for ((re, style) in rules) re.findAll(s).forEach { m ->
             val a = m.range.first; val b = m.range.last + 1
             val mk = (m.value.length - m.groupValues[1].length) / 2
-            out.addStyle(style, a, b); out.addStyle(faintStyle, a, a + mk); out.addStyle(faintStyle, b - mk, b)
+            for (i in a until a + mk) keep[i] = false
+            for (i in b - mk until b) keep[i] = false
+            spans += Triple(style, a + mk, b - mk)
         }
-        return TransformedText(out.toAnnotatedString(), OffsetMapping.Identity)
+        // before[o] = visible characters before original offset o.
+        val before = IntArray(s.length + 1)
+        for (i in s.indices) before[i + 1] = before[i] + if (keep[i]) 1 else 0
+        val kept = s.indices.filter { keep[it] }
+        val out = AnnotatedString.Builder(buildString { kept.forEach { append(s[it]) } })
+        spans.forEach { (st, a, b) -> if (before[b] > before[a]) out.addStyle(st, before[a], before[b]) }
+        val map = object : OffsetMapping {
+            override fun originalToTransformed(offset: Int) = before[offset.coerceIn(0, s.length)]
+            override fun transformedToOriginal(offset: Int) = if (offset >= kept.size) s.length else kept[offset.coerceAtLeast(0)]
+        }
+        return TransformedText(out.toAnnotatedString(), map)
     }
 }
 
@@ -163,7 +178,7 @@ private class InlineStyle(private val faint: Color) : VisualTransformation {
 fun NoteLinesEditor(state: NoteEditorState, accent: Color, onTouch: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val faint = colors.onSurfaceVariant
-    val inline = remember(faint) { InlineStyle(faint.copy(alpha = 0.6f)) }
+    val inline = remember { InlineStyle() }
     val body = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface)
     val lines = state.lines
     val tapBelow = remember { MutableInteractionSource() }
