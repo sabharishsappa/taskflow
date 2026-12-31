@@ -62,6 +62,8 @@ go notes-demo; shot 23f-note-open 7
 adb shell input keyevent 4; shot 23g-notes-grid 4
 go vault-insurance; shot 23h-vault-insurance 7
 adb shell input keyevent 4
+go vault-compact; shot 23k-vault-compact 5
+adb shell input keyevent 4
 # The line editor: type a checklist with Enter, end it with Enter on an empty item, then join lines with Backspace.
 go note-new-check; sleep 4
 adb shell input text "Passport"; adb shell input keyevent 66

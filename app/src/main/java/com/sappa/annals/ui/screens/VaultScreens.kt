@@ -50,6 +50,9 @@ import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.ViewHeadline
+import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Badge
@@ -331,6 +334,7 @@ private fun VaultHome() {
     var filter by rememberSaveable { mutableStateOf("all") }
     var hits by remember { mutableStateOf<Set<String>?>(null) }
     var creating by remember { mutableStateOf(false) }
+    val compact by remember { c.settings.vaultCompact }.collectAsState(initial = false)
     val left = rememberVaultCountdown()
     val snackbar = LocalSnackbar.current
     var blank by remember { mutableStateOf(0) }
@@ -374,10 +378,16 @@ private fun VaultHome() {
                     shape = RoundedCornerShape(50),
                     trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, "Clear") } },
                 )
-                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(filter == "all", { filter = "all" }, label = { Text("All · ${groups?.size ?: 0}") })
-                    FilterChip(filter == "fav", { filter = "fav" }, label = { Text("Favourites") }, leadingIcon = { Icon(Icons.Outlined.Star, null, Modifier.size(16.dp)) })
-                    FilterChip(filter == "recent", { filter = "recent" }, label = { Text("Recently opened") })
+                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(filter == "all", { filter = "all" }, label = { Text("All · ${groups?.size ?: 0}") })
+                        FilterChip(filter == "fav", { filter = "fav" }, label = { Text("Favourites") }, leadingIcon = { Icon(Icons.Outlined.Star, null, Modifier.size(16.dp)) })
+                        FilterChip(filter == "recent", { filter = "recent" }, label = { Text("Recently opened") })
+                    }
+                    // View mode: detailed cards or a compact list of group names. Remembered.
+                    IconButton(onClick = { scope.launch { c.settings.setVaultCompact(!compact) } }, modifier = Modifier.testTag("vault_view_mode")) {
+                        Icon(if (compact) Icons.Outlined.ViewAgenda else Icons.Outlined.ViewHeadline, if (compact) "Detailed view" else "Compact view")
+                    }
                 }
                 if (blank > 0) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
                     Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
@@ -406,12 +416,35 @@ private fun VaultHome() {
             } else if (groups != null && shown.isEmpty()) item {
                 Text(if (query.isNotBlank()) "Nothing matches “$query”." else "Nothing here yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
             }
-            items(shown, key = { it.id }) { g -> VaultGroupCard(g, query) { c.vaultSession.touch(); nav.go("vault/${g.id}") } }
+            if (compact && shown.isNotEmpty()) item(key = "compact") {
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, LocalAnnalsColors.current.cardBorder), modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        shown.forEachIndexed { i, g ->
+                            VaultCompactRow(g) { c.vaultSession.touch(); nav.go("vault/${g.id}") }
+                            if (i < shown.lastIndex) HorizontalDivider(Modifier.padding(start = 64.dp), color = LocalAnnalsColors.current.cardBorder.copy(alpha = 0.7f))
+                        }
+                    }
+                }
+            } else items(shown, key = { it.id }) { g -> VaultGroupCard(g, query) { c.vaultSession.touch(); nav.go("vault/${g.id}") } }
         }
     }
     if (creating) NewVaultGroupDialog(onDismiss = { creating = false }) { name, icon, color ->
         creating = false
         scope.launch { val id = c.vault.createGroup(name, icon, color); nav.go("vault/$id?new=1") }
+    }
+}
+
+/** Compact view: one line per group, with just its badge and name. */
+@Composable
+private fun VaultCompactRow(g: VaultGroupSummary, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp).testTag("vault_row_${g.name}"),
+        verticalAlignment = Alignment.CenterVertically) {
+        VaultBadge(g.icon, g.color, 36)
+        Spacer(Modifier.width(14.dp))
+        Text(g.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (g.isFavorite) Icon(Icons.Filled.Star, "Favourite", tint = LocalAnnalsColors.current.gold, modifier = Modifier.padding(start = 6.dp).size(16.dp))
+        Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp).size(20.dp))
     }
 }
 
@@ -533,10 +566,8 @@ private fun VaultGroupDetailScreen(groupId: String, isNew: Boolean) {
         val d = detail ?: return@LaunchedEffect
         if (!loaded) {
             loaded = true
-            // A single sub-group opens straight away. A brand-new group goes straight to its first detail:
-            // sub-groups are optional, for groups with several parts.
-            val heads = d.headings
-            if (heads.size == 1 && !heads.first().expanded) setOpen(listOf(heads.first().id), true)
+            // Sub-groups start collapsed; one you open stays open (even after leaving) until you collapse it.
+            // A brand-new group goes straight to its first detail: sub-groups are optional.
             if (isNew && d.sections.all { it.fields.isEmpty() }) editField = TOP to null
         }
     }

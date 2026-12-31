@@ -160,7 +160,6 @@
       const q = V.q.toLowerCase();
       const hit = q && V.detail.sections.filter(s => s.name.toLowerCase().includes(q) || s.fields.some(f => f.label.toLowerCase().includes(q)));
       if (hit && hit.length) hit.forEach(s => V.open.add(s.id));
-      else { const hs = V.detail.sections.filter(s => s.name); if (hs.length === 1) V.open.add(hs[0].id); }
     }
     renderGroups(); renderDetail();
   }

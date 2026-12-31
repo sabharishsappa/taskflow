@@ -12,8 +12,8 @@ android {
     applicationId = "com.sappa.annals"
     minSdk = 26
     targetSdk = 36
-    versionCode = 9
-    versionName = "1.7.0"
+    versionCode = 10
+    versionName = "1.7.1"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
   }

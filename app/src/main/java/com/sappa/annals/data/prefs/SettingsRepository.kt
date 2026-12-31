@@ -68,7 +68,12 @@ class SettingsRepository(private val context: Context) {
         val onboarded = booleanPreferencesKey("onboarded")
         val memories = booleanPreferencesKey("memories_enabled")
         val memoriesTime = intPreferencesKey("memories_time")
+        val vaultCompact = booleanPreferencesKey("vault_compact")
     }
+
+    /** Vault list: compact (group names only) or detailed. */
+    val vaultCompact: Flow<Boolean> = context.dataStore.data.map { it[K.vaultCompact] ?: false }
+    suspend fun setVaultCompact(v: Boolean) = context.dataStore.edit { it[K.vaultCompact] = v }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p -> p.toSettings() }
 

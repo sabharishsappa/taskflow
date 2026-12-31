@@ -164,6 +164,13 @@ fun AnnalsRoot(activity: MainActivity, container: AppContainer) {
                     container.vaultSession.unlock()
                     nav.tab("notes"); nav.go("note/$id")
                 }
+                route == "vault-compact" && com.sappa.annals.BuildConfig.DEBUG -> {
+                    // Screenshots only: the compact Vault list.
+                    com.sappa.annals.data.repo.SampleData.insertVault(container.vault)
+                    container.settings.setVaultCompact(true)
+                    container.vaultSession.unlock()
+                    nav.tab("vault")
+                }
                 route == "note-new-check" && com.sappa.annals.BuildConfig.DEBUG -> {
                     // Screenshots only: a new, empty checklist ready for typing.
                     val id = container.vault.createNote("Packing")

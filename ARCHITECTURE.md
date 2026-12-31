@@ -129,6 +129,8 @@ No predefined layouts: a new group starts empty and the person adds their own su
 - **Sub-groups are optional (1.7).** Fields and documents can sit straight in a group: they live in its unnamed
   "top" section (`name = ''`, `sortOrder = -1`), shown without a heading and never listed as a sub-group. A new group
   goes straight to its first field. Sub-groups are for groups with several parts.
+- **Views (1.7.1).** The Vault list has a detailed and a compact view (names only), remembered in settings.
+  Sub-groups start collapsed; one that is opened stays open across visits until collapsed (`vault_sections.isExpanded`).
 - **Documents (1.7).** `FieldKind.FILE` fields: the label column holds the blob hash (so file clean-up and backups
   see it), the encrypted value holds `mime␟name␟size` (`core/vault/VaultDoc`). Files are stored encrypted and
   de-duplicated by `AttachmentStore`, open in the in-app viewer (`viewer/vf:<fieldId>`, PIN-gated for the Vault and
